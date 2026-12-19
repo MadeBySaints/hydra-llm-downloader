@@ -289,3 +289,53 @@ Inputs (`input[type=text|number|password|search]`, `select`, `textarea`) are sty
 - When M2 adds the Ollama service profile, give it a shared volume on `/data/ollama`, `OLLAMA_MODELS=/data/ollama`, and (for throttled pulls) `HTTPS_PROXY=http://hydra:8888` pointing at the app's tunnel. Do not publish Ollama's port beyond `127.0.0.1`.
 - Tests: `bun test` must stay fast and offline. Use temp dirs via `HYDRA_DATA_DIR` and `Bun.serve({ port: 0 })`. Reset module state with `resetConfigCache()` where needed.
 - Commit messages: conventional commits (`feat(m1): ...`). Keep `bun.lock` in sync with `package.json`.
+
+## 9. M1 additions: download engine, downloads API, Hugging Face
+
+### Engine (`src/engine/`)
+
+- `limiter.ts`: `MB = 1_000_000`. `TokenBucket` (one per job; the rate is passed on every `take()` so config changes apply to the next chunk; burst = max(rate x 0.1 s, 64 KB)). `PriorityRateLimiter` (shared total budget; priority waiters are served before normal waiters, FIFO within a class; rate comes from a provider function that reads `getConfig().limits`; null = unlimited). Helpers: `jobRatePerSec(limits, priority)` (min of the job rate and the total rate), `totalRatePerSec(limits)`, `DownloadAbortedError`, `sleep(ms, signal)`.
+- `file.ts`: `downloadFile(options)` writes `<target>.part`, resumes with `Range`, falls back to a fresh write on HTTP 200, accepts a complete `.part` on HTTP 416, splits large network reads into consume pieces, verifies SHA-256 before renaming (a mismatch removes the part), retries network / 429 / 5xx twice with backoff, keeps the `.part` on abort. Exports `DownloadHttpError` (with `status`, `retryable`), `partPathFor`, `hashFile`.
+- `queue.ts`: `DownloadManager` manages jobs. One job = one file. Statuses: `queued | running | paused | done | error | cancelled`. Phase: `downloading | verifying | null`. Job shape:
+
+  ```ts
+  interface DownloadJob {
+    id: string; provider: string; model: string; file: string; url: string;
+    priority: boolean; status: JobStatus;
+    bytesDone: number; bytesTotal: number; speedBps: number;
+    error: string | null; targetPath: string;
+    sha256: string | null; verified: boolean | null; phase: JobPhase | null;
+    createdAt: string; updatedAt: string; finishedAt: string | null;
+    meta?: { repo?: string; revision?: string; license?: string | null; gated?: boolean | string | null };
+  }
+  ```
+
+  - Jobs start priority-first then FIFO, at most `config.maxParallel` at a time. Limits and maxParallel are re-read while jobs run. Auth headers are built at request time (`headersForJob(job.provider)`) and never stored on a job or in state files.
+  - State is saved atomically to `<DATA_DIR>/downloads.json` (debounced). On restart `running` jobs become `paused` (keeps the `.part`); `queued` jobs start again.
+  - Methods: `enqueue(spec)`, `snapshot()` -> `{ jobs, activeCount, totalSpeedBps, counts, limits, maxParallel }`, `setPriority(id, priority)` (queued/running only), `action(id, "pause" | "resume" | "retry")`, `removeOrCancel(id)`, `clearFinished()`, `shutdown()`. Errors: `JobActionError` with `status` 404 / 409 / 400.
+  - `getDownloadManager()` returns the API singleton; `resetDownloadManagerForTests()` resets it.
+- `sidecar.ts`: when a job with `meta.repo` completes, `<model folder>/hydra-model.json` is created or updated: `{ provider, repo, revision, model, license, gated, files: [{ path, size, sha256, verified }], completedAt, updatedAt }`. `path` is repo-relative. M3 should read this file (and/or scan for `*.gguf`) to list downloaded models. Completed files are never deleted by the manager; cancelling deletes only the `.part`.
+- Hugging Face destination: `<config.folders.huggingface>/<repo>/<repo file path>`, for example `/data/huggingface/org/name/sub/model-Q4_K_M.gguf`. Changed through `PUT /api/folders/huggingface`.
+
+### Downloads API
+
+- `GET /api/downloads` -> snapshot above. The UI polls it at about 2 Hz only while a job is queued or running.
+- `PATCH /api/downloads/:id` body `{ priority?: boolean, action?: "pause" | "resume" | "retry" }` (one or both keys; unknown keys 400) -> `{ job }`. 404 unknown id; 409 action not allowed in the current status (for example priority on a paused job, pause on a done job).
+- `DELETE /api/downloads/:id`: queued/running/paused jobs are cancelled (status `cancelled`, `.part` removed, job stays in the list); done/error/cancelled jobs are removed from the list (finished files stay on disk) -> `{ ok: true, removed: boolean, job }`.
+- `POST /api/downloads/clear` -> `{ removed: n }` removes done/error/cancelled jobs only. Paused jobs stay.
+
+### Hugging Face API and provider
+
+- `GET /api/huggingface/search?q=<text>&gguf=1&limit=20` -> `{ models: [{ id, author, downloads, likes, gated, tags, lastModified, pipelineTag }] }`. `gguf=1` adds `filter=gguf`. 400 on empty q or limit outside 1..50; 401 / 404 / 429 / 502 / 503 / 504 on upstream problems, each with a readable `error`.
+- `GET /api/huggingface/model?repo=org/name&revision=main` -> `{ repo, revision, gated, license, files: [{ path, size, sha256, isGguf, isMmproj, quant }], totalGgufBytes, hasGguf, targetFolder, targetFolderPersistent }`. Files are sorted: main GGUF by quant order, then `mmproj` vision projectors, then other files. `targetFolderPersistent` mirrors `describeFolder(targetFolder).persistent`.
+- `POST /api/huggingface/downloads` body `{ repo, revision?, files: string[], priority?: boolean }` -> `{ jobs, warnings }`. The server fetches model info itself (sizes and SHA-256), validates each file path against the repo, never trusts client URLs, and returns the existing job with a warning when the same target is already queued/running/paused. 400 for bad repo / file / body; 401 / 404 for gated or missing models.
+- Token routes: `GET /api/providers/huggingface/token` -> `{ configured, masked }` (for example `hf_…abcd`); `PUT /api/providers/huggingface/token` body `{ token }` -> same shape; `DELETE /api/providers/huggingface/token` -> `{ configured: false, masked: null }`. The token is stored in `config.json` under `providerOptions.huggingface.token` (helpers `setProviderOption` / `removeProviderOption` in `src/core/config.ts`). `GET /api/config` and `PATCH /api/config` redact secret-looking option keys to `"set"` (`publicConfig` in `src/routes/config.ts`), so the raw token never returns to a client. Never log it.
+- Provider (`src/providers/huggingface.ts`): official base `https://huggingface.co`. `HYDRA_HF_BASE_URL` overrides it for tests and dev only (the test suite points it at a local mock). Exports: `searchModels`, `getModelInfo`, `validateRepo`, `validateRevision`, `sanitizeRepoFilePath`, `modelDirectory`, `targetPathForFile`, `buildResolveUrl`, `parseQuant`, `isGguf`, `isMmproj`, `parseModelInfo`, `mergeTreeIntoInfo`, `parseSearchResults`, `getHfToken`, `maskToken`, `buildAuthHeaders`, `headersForJob`, `HuggingFaceError` (with `status`), `hfBaseUrl`, `HF_DEFAULT_BASE`.
+- M2 (Ollama): add `src/providers/ollama.ts` and `src/routes/ollama.ts`. Plain file pulls can reuse the manager by enqueueing jobs with `provider: "ollama"`; pulls through the Ollama API need their own progress adapter. Limits are read from `getConfig().limits`; keep `hydra.updateConfig` the single place where they change.
+- M4 (suggestions): reuse `searchModels` / `getModelInfo` (sizes in `files[].size`) for fit scoring. `ui/suggestions.js` mounts into `#suggestions-root` and can send users to `#models` for downloading.
+
+### UI modules added in M1
+
+- `ui/models.js` mounts into `#models-root`: search form, GGUF toggle, collapsible token form, result cards, model detail with file checkboxes, selection toolbar, priority checkbox and Download button. Starting a download sets `location.hash = "#downloads"`.
+- `ui/downloads.js` mounts into `#downloads-root`: limits form (No limit switch, Total MB/s, Per-download MB/s, Priority MB/s, Parallel 1-10), queue summary, job cards with progress, live speed, badges and actions. It polls `GET /api/downloads` every 500 ms only while a job is queued/running and refreshes when the tab is shown. Saving the limits form sends only changed fields; editing Per-download alone lets the server apply the 2x priority rule.
+- CSS for both modules is at the end of `ui/styles.css` under the "M1" header (`.hf-*` and `.dl-*` classes).
