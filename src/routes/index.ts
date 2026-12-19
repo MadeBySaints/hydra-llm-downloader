@@ -1,7 +1,9 @@
 import type { Route } from "./base.ts";
 import { configRoutes } from "./config.ts";
+import { downloadRoutes } from "./downloads.ts";
 import { folderRoutes } from "./folders.ts";
 import { healthRoutes } from "./health.ts";
+import { huggingFaceRoutes } from "./huggingface.ts";
 import { systemRoutes } from "./system.ts";
 
 /**
@@ -12,4 +14,6 @@ export const routes: Route[] = [
   ...configRoutes,
   ...systemRoutes,
   ...folderRoutes,
+  ...huggingFaceRoutes,
+  ...downloadRoutes,
 ];

@@ -2,22 +2,25 @@
 
 A local, Docker-first app to download LLMs, limit bandwidth, pick a model folder per provider, and make sure your model harnesses (Ollama, llama.cpp, LM Studio, and others) can find the files.
 
-> **Status: M0 foundation.** The Docker setup, config store, folder picker and system panel work today. The download engine, providers, harness checks and model suggestions arrive in the next milestones. See [PLAN.md](PLAN.md).
+> **Status: M0 + M1.** The Docker setup, config store, folder picker, system panel, download engine (parallel jobs, bandwidth limits, priority, resume, SHA-256) and Hugging Face search/download work today. Ollama, harness checks and model suggestions arrive in the next milestones. See [PLAN.md](PLAN.md).
 
 ## Features
 
-Working now (M0):
+Working now:
 
 - **Runs in Docker.** One container serves the app and the browser UI on `127.0.0.1:8080`. Nothing is exposed to the network.
 - **One folder per provider, remembered.** Hugging Face, Ollama, llama.cpp and ModelScope each keep their own download folder. Pick it in the UI with a folder browser; it is saved in the config and survives restarts.
 - **Host path mapping.** Tell the app where the container's `/data` folder is on your machine, and it shows the real host path. Folders outside a host mount are marked *temporary*.
 - **System aware.** Reads CPU, memory and disk from the machine, respects Docker limits (cgroup), detects NVIDIA GPUs when the container has one, and lets you enter GPU, VRAM, RAM and host OS by hand for everything Docker cannot see.
+- **Download engine.** Parallel downloads (1–10), a total MB/s limit, a per-download MB/s limit, and priority downloads that start first and get their own rate (2× the per-download rate by default, also editable). *No limit* switch when you want full speed. Changes apply to running downloads within a moment.
+- **Safe, resumable downloads.** Files are written as `<name>.part`, continued with HTTP Range, checked against the provider's SHA-256 before they get their final name, and retried on short network errors. Pause, resume, cancel, retry and remove. Queue state survives restarts (running jobs come back paused).
+- **Hugging Face.** Search models, filter to GGUF, inspect files with size and quant labels, pick one file or a whole repo, see the licence, and download gated models with a saved token. Files go to `<Hugging Face folder>/<org>/<name>/...` with a `hydra-model.json` sidecar (repo, revision, licence, SHA-256).
+- **Live queue.** Progress, speed, total throughput, pause/resume and priority controls in the Downloads tab.
 
 Planned:
 
 | Milestone | What it adds |
 |---|---|
-| M1 | Download engine: parallel downloads, total and per-download bandwidth limits, priority downloads (2x rate by default), pause/resume, SHA-256 checks. Hugging Face search and download (GGUF file or full repo). |
 | M2 | Ollama provider through its API, an optional Ollama service in Compose, and a local throttling tunnel so limits also apply to Ollama pulls. |
 | M3 | Harness checks: is a model visible to Ollama, llama.cpp, LM Studio and others? Copy-paste fixes for your host (env vars, `llama-cli -m`, `ollama create`, folder junctions). |
 | M4 | ModelScope provider, read-only scans of existing model folders, and model suggestions that fit your hardware. |
@@ -33,6 +36,8 @@ docker compose up -d --build
 
 Open <http://127.0.0.1:8080>.
 
+- **Models** tab: search Hugging Face, open a model, pick the files and press Download.
+- **Downloads** tab: watch the queue and set bandwidth limits, priority and parallel downloads.
 - **Folders** tab: set the download folder for each provider.
 - **System** tab: check what the container can see, and enter your real GPU / RAM if it cannot.
 
@@ -75,6 +80,15 @@ To use extra mounts, add them to the `volumes:` list in `compose.yaml` and to `H
 
 > Files saved in a folder that is **not** inside a mount are marked *temporary*. They are lost when the container is rebuilt or removed.
 
+## Downloading a model
+
+1. Open **Models**, type a search such as `qwen3 gguf` and pick a result with *View files*.
+2. Tick the files you want. When a repo has one main GGUF file it is preselected; when it has several, `Q4_K_M` is preselected. Tick *Priority download* if this one should go first and faster.
+3. Press **Download selected**. The app switches to **Downloads**, where you can watch speed and progress and pause, resume, cancel or retry.
+4. Set limits in **Downloads → Bandwidth and parallelism**: Total MB/s, Per download MB/s, Priority MB/s (defaults to 2× per-download until you change it) and Parallel downloads (1–10). Limit changes apply to running downloads.
+
+Gated models need a Hugging Face token. Accept the model licence on huggingface.co, then save a token under the search box in **Models**. The token is kept in your local `config.json`; API responses never return it in clear text.
+
 ## Configuration
 
 | Variable | Default | Purpose |
@@ -83,6 +97,7 @@ To use extra mounts, add them to the `volumes:` list in `compose.yaml` and to `H
 | `HYDRA_DATA_DIR` (Compose) | `./hydra-data` | Host folder mounted at `/data` |
 | `HYDRA_HOST_OS` | empty | Host OS name shown in the System panel, for example `Windows 11` |
 | `HYDRA_MOUNTS` | compose default | Host path mapping shown in the UI and used in host commands |
+| `HYDRA_HF_BASE_URL` | `https://huggingface.co` | Hugging Face base URL. Test/dev override only (the test suite points it at a local mock server) |
 | `HYDRA_DATA_DIR` (app) | `./hydra-data` | Data folder inside the app. Compose sets it to `/data` |
 | `HOST` / `PORT` (app) | `127.0.0.1` / `8080` | Listen address. Compose sets `HOST=0.0.0.0` inside the container |
 
@@ -131,8 +146,16 @@ All API routes are JSON under `/api`. Errors look like `{ "error": "message" }`.
 | PUT | `/api/folders/:provider` | Set a provider folder (`{ "path": "/abs/path" }`) |
 | POST | `/api/folders/:provider/reset` | Reset a provider folder to its default |
 | GET | `/api/fs/list?path=` | List subfolders for the folder picker |
+| GET | `/api/huggingface/search?q=&gguf=1&limit=20` | Search Hugging Face models |
+| GET | `/api/huggingface/model?repo=org/name` | Files, sizes, SHA-256, licence, target folder |
+| POST | `/api/huggingface/downloads` | Queue files: `{ repo, revision?, files: [], priority? }` |
+| GET / PUT / DELETE | `/api/providers/huggingface/token` | Check, save or remove a Hugging Face token (masked) |
+| GET | `/api/downloads` | Queue snapshot: jobs, speeds, counts, limits |
+| PATCH | `/api/downloads/:id` | `{ priority? }` or `{ action: "pause" \| "resume" \| "retry" }` |
+| DELETE | `/api/downloads/:id` | Cancel an active job or remove a finished one |
+| POST | `/api/downloads/clear` | Remove done, failed and cancelled jobs |
 
-See [docs/CONTRACTS.md](docs/CONTRACTS.md) for request and response shapes and for the UI extension contract.
+`GET /api/config` and `PATCH /api/config` redact stored secrets (a saved token shows as `"set"`). See [docs/CONTRACTS.md](docs/CONTRACTS.md) for request and response shapes and for the UI extension contract.
 
 ## Project structure
 
@@ -143,8 +166,13 @@ src/router.ts            small route matcher
 src/core/config.ts       settings, per-provider folders, atomic save
 src/core/mounts.ts       HYDRA_MOUNTS map, host paths, Docker detection
 src/system/probe.ts      CPU, RAM, GPU, disk, cgroup, manual overrides
-src/routes/              API route modules (health, config, system, folders)
-ui/                      browser UI: plain ES modules, no build step, no CDN
+src/engine/limiter.ts    token buckets: total, per-download and priority rates
+src/engine/file.ts       resumable download (.part, Range, SHA-256, retries)
+src/engine/queue.ts      job queue: priority, parallel slots, pause/resume, state
+src/engine/sidecar.ts    hydra-model.json metadata next to downloaded models
+src/providers/           huggingface.ts (official API and download URLs)
+src/routes/              API route modules (health, config, system, folders, huggingface, downloads)
+ui/                      browser UI: plain ES modules, models.js, downloads.js, folders.js, system.js
 tests/                   bun:test unit and API tests
 Dockerfile, compose.yaml container image and local stack
 ```

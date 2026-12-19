@@ -460,3 +460,35 @@ export function resetProviderFolder(provider: string): AppConfig {
   persist(next);
   return next;
 }
+
+/**
+ * Store a per-provider option (for example an access token). Values are saved
+ * in config.json; routes must never return or log them in clear text.
+ */
+export function setProviderOption(provider: ProviderId, key: string, value: unknown): AppConfig {
+  const current = getConfig();
+  const existingRaw = current.providerOptions[provider];
+  const existing = isPlainObject(existingRaw) ? { ...existingRaw } : {};
+  existing[key] = value;
+  const next: AppConfig = {
+    ...current,
+    providerOptions: { ...current.providerOptions, [provider]: existing },
+  };
+  persist(next);
+  return next;
+}
+
+/** Remove a per-provider option. Returns the unchanged config when it was absent. */
+export function removeProviderOption(provider: ProviderId, key: string): AppConfig {
+  const current = getConfig();
+  const existingRaw = current.providerOptions[provider];
+  if (!isPlainObject(existingRaw) || !(key in existingRaw)) return current;
+  const existing = { ...existingRaw };
+  delete existing[key];
+  const providerOptions: Record<string, unknown> = { ...current.providerOptions };
+  if (Object.keys(existing).length === 0) delete providerOptions[provider];
+  else providerOptions[provider] = existing;
+  const next: AppConfig = { ...current, providerOptions };
+  persist(next);
+  return next;
+}
