@@ -4,6 +4,8 @@ import { downloadRoutes } from "./downloads.ts";
 import { folderRoutes } from "./folders.ts";
 import { healthRoutes } from "./health.ts";
 import { huggingFaceRoutes } from "./huggingface.ts";
+import { modelScopeRoutes } from "./modelscope.ts";
+import { suggestionRoutes } from "./suggestions.ts";
 import { systemRoutes } from "./system.ts";
 
 /**
@@ -15,5 +17,7 @@ export const routes: Route[] = [
   ...systemRoutes,
   ...folderRoutes,
   ...huggingFaceRoutes,
+  ...modelScopeRoutes,
+  ...suggestionRoutes,
   ...downloadRoutes,
 ];

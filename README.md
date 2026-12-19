@@ -2,7 +2,7 @@
 
 A local, Docker-first app to download LLMs, limit bandwidth, pick a model folder per provider, and make sure your model harnesses (Ollama, llama.cpp, LM Studio, and others) can find the files.
 
-> **Status: M0 + M1.** The Docker setup, config store, folder picker, system panel, download engine (parallel jobs, bandwidth limits, priority, resume, SHA-256) and Hugging Face search/download work today. Ollama, harness checks and model suggestions arrive in the next milestones. See [PLAN.md](PLAN.md).
+> **Status: M0 + M1 + M4.** The Docker setup, config store, folder picker, system panel, download engine (parallel jobs, bandwidth limits, priority, resume, SHA-256), Hugging Face and ModelScope search/download and model suggestions for your machine work today. Ollama and harness checks arrive in the next milestones. See [PLAN.md](PLAN.md).
 
 ## Features
 
@@ -14,7 +14,8 @@ Working now:
 - **System aware.** Reads CPU, memory and disk from the machine, respects Docker limits (cgroup), detects NVIDIA GPUs when the container has one, and lets you enter GPU, VRAM, RAM and host OS by hand for everything Docker cannot see.
 - **Download engine.** Parallel downloads (1–10), a total MB/s limit, a per-download MB/s limit, and priority downloads that start first and get their own rate (2× the per-download rate by default, also editable). *No limit* switch when you want full speed. Changes apply to running downloads within a moment.
 - **Safe, resumable downloads.** Files are written as `<name>.part`, continued with HTTP Range, checked against the provider's SHA-256 before they get their final name, and retried on short network errors. Pause, resume, cancel, retry and remove. Queue state survives restarts (running jobs come back paused).
-- **Hugging Face.** Search models, filter to GGUF, inspect files with size and quant labels, pick one file or a whole repo, see the licence, and download gated models with a saved token. Files go to `<Hugging Face folder>/<org>/<name>/...` with a `hydra-model.json` sidecar (repo, revision, licence, SHA-256).
+- **Hugging Face and ModelScope.** Switch provider in the Models tab. Search models, filter to GGUF, inspect files with size and quant labels, pick one file or a whole repo, see the licence, and download gated or private models with a saved token. Files go to `<provider folder>/<org>/<name>/...` with a `hydra-model.json` sidecar (repo, revision, licence, SHA-256). ModelScope downloads also resume with HTTP Range, including servers that answer with HTTP 200 and `Content-Range`.
+- **Suggestions for your machine.** The Models tab starts with models that fit your usable memory (GPU VRAM when a usable GPU is present, else RAM) and free disk, labelled Great, Fits, Tight or Too large. Press Download to queue the model files at once.
 - **Live queue.** Progress, speed, total throughput, pause/resume and priority controls in the Downloads tab.
 
 Planned:
@@ -23,7 +24,7 @@ Planned:
 |---|---|
 | M2 | Ollama provider through its API, an optional Ollama service in Compose, and a local throttling tunnel so limits also apply to Ollama pulls. |
 | M3 | Harness checks: is a model visible to Ollama, llama.cpp, LM Studio and others? Copy-paste fixes for your host (env vars, `llama-cli -m`, `ollama create`, folder junctions). |
-| M4 | ModelScope provider, read-only scans of existing model folders, and model suggestions that fit your hardware. |
+| M4 | Done: ModelScope provider and model suggestions that fit your hardware. |
 
 ## Quick start (Docker)
 
@@ -36,7 +37,7 @@ docker compose up -d --build
 
 Open <http://127.0.0.1:8080>.
 
-- **Models** tab: search Hugging Face, open a model, pick the files and press Download.
+- **Models** tab: see suggested models for your machine, search Hugging Face or ModelScope, open a model, pick the files and press Download.
 - **Downloads** tab: watch the queue and set bandwidth limits, priority and parallel downloads.
 - **Folders** tab: set the download folder for each provider.
 - **System** tab: check what the container can see, and enter your real GPU / RAM if it cannot.
@@ -87,7 +88,11 @@ To use extra mounts, add them to the `volumes:` list in `compose.yaml` and to `H
 3. Press **Download selected**. The app switches to **Downloads**, where you can watch speed and progress and pause, resume, cancel or retry.
 4. Set limits in **Downloads → Bandwidth and parallelism**: Total MB/s, Per download MB/s, Priority MB/s (defaults to 2× per-download until you change it) and Parallel downloads (1–10). Limit changes apply to running downloads.
 
-Gated models need a Hugging Face token. Accept the model licence on huggingface.co, then save a token under the search box in **Models**. The token is kept in your local `config.json`; API responses never return it in clear text.
+Gated models need a Hugging Face token. Accept the model licence on huggingface.co, then save a token under the search box in **Models**. Private or restricted ModelScope models use a ModelScope access token saved in the same place after switching the provider to **ModelScope**. Tokens are kept in your local `config.json`; API responses never return them in clear text.
+
+## ModelScope
+
+In **Models**, use the provider switch (Hugging Face | ModelScope) to search modelscope.cn. ModelScope files download to `<ModelScope folder>/<org>/<name>/...` with the same sidecar, SHA-256 check, resume and bandwidth limits as Hugging Face. The default branch is `master`. ModelScope sometimes ignores the search text on its side, so the GGUF filter also removes non-GGUF results in Hydra.
 
 ## Configuration
 
@@ -98,6 +103,7 @@ Gated models need a Hugging Face token. Accept the model licence on huggingface.
 | `HYDRA_HOST_OS` | empty | Host OS name shown in the System panel, for example `Windows 11` |
 | `HYDRA_MOUNTS` | compose default | Host path mapping shown in the UI and used in host commands |
 | `HYDRA_HF_BASE_URL` | `https://huggingface.co` | Hugging Face base URL. Test/dev override only (the test suite points it at a local mock server) |
+| `HYDRA_MODELSCOPE_BASE_URL` | `https://modelscope.cn` | ModelScope base URL. Test/dev override only (the test suite points it at a local mock server) |
 | `HYDRA_DATA_DIR` (app) | `./hydra-data` | Data folder inside the app. Compose sets it to `/data` |
 | `HOST` / `PORT` (app) | `127.0.0.1` / `8080` | Listen address. Compose sets `HOST=0.0.0.0` inside the container |
 
@@ -154,6 +160,11 @@ All API routes are JSON under `/api`. Errors look like `{ "error": "message" }`.
 | PATCH | `/api/downloads/:id` | `{ priority? }` or `{ action: "pause" \| "resume" \| "retry" }` |
 | DELETE | `/api/downloads/:id` | Cancel an active job or remove a finished one |
 | POST | `/api/downloads/clear` | Remove done, failed and cancelled jobs |
+| GET | `/api/modelscope/search?q=&gguf=1&limit=20` | Search ModelScope models |
+| GET | `/api/modelscope/model?repo=org/name` | Files, sizes, SHA-256, licence, target folder |
+| POST | `/api/modelscope/downloads` | Queue files: `{ repo, revision?, files: [], priority? }` |
+| GET / PUT / DELETE | `/api/providers/modelscope/token` | Check, save or remove a ModelScope token (masked) |
+| GET | `/api/suggestions` | Models that fit this machine (memory and disk), with fit labels |
 
 `GET /api/config` and `PATCH /api/config` redact stored secrets (a saved token shows as `"set"`). See [docs/CONTRACTS.md](docs/CONTRACTS.md) for request and response shapes and for the UI extension contract.
 
@@ -166,13 +177,14 @@ src/router.ts            small route matcher
 src/core/config.ts       settings, per-provider folders, atomic save
 src/core/mounts.ts       HYDRA_MOUNTS map, host paths, Docker detection
 src/system/probe.ts      CPU, RAM, GPU, disk, cgroup, manual overrides
+src/system/recommend.ts  model catalog and fit scores for suggestions
 src/engine/limiter.ts    token buckets: total, per-download and priority rates
 src/engine/file.ts       resumable download (.part, Range, SHA-256, retries)
 src/engine/queue.ts      job queue: priority, parallel slots, pause/resume, state
 src/engine/sidecar.ts    hydra-model.json metadata next to downloaded models
-src/providers/           huggingface.ts (official API and download URLs)
-src/routes/              API route modules (health, config, system, folders, huggingface, downloads)
-ui/                      browser UI: plain ES modules, models.js, downloads.js, folders.js, system.js
+src/providers/           huggingface.ts, modelscope.ts (official APIs and download URLs)
+src/routes/              API route modules (health, config, system, folders, huggingface, modelscope, suggestions, downloads)
+ui/                      browser UI: plain ES modules, models.js, suggestions.js, downloads.js, folders.js, system.js
 tests/                   bun:test unit and API tests
 Dockerfile, compose.yaml container image and local stack
 ```

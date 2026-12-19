@@ -1,52 +1,110 @@
-// Models panel: Hugging Face search, file picker, token and download requests.
+// Models panel: Hugging Face / ModelScope search, file picker, tokens and download requests.
 
 export async function mount(root, hydra) {
   const { api, toast, escapeHtml, formatBytes, formatNumber } = hydra;
 
+  const PROVIDERS = {
+    huggingface: {
+      label: "Hugging Face",
+      site: "huggingface.co",
+      placeholder: "Search Hugging Face models, e.g. qwen3 gguf",
+      tokenPlaceholder: "hf_...",
+      tokenHint: "(only needed for gated models)",
+      tokenSummary: "Only needed for gated models. Accept the model licence on huggingface.co first. The token is stored in your local Hydra config and is never shown again in full.",
+      gatedNotice: (configured) =>
+        configured
+          ? ""
+          : `<div class="notice notice-warn"><strong>This model is gated.</strong> Accept its licence on huggingface.co, then save a Hugging Face token under the search box. Without a token the download is refused.</div>`,
+      searchPath: "/api/huggingface/search",
+      modelPath: "/api/huggingface/model",
+      downloadsPath: "/api/huggingface/downloads",
+      tokenPath: "/api/providers/huggingface/token",
+    },
+    modelscope: {
+      label: "ModelScope",
+      site: "modelscope.cn",
+      placeholder: "Search ModelScope models, e.g. Qwen gguf",
+      tokenPlaceholder: "ModelScope access token",
+      tokenHint: "(only needed for private models)",
+      tokenSummary: "Only needed for private or restricted models. Create an access token in your ModelScope account settings first. The token is stored in your local Hydra config and is never shown again in full.",
+      gatedNotice: (configured) =>
+        configured
+          ? ""
+          : `<div class="notice notice-warn"><strong>This model needs access.</strong> Make sure your ModelScope account can access it, then save a ModelScope token under the search box. Without a token the download may be refused.</div>`,
+      searchPath: "/api/modelscope/search",
+      modelPath: "/api/modelscope/model",
+      downloadsPath: "/api/modelscope/downloads",
+      tokenPath: "/api/providers/modelscope/token",
+    },
+  };
+  const PROVIDER_IDS = ["huggingface", "modelscope"];
+
+  function emptyToken() {
+    return { loaded: false, configured: false, masked: null, error: "" };
+  }
+
   const state = {
+    provider: "huggingface",
     query: "",
     ggufOnly: true,
     results: null,
     searched: false,
     searchLoading: false,
     searchError: "",
+    searchSeq: 0,
     detailRepo: "",
     detail: null,
     detailLoading: false,
     detailError: "",
+    detailSeq: 0,
     selected: new Set(),
     priority: false,
     submitting: false,
-    token: { loaded: false, configured: false, masked: null, error: "" },
+    tokens: { huggingface: emptyToken(), modelscope: emptyToken() },
   };
+
+  function providerInfo() {
+    return PROVIDERS[state.provider];
+  }
+
+  function token() {
+    return state.tokens[state.provider];
+  }
 
   root.innerHTML = `
     <div class="panel-head">
       <div>
         <h2>Models</h2>
-        <p>Search Hugging Face for GGUF models, pick the files you want, and send them to the download queue.</p>
+        <p>Search Hugging Face or ModelScope for GGUF models, pick the files you want, and send them to the download queue.</p>
+      </div>
+      <div class="hf-provider-switch" id="hf-provider-switch" role="tablist" aria-label="Model provider">
+        <button type="button" class="hf-provider-btn is-active" role="tab" aria-selected="true" data-provider="huggingface">Hugging Face</button>
+        <button type="button" class="hf-provider-btn" role="tab" aria-selected="false" data-provider="modelscope">ModelScope</button>
       </div>
     </div>
     <section class="card hf-search-card">
       <form id="hf-search-form" class="hf-search-row" novalidate>
-        <input type="search" id="hf-query" name="q" placeholder="Search Hugging Face models, e.g. qwen3 gguf" autocomplete="off" spellcheck="false" maxlength="200" aria-label="Search Hugging Face models">
+        <input type="search" id="hf-query" name="q" placeholder="Search Hugging Face models, e.g. qwen3 gguf" autocomplete="off" spellcheck="false" maxlength="200" aria-label="Search models">
         <label class="switch hf-gguf-toggle"><input type="checkbox" id="hf-gguf" ${state.ggufOnly ? "checked" : ""}><span>GGUF only</span></label>
         <button type="submit" class="btn btn-primary" id="hf-search-btn">Search</button>
       </form>
       <details class="hf-token-details" id="hf-token-details">
-        <summary>Hugging Face token <span class="muted small">(only needed for gated models)</span></summary>
+        <summary><span id="hf-token-label">Hugging Face token</span> <span class="muted small" id="hf-token-hint">(only needed for gated models)</span></summary>
         <div id="hf-token-area" class="hf-token-area"></div>
       </details>
     </section>
     <div id="hf-view" class="hf-view"></div>
   `;
 
+  const providerSwitch = root.querySelector("#hf-provider-switch");
   const form = root.querySelector("#hf-search-form");
   const qInput = root.querySelector("#hf-query");
   const ggufInput = root.querySelector("#hf-gguf");
   const searchBtn = root.querySelector("#hf-search-btn");
   const view = root.querySelector("#hf-view");
   const tokenDetails = root.querySelector("#hf-token-details");
+  const tokenLabel = root.querySelector("#hf-token-label");
+  const tokenHint = root.querySelector("#hf-token-hint");
   const tokenArea = root.querySelector("#hf-token-area");
 
   // -------------------------------------------------------------------------
@@ -90,22 +148,37 @@ export async function mount(root, hydra) {
     return total;
   }
 
+  function updateChrome() {
+    const info = providerInfo();
+    for (const button of providerSwitch.querySelectorAll("[data-provider]")) {
+      const active = button.dataset.provider === state.provider;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-selected", active ? "true" : "false");
+    }
+    qInput.placeholder = info.placeholder;
+    qInput.setAttribute("aria-label", `Search ${info.label} models`);
+    tokenLabel.textContent = `${info.label} token`;
+    tokenHint.textContent = info.tokenHint;
+  }
+
   // -------------------------------------------------------------------------
   // Views
   // -------------------------------------------------------------------------
 
   function renderInitial() {
+    const info = providerInfo();
     return `
       <div class="empty-state">
         <h2>Find a model</h2>
         <p>Search for a model name above. Turn on <strong>GGUF only</strong> to see ready-to-run files for llama.cpp, LM Studio and Ollama.</p>
-        <p class="muted small">Use <a href="#downloads">Downloads</a> to set bandwidth limits and priority. Files are saved into your <a href="#folders">Hugging Face folder</a>.</p>
+        <p class="muted small">Use <a href="#downloads">Downloads</a> to set bandwidth limits and priority. Files are saved into your <a href="#folders">${escapeHtml(info.label)} folder</a>.</p>
       </div>`;
   }
 
   function renderResults() {
+    const info = providerInfo();
     if (state.searchLoading) {
-      return `<div class="card hf-loading-card"><p class="loading">Searching huggingface.co for “${escapeHtml(state.query)}”…</p></div>`;
+      return `<div class="card hf-loading-card"><p class="loading">Searching ${escapeHtml(info.site)} for “${escapeHtml(state.query)}”…</p></div>`;
     }
     if (state.searchError) {
       return `
@@ -118,7 +191,7 @@ export async function mount(root, hydra) {
       return `
         <div class="empty-state">
           <h2>No models found</h2>
-          <p>Nothing matched “${escapeHtml(state.query)}”${state.ggufOnly ? " with the GGUF filter" : ""}. Try a shorter search or turn off “GGUF only”.</p>
+          <p>Nothing matched “${escapeHtml(state.query)}” on ${escapeHtml(info.label)}${state.ggufOnly ? " with the GGUF filter" : ""}. Try a shorter search or turn off “GGUF only”.</p>
         </div>`;
     }
     const cards = state.results.map((model) => {
@@ -141,12 +214,13 @@ export async function mount(root, hydra) {
     }).join("");
     return `
       <div class="hf-results-head">
-        <p class="muted small">${state.results.length} ${state.results.length === 1 ? "model" : "models"} for “${escapeHtml(state.query)}”</p>
+        <p class="muted small">${state.results.length} ${state.results.length === 1 ? "model" : "models"} for “${escapeHtml(state.query)}” on ${escapeHtml(info.label)}</p>
       </div>
       <div class="hf-results-grid">${cards}</div>`;
   }
 
   function renderDetail() {
+    const info = providerInfo();
     if (state.detailLoading) {
       return `
         <div class="hf-detail-bar"><button type="button" class="btn btn-ghost btn-small" data-action="back">← Back to results</button></div>
@@ -160,20 +234,18 @@ export async function mount(root, hydra) {
           <div class="notice-actions"><button type="button" class="btn btn-small" data-action="retry-detail">Try again</button></div>
         </div>`;
     }
-    const info = state.detail;
-    if (!info) return "";
-    const files = Array.isArray(info.files) ? info.files : [];
-    const gated = gatedLabel(info.gated);
+    const detail = state.detail;
+    if (!detail) return "";
+    const files = Array.isArray(detail.files) ? detail.files : [];
+    const gated = gatedLabel(detail.gated);
     const mainGguf = files.filter((file) => file.isGguf && !file.isMmproj);
     const selectedCount = state.selected.size;
     const selectedBytes = selectedTotal();
     const canDownload = selectedCount > 0 && !state.submitting;
 
-    const gatedNotice = info.gated && !state.token.configured
-      ? `<div class="notice notice-warn"><strong>This model is gated.</strong> Accept its licence on huggingface.co, then save a Hugging Face token under the search box. Without a token the download is refused.</div>`
-      : "";
+    const gatedNotice = detail.gated ? info.gatedNotice(token().configured) : "";
 
-    const folderNotice = info.targetFolderPersistent === false
+    const folderNotice = detail.targetFolderPersistent === false
       ? `<span class="badge badge-warn">temporary</span> <span class="muted small">This folder is outside a host mount. Files saved there are lost when the container is rebuilt.</span>`
       : "";
 
@@ -200,7 +272,7 @@ export async function mount(root, hydra) {
             ${mainGguf.length > 0 ? `<button type="button" class="btn btn-ghost btn-small" data-action="select-gguf">Select GGUF files</button>` : ""}
             <button type="button" class="btn btn-ghost btn-small" data-action="select-none">Clear</button>
           </div>
-          <span class="muted small">${files.length} ${files.length === 1 ? "file" : "files"}${info.totalGgufBytes > 0 ? ` · GGUF total ${escapeHtml(formatBytes(info.totalGgufBytes))}` : ""}</span>
+          <span class="muted small">${files.length} ${files.length === 1 ? "file" : "files"}${detail.totalGgufBytes > 0 ? ` · GGUF total ${escapeHtml(formatBytes(detail.totalGgufBytes))}` : ""}</span>
         </div>
         <div class="hf-files-wrap">
           <table class="hf-files">
@@ -230,8 +302,8 @@ export async function mount(root, hydra) {
       <section class="card hf-detail-card">
         <header class="hf-detail-head">
           <div>
-            <h3 class="hf-detail-title">${escapeHtml(info.repo)}</h3>
-            <p class="muted small">Revision <code>${escapeHtml(info.revision)}</code>${info.license ? ` · Licence: <span class="badge badge-muted">${escapeHtml(info.license)}</span>` : " · Licence not listed"}</p>
+            <h3 class="hf-detail-title">${escapeHtml(detail.repo)}</h3>
+            <p class="muted small">Revision <code>${escapeHtml(detail.revision)}</code>${detail.license ? ` · Licence: <span class="badge badge-muted">${escapeHtml(detail.license)}</span>` : " · Licence not listed"}</p>
           </div>
           <div class="hf-detail-badges">
             ${gated ? `<span class="badge badge-warn">${escapeHtml(gated)}</span>` : ""}
@@ -239,7 +311,7 @@ export async function mount(root, hydra) {
           </div>
         </header>
         ${gatedNotice}
-        <p class="muted small hf-target-line">Saves to <code class="path-value">${escapeHtml(info.targetFolder || "")}</code> ${folderNotice}</p>
+        <p class="muted small hf-target-line">Saves to <code class="path-value">${escapeHtml(detail.targetFolder || "")}</code> ${folderNotice}</p>
         ${filesBlock}
       </section>`;
   }
@@ -263,66 +335,78 @@ export async function mount(root, hydra) {
   // -------------------------------------------------------------------------
 
   function renderToken() {
-    const token = state.token;
-    const status = token.configured
-      ? `Saved token: <code>${escapeHtml(token.masked || "••••")}</code>`
+    const info = providerInfo();
+    const current = token();
+    const status = current.configured
+      ? `Saved token: <code>${escapeHtml(current.masked || "••••")}</code>`
       : "No token saved.";
     tokenArea.innerHTML = `
-      <p class="muted small">Only needed for gated models. Accept the model licence on huggingface.co first. The token is stored in your local Hydra config and is never shown again in full.</p>
+      <p class="muted small">${escapeHtml(info.tokenSummary)}</p>
       <div class="hf-token-status" id="hf-token-status">${status}</div>
       <form class="hf-token-row" id="hf-token-form" novalidate>
-        <input type="password" id="hf-token-input" name="token" placeholder="hf_..." autocomplete="off" spellcheck="false" maxlength="512" aria-label="Hugging Face token">
+        <input type="password" id="hf-token-input" name="token" placeholder="${escapeHtml(info.tokenPlaceholder)}" autocomplete="off" spellcheck="false" maxlength="512" aria-label="${escapeHtml(info.label)} token">
         <button type="submit" class="btn btn-primary btn-small" id="hf-token-save">Save token</button>
-        <button type="button" class="btn btn-ghost btn-small" id="hf-token-remove" data-token-action="remove" ${token.configured ? "" : "disabled"}>Remove</button>
+        <button type="button" class="btn btn-ghost btn-small" id="hf-token-remove" data-token-action="remove" ${current.configured ? "" : "disabled"}>Remove</button>
       </form>
-      <p class="form-error" id="hf-token-error" role="alert">${escapeHtml(token.error || "")}</p>`;
+      <p class="form-error" id="hf-token-error" role="alert">${escapeHtml(current.error || "")}</p>`;
   }
 
   async function loadToken() {
+    const provider = state.provider;
+    const info = PROVIDERS[provider];
+    let next;
     try {
-      const data = await api("/api/providers/huggingface/token");
-      state.token = { loaded: true, configured: Boolean(data.configured), masked: data.masked || null, error: "" };
+      const data = await api(info.tokenPath);
+      next = { loaded: true, configured: Boolean(data.configured), masked: data.masked || null, error: "" };
     } catch (error) {
-      state.token = { loaded: true, configured: false, masked: null, error: error.message || "Could not read the token state." };
+      next = { loaded: true, configured: false, masked: null, error: error.message || "Could not read the token state." };
     }
+    state.tokens[provider] = next;
+    if (state.provider !== provider) return;
     renderToken();
     if (state.detailRepo) renderView();
   }
 
   async function saveToken() {
+    const provider = state.provider;
+    const info = PROVIDERS[provider];
     const input = tokenArea.querySelector("#hf-token-input");
     const value = input ? input.value.trim() : "";
     if (!value) {
-      state.token.error = "Paste a token first.";
+      state.tokens[provider].error = "Paste a token first.";
       renderToken();
       return;
     }
     const save = tokenArea.querySelector("#hf-token-save");
     if (save) save.disabled = true;
     try {
-      const data = await api("/api/providers/huggingface/token", { method: "PUT", body: { token: value } });
-      state.token = { loaded: true, configured: Boolean(data.configured), masked: data.masked || null, error: "" };
+      const data = await api(info.tokenPath, { method: "PUT", body: { token: value } });
+      state.tokens[provider] = { loaded: true, configured: Boolean(data.configured), masked: data.masked || null, error: "" };
+      toast(`${info.label} token saved.`, "success");
+    } catch (error) {
+      state.tokens[provider].error = error.message || "Could not save the token.";
+    }
+    if (state.provider === provider) {
       renderToken();
       if (state.detailRepo) renderView();
-      toast("Hugging Face token saved.", "success");
-    } catch (error) {
-      state.token.error = error.message || "Could not save the token.";
-      renderToken();
     }
   }
 
   async function removeToken() {
+    const provider = state.provider;
+    const info = PROVIDERS[provider];
     const remove = tokenArea.querySelector("#hf-token-remove");
     if (remove) remove.disabled = true;
     try {
-      const data = await api("/api/providers/huggingface/token", { method: "DELETE" });
-      state.token = { loaded: true, configured: Boolean(data.configured), masked: data.masked || null, error: "" };
+      const data = await api(info.tokenPath, { method: "DELETE" });
+      state.tokens[provider] = { loaded: true, configured: Boolean(data.configured), masked: data.masked || null, error: "" };
+      toast(`${info.label} token removed.`, "success");
+    } catch (error) {
+      state.tokens[provider].error = error.message || "Could not remove the token.";
+    }
+    if (state.provider === provider) {
       renderToken();
       if (state.detailRepo) renderView();
-      toast("Hugging Face token removed.", "success");
-    } catch (error) {
-      state.token.error = error.message || "Could not remove the token.";
-      renderToken();
     }
   }
 
@@ -330,9 +414,35 @@ export async function mount(root, hydra) {
   // Actions
   // -------------------------------------------------------------------------
 
+  function switchProvider(provider) {
+    if (!PROVIDERS[provider] || provider === state.provider) return;
+    state.provider = provider;
+    state.searchSeq++;
+    state.detailSeq++;
+    state.results = null;
+    state.searched = false;
+    state.searchLoading = false;
+    state.searchError = "";
+    state.detailRepo = "";
+    state.detail = null;
+    state.detailLoading = false;
+    state.detailError = "";
+    state.selected = new Set();
+    state.priority = false;
+    state.submitting = false;
+    updateChrome();
+    renderView();
+    renderToken();
+    loadToken();
+  }
+
   async function runSearch() {
+    const provider = state.provider;
+    const info = PROVIDERS[provider];
+    const seq = ++state.searchSeq;
     const query = qInput.value.trim();
     state.query = query;
+    state.detailSeq++;
     state.detailRepo = "";
     state.detail = null;
     state.detailError = "";
@@ -349,15 +459,19 @@ export async function mount(root, hydra) {
     renderView();
     try {
       const params = new URLSearchParams({ q: query, gguf: state.ggufOnly ? "1" : "0", limit: "20" });
-      const data = await api(`/api/huggingface/search?${params.toString()}`);
+      const data = await api(`${info.searchPath}?${params.toString()}`);
+      if (seq !== state.searchSeq || provider !== state.provider) return;
       state.results = Array.isArray(data.models) ? data.models : [];
       state.searched = true;
     } catch (error) {
+      if (seq !== state.searchSeq || provider !== state.provider) return;
       state.searchError = error.message || "Search failed.";
       state.results = null;
     } finally {
-      state.searchLoading = false;
-      renderView();
+      if (seq === state.searchSeq && provider === state.provider) {
+        state.searchLoading = false;
+        renderView();
+      }
     }
   }
 
@@ -375,6 +489,9 @@ export async function mount(root, hydra) {
   }
 
   async function openDetail(repo) {
+    const provider = state.provider;
+    const info = PROVIDERS[provider];
+    const seq = ++state.detailSeq;
     state.detailRepo = repo;
     state.detail = null;
     state.detailError = "";
@@ -384,23 +501,29 @@ export async function mount(root, hydra) {
     renderView();
     try {
       const params = new URLSearchParams({ repo });
-      const info = await api(`/api/huggingface/model?${params.toString()}`);
-      state.detail = info;
-      preselect(info);
+      const detail = await api(`${info.modelPath}?${params.toString()}`);
+      if (seq !== state.detailSeq || provider !== state.provider) return;
+      state.detail = detail;
+      preselect(detail);
     } catch (error) {
+      if (seq !== state.detailSeq || provider !== state.provider) return;
       state.detailError = error.message || "Could not load model files.";
     } finally {
-      state.detailLoading = false;
-      renderView();
+      if (seq === state.detailSeq && provider === state.provider) {
+        state.detailLoading = false;
+        renderView();
+      }
     }
   }
 
   async function submitDownload() {
     if (state.submitting || !state.detail || state.selected.size === 0) return;
+    const provider = state.provider;
+    const info = PROVIDERS[provider];
     state.submitting = true;
     renderView();
     try {
-      const result = await api("/api/huggingface/downloads", {
+      const result = await api(info.downloadsPath, {
         method: "POST",
         body: {
           repo: state.detail.repo,
@@ -418,13 +541,18 @@ export async function mount(root, hydra) {
       toast(error.message || "Could not start the download.", "error");
     } finally {
       state.submitting = false;
-      renderView();
+      if (state.provider === provider) renderView();
     }
   }
 
   // -------------------------------------------------------------------------
   // Events
   // -------------------------------------------------------------------------
+
+  providerSwitch.addEventListener("click", (event) => {
+    const button = event.target instanceof Element ? event.target.closest("[data-provider]") : null;
+    if (button) switchProvider(button.dataset.provider || "");
+  });
 
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -436,7 +564,7 @@ export async function mount(root, hydra) {
   });
 
   tokenDetails.addEventListener("toggle", () => {
-    if (tokenDetails.open && !state.token.loaded) loadToken();
+    if (tokenDetails.open && !token().loaded) loadToken();
   });
 
   tokenArea.addEventListener("submit", (event) => {
@@ -457,6 +585,8 @@ export async function mount(root, hydra) {
     const action = button.dataset.action;
     if (action === "view-files") openDetail(button.dataset.repo || "");
     else if (action === "back") {
+      state.searchSeq++;
+      state.detailSeq++;
       state.detailRepo = "";
       state.detail = null;
       state.detailError = "";
@@ -493,6 +623,7 @@ export async function mount(root, hydra) {
   // Start
   // -------------------------------------------------------------------------
 
+  updateChrome();
   renderView();
   renderToken();
   loadToken();
