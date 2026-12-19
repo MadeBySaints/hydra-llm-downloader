@@ -2,7 +2,7 @@
 
 A local, Docker-first app to download LLMs, limit bandwidth, pick a model folder per provider, and make sure your model harnesses (Ollama, llama.cpp, LM Studio, and others) can find the files.
 
-> **Status: M0 + M1 + M2.** The Docker setup, config store, folder picker, system panel, download engine (parallel jobs, bandwidth limits, priority, resume, SHA-256), Hugging Face search/download and Ollama pulls work today. Harness checks and model suggestions arrive in the next milestones. See [PLAN.md](PLAN.md).
+> **Status: M0 + M1 + M2 + M3.** The Docker setup, config store, folder picker, system panel, download engine (parallel jobs, bandwidth limits, priority, resume, SHA-256), Hugging Face search/download, Ollama pulls and harness visibility checks work today. Model suggestions arrive in the next milestone. See [PLAN.md](PLAN.md).
 
 ## Features
 
@@ -16,6 +16,7 @@ Working now:
 - **Safe, resumable downloads.** Files are written as `<name>.part`, continued with HTTP Range, checked against the provider's SHA-256 before they get their final name, and retried on short network errors. Pause, resume, cancel, retry and remove. Queue state survives restarts (running jobs come back paused).
 - **Hugging Face.** Search models, filter to GGUF, inspect files with size and quant labels, pick one file or a whole repo, see the licence, and download gated models with a saved token. Files go to `<Hugging Face folder>/<org>/<name>/...` with a `hydra-model.json` sidecar (repo, revision, licence, SHA-256).
 - **Ollama pulls.** The Downloads tab shows the Ollama connection, pulls models by name (for example `qwen3:8b`) through the Ollama API with live progress, lists installed models and deletes them. Compose includes an optional Ollama service (`--profile ollama`) that stores models in `/data/ollama` and sends its pulls through Hydra's local tunnel, so the total bandwidth limit also applies to Ollama.
+- **Harness visibility.** For every downloaded GGUF file the Folders tab shows which harnesses can use it (llama.cpp, Ollama, LM Studio, Jan, GPT4All, text-generation-webui, Transformers / vLLM), the reason, and copy-paste host commands for Windows, macOS and Linux. Hydra checks file locations and never changes another app's settings.
 - **Live queue.** Progress, speed, total throughput, pause/resume and priority controls in the Downloads tab.
 
 Planned:
@@ -23,7 +24,7 @@ Planned:
 | Milestone | What it adds |
 |---|---|
 | M2 | Done: Ollama provider through its API, an optional Ollama service in Compose, and a local throttling tunnel so limits also apply to Ollama pulls. |
-| M3 | Harness checks: is a model visible to Ollama, llama.cpp, LM Studio and others? Copy-paste fixes for your host (env vars, `llama-cli -m`, `ollama create`, folder junctions). |
+| M3 | Done: harness checks show if a model is visible to Ollama, llama.cpp, LM Studio and others, with copy-paste fixes for your host (`llama-cli -m`, `ollama create`, folder links). |
 | M4 | ModelScope provider, read-only scans of existing model folders, and model suggestions that fit your hardware. |
 
 ## Quick start (Docker)
@@ -45,7 +46,7 @@ Open <http://127.0.0.1:8080>.
 
 - **Models** tab: search Hugging Face, open a model, pick the files and press Download.
 - **Downloads** tab: pull Ollama models, watch the queue and set bandwidth limits, priority and parallel downloads.
-- **Folders** tab: set the download folder for each provider.
+- **Folders** tab: set the download folder for each provider, and see which harnesses can use each downloaded model.
 - **System** tab: check what the container can see, and enter your real GPU / RAM if it cannot.
 
 Stop it with `docker compose down`. Your files and settings stay in `./hydra-data` (or the folder you set as `HYDRA_DATA_DIR`).
@@ -86,6 +87,16 @@ HYDRA_MOUNTS=/data=/home/you/hydra-data;/ollama=/home/you/.ollama/models
 To use extra mounts, add them to the `volumes:` list in `compose.yaml` and to `HYDRA_MOUNTS` in `.env`.
 
 > Files saved in a folder that is **not** inside a mount are marked *temporary*. They are lost when the container is rebuilt or removed.
+
+## Harness visibility
+
+Open the **Folders** tab and scroll to **Harnesses & model visibility**. Each downloaded GGUF file shows one row per harness:
+
+- **Ready** (visible): the file is where that harness looks, or the harness loads any path (llama.cpp).
+- **Setup needed** (action): the file is on your host, but the harness needs one step. Press **Show commands**, pick Windows, macOS or Linux, and copy the commands into a terminal on your host. Examples: `llama-cli -m <file>`, `ollama create` with a Modelfile, or a folder link for LM Studio, Jan, GPT4All or text-generation-webui.
+- **Unavailable**: the file is not on the host (temporary in Docker), or the harness cannot use that kind of file (for example a vision projector, `mmproj`).
+
+The check is read-only. Hydra looks at files and folder locations, and checks if Ollama answers at its address. It does not read or change the settings of other apps. Commands use the host path shown on each card. In Docker, a file is on the host only when its folder is inside a host mount; see [How folders work in Docker](#how-folders-work-in-docker).
 
 ## Downloading a model
 
@@ -173,6 +184,7 @@ All API routes are JSON under `/api`. Errors look like `{ "error": "message" }`.
 | GET | `/api/ollama/pulls` | Active and recent Ollama pulls with progress and speed |
 | POST | `/api/ollama/pulls` | Start a pull (`{ "model": "qwen3:8b" }`) |
 | POST | `/api/ollama/pulls/:id/abort` | Stop waiting for a pull |
+| GET | `/api/harness` | Harness list, host OS, scanned models and visibility with host commands |
 
 `GET /api/config` and `PATCH /api/config` redact stored secrets (a saved token shows as `"set"`). See [docs/CONTRACTS.md](docs/CONTRACTS.md) for request and response shapes and for the UI extension contract.
 
@@ -191,9 +203,11 @@ src/engine/queue.ts      job queue: priority, parallel slots, pause/resume, stat
 src/engine/sidecar.ts    hydra-model.json metadata next to downloaded models
 src/engine/ollama-pulls.ts  in-memory Ollama pull tracker (progress, speed, abort)
 src/engine/tunnel.ts     local CONNECT tunnel so Ollama pulls obey the total limit
+src/harness/scan.ts      read-only scan of provider folders for GGUF files and sidecars
+src/harness/harnesses.ts harness rules, visibility states and host commands
 src/providers/           huggingface.ts, ollama.ts (official APIs and download URLs)
-src/routes/              API route modules (health, config, system, folders, huggingface, downloads, ollama)
-ui/                      browser UI: plain ES modules, models.js, downloads.js, ollama.js, folders.js, system.js
+src/routes/              API route modules (health, config, system, folders, huggingface, downloads, ollama, harness)
+ui/                      browser UI: plain ES modules, models.js, downloads.js, ollama.js, harness.js, folders.js, system.js
 tests/                   bun:test unit and API tests
 Dockerfile, compose.yaml container image and local stack
 ```
