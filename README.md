@@ -41,7 +41,7 @@ This creates `dist\installer\HydraLLMStudio-Setup-0.2.0.exe`. Run it to install 
 
 - Installer script: `installer/windows/HydraLLMStudio.iss`. Run `bun run build:installer` or `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-installer.ps1`. It builds the exe, copies `ui` and docs, and compiles the installer. Without Inno Setup it writes `dist\installer\HydraLLMStudio-0.2.0-win-x64-portable.zip` instead and prints how to get Inno Setup.
 - Exe only: `bun run build:exe` writes `dist/HydraLLMStudio.exe` (or `dist/HydraLLMStudio` on macOS/Linux) and copies `ui/` to `dist/ui`. Keep the exe and `ui` folder together.
-- After install, open <http://127.0.0.1:8080>. The Start Menu shortcut starts the app in its install folder, so the default data folder is `hydrallmstudio-data` there. Set `HYDRA_DATA_DIR` to an absolute path if you want your data elsewhere.
+- After install, open <http://127.0.0.1:8080>. The app keeps your data outside the install folder, in a per-user folder: `%LOCALAPPDATA%\HydraLLMStudio` on Windows (`~/Library/Application Support/HydraLLMStudio` on macOS, `~/.local/share/hydrallmstudio` on Linux). Set `HYDRA_DATA_DIR` to an absolute path if you want your data elsewhere.
 
 The installer and exe are not code-signed yet. Windows SmartScreen may ask you to confirm.
 
@@ -197,8 +197,8 @@ Ollama requests receive `options.temperature`, `top_p`, `top_k`, `num_predict` (
 
 The **Context size** and **Max tool steps** sliders show estimates before you save:
 
-- Context: about `current chat tokens` (`ceil(characters / 4)` per non-error message) and the percent full at the chosen context. It shows the saved value when edited but not saved, turns yellow at 90% or when the chat is larger than the chosen context, and warns that older messages will be left out (suggest **Compact**).
-- Steps: the number of workspace tool rounds per reply and a rough estimate of up to about 350 tokens of tool output per round, plus the active workspace name or a note that no workspace is set.
+- Context: about `current chat tokens` (`ceil(characters / 4)` per non-error message, plus the system prompt you typed or saved and the workspace note when a workspace is set) and the percent full at the chosen context. It updates as you type and drag the slider, before you save. It shows the saved value when a slider is edited but not saved, turns yellow at 90% or when the chat is larger than the chosen context, and warns that older messages will be left out (suggest **Compact**).
+- Steps: the number of workspace tool rounds per reply and a note that one file read can add up to 64 KB (about 16,000 tokens) to the prompt, so large tool results can fill the context; plus the active workspace name or a note that no workspace is set.
 
 **Save settings** stores the values for this chat. **Reset to defaults** fills in the defaults and marks them unsaved; press **Save settings** to apply. A new chat uses defaults, and you can set settings before the first message.
 
@@ -260,7 +260,7 @@ Backups do **not** copy model files or workspace folder contents, and they strip
 | `PORT` | `8080` | Port the app listens on (desktop/exe/source) |
 | `HOST` | `127.0.0.1` | Listen address. The server warns when this is not loopback. Keep the default for local use |
 | `HYDRA_PORT` | `8080` | Docker Compose only: host port published on `127.0.0.1`, mapped to container port 8080 |
-| `HYDRA_DATA_DIR` | `./hydrallmstudio-data` | Data folder: `config.json`, `chats.json`, `backups/`, default provider folders. Compose sets `/data` inside the container and mounts `${HYDRA_DATA_DIR:-./hydrallmstudio-data}` there |
+| `HYDRA_DATA_DIR` | `./hydrallmstudio-data` from source; `%LOCALAPPDATA%\HydraLLMStudio` for the packaged exe; `/data` in Compose | Data folder: `config.json`, `chats.json`, `backups/`, default provider folders. Compose mounts `${HYDRA_DATA_DIR:-./hydrallmstudio-data}` at `/data` |
 | `HYDRA_UI_DIR` | empty | UI folder override. Otherwise the app looks beside the executable/module (`ui/`) |
 | `HYDRA_ALLOWED_HOSTS` | empty | Extra host names the request guard accepts (comma or space separated, no scheme or port). For a trusted local reverse proxy or VPN only |
 | `HYDRA_LLAMACPP_URL` | `http://127.0.0.1:8081` (`http://host.docker.internal:8081` in Docker) | OpenAI-compatible chat server (llama.cpp, LM Studio, Jan). Overrides the URL saved under Chat → Server |

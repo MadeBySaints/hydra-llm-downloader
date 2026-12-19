@@ -50,7 +50,9 @@ The app listens on `127.0.0.1` by default. Keep it that way. Do not publish it t
 4. Press **Install**. The setup copies the app, the `ui` folder and the docs.
 5. Leave **Launch HydraLLMStudio** ticked to start the app when the setup ends.
 
-The default install folder is `%LOCALAPPDATA%\Programs\HydraLLMStudio`. The setup adds a Start Menu entry for **HydraLLMStudio**. The Start Menu shortcut starts the app in the install folder, so the default data folder is `%LOCALAPPDATA%\Programs\HydraLLMStudio\hydrallmstudio-data`.
+The default install folder is `%LOCALAPPDATA%\Programs\HydraLLMStudio`. The setup adds a Start Menu entry for **HydraLLMStudio**.
+
+The app keeps your data outside the install folder, in a per-user data folder: `%LOCALAPPDATA%\HydraLLMStudio` on Windows, `~/Library/Application Support/HydraLLMStudio` on macOS and `~/.local/share/hydrallmstudio` on Linux (or `$XDG_DATA_HOME/hydrallmstudio` when `XDG_DATA_HOME` is set). Updates and uninstall do not touch it. Set `HYDRA_DATA_DIR` to an absolute path to use a different folder.
 
 A console window opens when the app starts. It shows a line like:
 
@@ -60,7 +62,7 @@ HydraLLMStudio v0.2.0 listening on http://127.0.0.1:8080
 
 Keep this window open while you use the app. Close the window or press `Ctrl+C` to stop the app. Your browser tab stops working when the app stops.
 
-**Uninstall:** open **Settings → Apps → Installed apps**, select **HydraLLMStudio** and press **Uninstall**. You can also run `unins000.exe` in the install folder. The uninstaller removes the app files and shortcuts. It does not remove your `hydrallmstudio-data` folder. Back up your data first if you plan to delete the app completely. See [4. Backup, security and troubleshooting](#4-backups-security-and-troubleshooting).
+**Uninstall:** open **Settings → Apps → Installed apps**, select **HydraLLMStudio** and press **Uninstall**. You can also run `unins000.exe` in the install folder. The uninstaller removes the app files and shortcuts. It does not remove your data folder in `%LOCALAPPDATA%\HydraLLMStudio`. Back up your data first if you plan to delete the app completely. See [4. Backup, security and troubleshooting](#4-backups-security-and-troubleshooting).
 
 **Silent install (optional):** run the setup file with `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART`. Add `/DIR="D:\Apps\HydraLLMStudio"` to pick another folder. The launch step is skipped in silent mode.
 
@@ -89,6 +91,8 @@ To use the portable copy:
 2. Keep `HydraLLMStudio.exe` and the `ui` folder together. Do not move the exe alone.
 3. Double-click `HydraLLMStudio.exe`.
 4. Open <http://127.0.0.1:8080> in your browser.
+
+The portable exe also keeps its data in the per-user data folder (see section 1.3), not in the folder you extracted it to. Set `HYDRA_DATA_DIR` to an absolute path to keep data beside the exe instead.
 
 The app finds `ui` beside the exe. If you keep the UI in another folder, set `HYDRA_UI_DIR` to that folder before you start the app. If the browser shows a blank page or a "Not found" message, check that `ui\index.html` is next to the exe.
 
@@ -251,7 +255,7 @@ You can change these settings for a direct run (exe or source):
 |---|---|---|
 | `PORT` | `8080` | Port for the browser UI. If it is in use, pick another free port |
 | `HOST` | `127.0.0.1` | Listen address. Keep the default for local-only use |
-| `HYDRA_DATA_DIR` | `./hydrallmstudio-data` | Folder for settings, chats, backups and model folders |
+| `HYDRA_DATA_DIR` | `./hydrallmstudio-data` from source; `%LOCALAPPDATA%\HydraLLMStudio` for the exe | Folder for settings, chats, backups and model folders |
 | `HYDRA_UI_DIR` | empty | Folder with the UI files. Useful when `ui` is not beside the exe |
 
 `HYDRA_PORT` is for Docker Compose only. For a direct run, set `PORT`.
@@ -279,7 +283,7 @@ PORT=8081 HYDRA_DATA_DIR=/home/you/hydrallmstudio-data ./HydraLLMStudio
 
 In a batch file or shortcut, set the variables before the exe starts. Environment variables set in one terminal window apply only to that window.
 
-Use an absolute path for `HYDRA_DATA_DIR` in scripts and shortcuts. For the Windows installer, the Start Menu shortcut runs the app in the install folder. A relative data folder therefore lands inside the install folder.
+Use an absolute path for `HYDRA_DATA_DIR` in scripts and shortcuts. Without it, the packaged exe uses the per-user data folder (`%LOCALAPPDATA%\HydraLLMStudio` on Windows), and `bun run start` uses `./hydrallmstudio-data` under the folder where you ran the command.
 
 `HOST` is `127.0.0.1` by default. Do not change it unless you know what you do. If you set a non-loopback address, the app prints a security warning. It still accepts only loopback `Host` names unless you list extra names in `HYDRA_ALLOWED_HOSTS`. See [4. Backup, security and troubleshooting](#4-backups-security-and-troubleshooting).
 
@@ -636,10 +640,10 @@ Both sliders show an estimate under the slider before you save.
 
 **Context size slider.** The box reads like this:
 
-> Current chat: about 1,200 tokens. With a context of 4,096 tokens, this chat is about 29% full before saving.
+> Current chat: about 1,200 tokens including the system prompt and workspace note. With a context of 4,096 tokens, this chat is about 29% full before saving.
 
-- The estimate uses **about 4 characters = 1 token**, per non-error message with text in the current chat.
-- If you edited the slider but have not saved yet, the box also shows the saved value.
+- The estimate uses **about 4 characters = 1 token**, per non-error message with text in the current chat, plus the system prompt you typed or saved and the workspace note when a workspace is set. The estimate updates as you type in the system prompt box or change a slider, before you save.
+- If you edited a slider but have not saved yet, the box also shows the saved context value.
 - If the chat is larger than the chosen context, the box turns yellow and warns that older messages will be left out on the next message. It suggests **Compact**.
 - At 90% or more full, the box also turns yellow.
 
@@ -654,9 +658,9 @@ When you send a message, the app trims history to fit the context:
 
 **Max tool steps slider.** The box reads like this:
 
-> Tool steps: up to 6 workspace rounds per reply. Each round can add about 350 tokens of file results to the prompt (at most about 2,100 tokens). Workspace: my-project.
+> Tool steps: up to 6 workspace rounds per reply. One file read can add up to 64 KB (about 16,000 tokens) to the prompt, so large tool results can fill the context. Workspace: my-project.
 
-- The 350 tokens per round is a rough estimate for the preview. Real tool output can be larger: one `workspace_read` can return up to 64 KB of text (about 16,000 tokens at 4 characters per token). Keep this in mind when you set context size.
+- A single `workspace_read` can return up to 64 KB of text (about 16,000 tokens at 4 characters per token). Each tool round adds its file results to the prompt, so several large reads can fill the context quickly. The app trims old messages to fit the context size; the newest message is always kept.
 - If the chat has no workspace, the box says: "No workspace is set, so tools stay off."
 
 ## 3.4 Server settings
@@ -886,12 +890,11 @@ Make a backup before you:
 | Installer, portable exe or source | `<data folder>/backups/` |
 | Docker (Compose) | Host `${HYDRA_DATA_DIR:-./hydrallmstudio-data}/backups/`, mounted as `/data/backups` in the container |
 
-The default data folder is `./hydrallmstudio-data`. Where it is depends on how you start the app:
+The data folder depends on how you start the app:
 
-- **Installer / Start Menu:** the shortcut starts the app in its install folder. Data goes to `<install folder>\hydrallmstudio-data` unless you set `HYDRA_DATA_DIR`.
-- **Portable exe:** the folder you start it from.
-- **Source (`bun run start`):** the folder where you run the command.
-- **Docker:** the host folder that Compose mounts at `/data`.
+- **Installed app or portable exe:** the per-user folder. On Windows `%LOCALAPPDATA%\HydraLLMStudio`, on macOS `~/Library/Application Support/HydraLLMStudio`, on Linux `~/.local/share/hydrallmstudio` (or `$XDG_DATA_HOME/hydrallmstudio`).
+- **Source (`bun run start`):** `./hydrallmstudio-data` under the folder where you run the command.
+- **Docker:** the host folder that Compose mounts at `/data` (default `./hydrallmstudio-data`).
 
 Set `HYDRA_DATA_DIR` to an absolute path if you want your data in a fixed place, for example `D:\LLM-Data`.
 
@@ -971,7 +974,7 @@ Set environment variables in the shell that starts the app, or in `.env` for Doc
 
 | Variable | Default | Used by | Purpose |
 |---|---|---|---|
-| `HYDRA_DATA_DIR` | `./hydrallmstudio-data` | App | Data folder for `config.json`, `chats.json`, `backups/` and default provider folders. Docker sets `/data`. Use an absolute path for a fixed place. |
+| `HYDRA_DATA_DIR` | `./hydrallmstudio-data` from source; `%LOCALAPPDATA%\HydraLLMStudio` for the exe | App | Data folder for `config.json`, `chats.json`, `backups/` and default provider folders. Docker sets `/data`. Use an absolute path for a fixed place. |
 | `HOST` | `127.0.0.1` | App | Listen address. The Docker image sets `0.0.0.0` inside the container only. The server warns when this is not loopback. |
 | `PORT` | `8080` | App | Port the app listens on. |
 | `HYDRA_PORT` | `8080` | Compose | Host port published on `127.0.0.1`. It maps to port `8080` in the container. |

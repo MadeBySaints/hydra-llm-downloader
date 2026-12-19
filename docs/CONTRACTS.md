@@ -17,7 +17,7 @@ This file describes the core contracts of HydraLLMStudio (package `hydrallmstudi
 |---|---|---|
 | `PORT` | server | listen port, default 8080 |
 | `HOST` | server | listen address, default `127.0.0.1` (Docker sets `0.0.0.0`) |
-| `HYDRA_DATA_DIR` | config | data folder, default `./hydrallmstudio-data` (Docker sets `/data`) |
+| `HYDRA_DATA_DIR` | config | data folder. Default `./hydrallmstudio-data` from source; the packaged exe uses a per-user folder (`userDataDir()`, section 9.1); Docker sets `/data` |
 | `HYDRA_MOUNTS` | mounts | host path map, `containerPath=hostPath` pairs separated by `;` or newline |
 | `HYDRA_IN_DOCKER` | mounts | `1`/`true` forces Docker mode, `0`/`false` forces local mode |
 | `HYDRA_HOST_OS` | mounts | host OS name shown in the UI |
@@ -596,7 +596,7 @@ Message flow: validate input → save the user message → save `provider`/`mode
 - `{ "type": "done", "message": {...}, "chat": {summary} }` when the reply is saved.
 - `{ "type": "error", "error": "..." }` when the backend fails after streaming started.
 
-Errors before streaming (unreachable server, model missing, HTTP error) return a normal JSON error with status 503, 404 or 502. In that case the user message and an assistant message with `error: true` are saved. A mid-stream failure sends an `error` event and saves the partial text (or the error text when no text arrived) with `error: true`. When the client stops the request, the partial text that arrived is saved as a normal assistant message. When a reply finishes with no text, `(The model returned an empty reply.)` is saved.
+Errors before streaming (unreachable server, model missing, HTTP error) return a normal JSON error with status 503, 404 or 502. In that case the user message and an assistant message with `error: true` are saved. A mid-stream failure sends an `error` event and saves the partial text (or the error text when no text arrived) with `error: true`. When the client stops the request, the partial text that arrived is saved as a normal assistant message. When a reply finishes with no text (for example when Max tokens cuts off thinking), an assistant message with empty content and its `finishReason` is saved. The UI shows it as `(The model returned an empty reply.)`; empty assistant messages are not sent back to the model and are left out of compaction.
 
 Backends (`src/chat/backends.ts`):
 
@@ -630,7 +630,7 @@ Backends (`src/chat/backends.ts`):
 
 ## 9. HydraLLMStudio 0.2.0 additions
 
-Version 0.2.0 renames the app to **HydraLLMStudio** (package `hydrallmstudio`, `APP_NAME = "hydrallmstudio"`, `APP_TITLE = "HydraLLMStudio"`, version `0.2.0` in `src/core/version.ts`). Existing `HYDRA_*` environment variables and the `window.Hydra` UI global stay for compatibility. The default data folder is `./hydrallmstudio-data`. Where sections above show the old name or default folder, this section wins.
+Version 0.2.0 renames the app to **HydraLLMStudio** (package `hydrallmstudio`, `APP_NAME = "hydrallmstudio"`, `APP_TITLE = "HydraLLMStudio"`, version `0.2.0` in `src/core/version.ts`). Existing `HYDRA_*` environment variables and the `window.Hydra` UI global stay for compatibility. The default data folder is `./hydrallmstudio-data` from source. The packaged executable uses a per-user data folder (`userDataDir()` in `src/core/config.ts`): `%LOCALAPPDATA%\HydraLLMStudio` on Windows, `~/Library/Application Support/HydraLLMStudio` on macOS, and `$XDG_DATA_HOME/hydrallmstudio` or `~/.local/share/hydrallmstudio` on Linux. `HYDRA_DATA_DIR` overrides both. Where sections above show the old name or default folder, this section wins.
 
 ### 9.1 Environment variables added in 0.2.0
 
@@ -640,6 +640,8 @@ Version 0.2.0 renames the app to **HydraLLMStudio** (package `hydrallmstudio`, `
 | `HYDRA_LLAMA_SERVER_BIN` | llama-server manager | Full path to `llama-server` or `llama`. Highest priority for binary lookup. |
 | `HYDRA_OLLAMA_LIBRARY_URL` | Ollama library browser | Base URL for the online Ollama library pages. Default `https://ollama.com`. Tests point it at a local mock. |
 | `HYDRA_UI_DIR` | static files | UI folder override. Otherwise `resolveUiRoot()` checks `<moduleDir>/ui`, `<moduleDir>/../ui`, `<exe dir>/ui`, then the source `ui/` folder. |
+
+`isPackagedExecutable()` returns true when the running file is named `HydraLLMStudio.exe` or `hydrallmstudio`; only then does `getDataDir()` use `userDataDir()`. Source runs, tests and Docker keep their existing defaults.
 
 ### 9.2 Request guard (`src/core/request-guard.ts`)
 
@@ -671,7 +673,7 @@ Version 0.2.0 renames the app to **HydraLLMStudio** (package `hydrallmstudio`, `
 
 - `POST /api/chats` and `PATCH /api/chats/:id` accept `workspace` (absolute existing folder path or `null`; relative, missing, non-folder or `..` paths → 400) and `settings` (partial patch for PUT-style merge on create from defaults; unknown keys and out-of-range values → 400).
 - `PUT /api/chat/settings` accepts `llamacppUrl` and/or `llamaServerBin` (absolute path, ≤500 chars, no control characters; empty string resets). Returns `{ ok, llamacppUrl, effectiveLlamacppUrl, llamacppUrlSource, llamaServerBin }`.
-- `buildBackendTurns(chat, settings, workspace)` (exported from `src/routes/chat.ts`): adds a system turn with `systemPrompt` and, when a workspace is set, the workspace note; takes up to the last 40 non-error non-empty messages; trims the oldest to fit `contextSize` after reserving `max(256, min(maxTokens > 0 ? maxTokens : 1024, floor(contextSize / 4)))` and system tokens; always keeps the newest message; maps `summary: true` messages to `{ role: "user", content: "Summary of the earlier conversation in this chat:\n<summary>" }`.
+- `buildBackendTurns(chat, settings, workspace)` (exported from `src/routes/chat.ts`): adds a system turn with `systemPrompt` and, when a workspace is set, the workspace note; takes up to the last 40 non-error non-empty messages; trims the oldest to fit `contextSize` after reserving `max(256, min(maxTokens > 0 ? maxTokens : 1024, floor(contextSize / 4)))` and system tokens; always keeps the newest message; maps `summary: true` messages to `{ role: "user", content: "Summary of the earlier conversation in this chat:\n<summary>" }`. Assistant replies with empty content are kept as stored history entries but are not sent back to the model. When a reply has text before a tool round, the saved text and the next round are joined with a newline. The chat UI estimate counts the current system prompt and workspace note too, and the tool-step estimate states the 64 KB (about 16,000 token) read limit instead of giving a fixed per-round figure.
 - Per-chat lock: one stream or compaction per chat. A second request gets 409. Deleting a busy chat also gets 409.
 - `POST /api/chats/:id/messages` events (NDJSON): `delta`, `tool` (`{ name, summary, ok }`), `notice` (`{ message }` for the step limit or the token limit), `done` (`{ message, chat, finishReason }`), `error`. Saved assistant messages gain `toolsUsed: string[]` and `finishReason: string | null`.
 - Tool loop: when a workspace is set, `WORKSPACE_TOOL_SPECS` are sent to the backend. Tool calls run server-side (`executeWorkspaceTool`), the result is sent back as a `tool` turn, and the loop continues while `step < settings.maxSteps`; then a `notice` is sent and the reply is saved. Without a workspace no tools are sent.
@@ -686,7 +688,7 @@ Version 0.2.0 renames the app to **HydraLLMStudio** (package `hydrallmstudio`, `
 - `DELETE /api/library/files` body `{ key }`: only keys returned by the server scan; 404 unknown, 409 when the managed llama-server serves that file, 400 bad body; returns `{ ok, key, path, name, freedBytes }`.
 - `GET /api/ollama/library?q=&sort=popular|newest` → `{ models, query, sort }`; `q` ≤ 100 chars, `sort` must be `popular` or `newest` (400 otherwise). Reads `ollama.com/search?q=&o=` or `ollama.com/library?o=`, parses model cards (`name`, `description`, `pulls`, `pullLabel`, `tagsCount`, `capabilities`, `sizes`) with `parseOllamaSearchHtml()`.
 - `GET /api/ollama/library/:name` → `{ model, tags }`; tags are parsed with `parseOllamaTagsHtml()` (`tag`, `label`, `sizeLabel`, `sizeBytes`, `context`, `digest`). Invalid names → 400; missing model or empty tags → 404; network errors → 502. Results are cached in memory for 5 minutes.
-- Pure helpers exported for tests: `parseOllamaSearchHtml`, `parseOllamaTagsHtml`, `parseSizeLabel`, `decodeHtmlEntities`, `clearOllamaLibraryCacheForTests`.
+- Pure helpers exported for tests: `parseOllamaSearchHtml`, `parseOllamaTagsHtml`, `parseSizeLabel`, `decodeHtmlEntities`, `clearOllamaLibraryCacheForTests`. The parsers accept both the older card markup (`title="... downloads"`, `N tags`) and the live text format (`122M Pulls`, `93 Tags`, `<div title="...">`), and merge repeated tag anchors so a short link does not hide size/context/digest details of the detailed card.
 
 ### 9.5 Managed llama-server
 

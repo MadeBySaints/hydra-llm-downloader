@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { isAbsolute, resolve } from "node:path";
 
 export const PROVIDER_IDS = ["huggingface", "ollama", "llamacpp", "modelscope"] as const;
@@ -93,10 +94,47 @@ export function normalizeFolderPath(input: string): string {
   return out;
 }
 
+/** True when the running file is the packaged HydraLLMStudio exe/binary. */
+export function isPackagedExecutable(execPath: string = process.execPath): boolean {
+  const base = String(execPath || "").replace(/\\/g, "/").split("/").pop()?.toLowerCase() ?? "";
+  return base === "hydrallmstudio.exe" || base === "hydrallmstudio";
+}
+
+function cleanAbsolute(label: string): string {
+  let out = toPosixPath(label.trim()).replace(/\/+$/, "");
+  if (out === "") out = "/";
+  if (/^[A-Za-z]:$/.test(out)) out += "/";
+  return out;
+}
+
+/**
+ * Per-user data folder for the packaged app, so the install folder stays
+ * read-only and updates do not touch user data.
+ */
+export function userDataDir(
+  options: { platform?: NodeJS.Platform; env?: Record<string, string | undefined>; home?: string } = {},
+): string {
+  const platform = options.platform ?? process.platform;
+  const env = options.env ?? process.env;
+  const home = options.home ?? homedir();
+  if (platform === "win32") {
+    const local = env.LOCALAPPDATA?.trim();
+    const base = local ? cleanAbsolute(local) : joinPosix(cleanAbsolute(home), "AppData/Local");
+    return joinPosix(base, "HydraLLMStudio");
+  }
+  if (platform === "darwin") {
+    return joinPosix(cleanAbsolute(home), "Library/Application Support/HydraLLMStudio");
+  }
+  const xdg = env.XDG_DATA_HOME?.trim();
+  const base = xdg ? cleanAbsolute(xdg) : joinPosix(cleanAbsolute(home), ".local/share");
+  return joinPosix(base, "hydrallmstudio");
+}
+
 export function getDataDir(): string {
   const raw = process.env.HYDRA_DATA_DIR?.trim();
-  const dir = raw && raw.length > 0 ? raw : "./hydrallmstudio-data";
-  return toPosixPath(resolve(dir));
+  if (raw && raw.length > 0) return toPosixPath(resolve(raw));
+  if (isPackagedExecutable()) return userDataDir();
+  return toPosixPath(resolve("./hydrallmstudio-data"));
 }
 
 export function getConfigPath(): string {

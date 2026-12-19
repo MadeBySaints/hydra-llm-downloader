@@ -35,7 +35,9 @@ The app listens on `127.0.0.1` by default. Keep it that way. Do not publish it t
 4. Press **Install**. The setup copies the app, the `ui` folder and the docs.
 5. Leave **Launch HydraLLMStudio** ticked to start the app when the setup ends.
 
-The default install folder is `%LOCALAPPDATA%\Programs\HydraLLMStudio`. The setup adds a Start Menu entry for **HydraLLMStudio**. The Start Menu shortcut starts the app in the install folder, so the default data folder is `%LOCALAPPDATA%\Programs\HydraLLMStudio\hydrallmstudio-data`.
+The default install folder is `%LOCALAPPDATA%\Programs\HydraLLMStudio`. The setup adds a Start Menu entry for **HydraLLMStudio**.
+
+The app keeps your data outside the install folder, in a per-user data folder: `%LOCALAPPDATA%\HydraLLMStudio` on Windows, `~/Library/Application Support/HydraLLMStudio` on macOS and `~/.local/share/hydrallmstudio` on Linux (or `$XDG_DATA_HOME/hydrallmstudio` when `XDG_DATA_HOME` is set). Updates and uninstall do not touch it. Set `HYDRA_DATA_DIR` to an absolute path to use a different folder.
 
 A console window opens when the app starts. It shows a line like:
 
@@ -45,7 +47,7 @@ HydraLLMStudio v0.2.0 listening on http://127.0.0.1:8080
 
 Keep this window open while you use the app. Close the window or press `Ctrl+C` to stop the app. Your browser tab stops working when the app stops.
 
-**Uninstall:** open **Settings → Apps → Installed apps**, select **HydraLLMStudio** and press **Uninstall**. You can also run `unins000.exe` in the install folder. The uninstaller removes the app files and shortcuts. It does not remove your `hydrallmstudio-data` folder. Back up your data first if you plan to delete the app completely. See [4. Backup, security and troubleshooting](04-backup-security.md).
+**Uninstall:** open **Settings → Apps → Installed apps**, select **HydraLLMStudio** and press **Uninstall**. You can also run `unins000.exe` in the install folder. The uninstaller removes the app files and shortcuts. It does not remove your data folder in `%LOCALAPPDATA%\HydraLLMStudio`. Back up your data first if you plan to delete the app completely. See [4. Backup, security and troubleshooting](04-backup-security.md).
 
 **Silent install (optional):** run the setup file with `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART`. Add `/DIR="D:\Apps\HydraLLMStudio"` to pick another folder. The launch step is skipped in silent mode.
 
@@ -74,6 +76,8 @@ To use the portable copy:
 2. Keep `HydraLLMStudio.exe` and the `ui` folder together. Do not move the exe alone.
 3. Double-click `HydraLLMStudio.exe`.
 4. Open <http://127.0.0.1:8080> in your browser.
+
+The portable exe also keeps its data in the per-user data folder (see section 1.3), not in the folder you extracted it to. Set `HYDRA_DATA_DIR` to an absolute path to keep data beside the exe instead.
 
 The app finds `ui` beside the exe. If you keep the UI in another folder, set `HYDRA_UI_DIR` to that folder before you start the app. If the browser shows a blank page or a "Not found" message, check that `ui\index.html` is next to the exe.
 
@@ -236,7 +240,7 @@ You can change these settings for a direct run (exe or source):
 |---|---|---|
 | `PORT` | `8080` | Port for the browser UI. If it is in use, pick another free port |
 | `HOST` | `127.0.0.1` | Listen address. Keep the default for local-only use |
-| `HYDRA_DATA_DIR` | `./hydrallmstudio-data` | Folder for settings, chats, backups and model folders |
+| `HYDRA_DATA_DIR` | `./hydrallmstudio-data` from source; `%LOCALAPPDATA%\HydraLLMStudio` for the exe | Folder for settings, chats, backups and model folders |
 | `HYDRA_UI_DIR` | empty | Folder with the UI files. Useful when `ui` is not beside the exe |
 
 `HYDRA_PORT` is for Docker Compose only. For a direct run, set `PORT`.
@@ -264,7 +268,7 @@ PORT=8081 HYDRA_DATA_DIR=/home/you/hydrallmstudio-data ./HydraLLMStudio
 
 In a batch file or shortcut, set the variables before the exe starts. Environment variables set in one terminal window apply only to that window.
 
-Use an absolute path for `HYDRA_DATA_DIR` in scripts and shortcuts. For the Windows installer, the Start Menu shortcut runs the app in the install folder. A relative data folder therefore lands inside the install folder.
+Use an absolute path for `HYDRA_DATA_DIR` in scripts and shortcuts. Without it, the packaged exe uses the per-user data folder (`%LOCALAPPDATA%\HydraLLMStudio` on Windows), and `bun run start` uses `./hydrallmstudio-data` under the folder where you ran the command.
 
 `HOST` is `127.0.0.1` by default. Do not change it unless you know what you do. If you set a non-loopback address, the app prints a security warning. It still accepts only loopback `Host` names unless you list extra names in `HYDRA_ALLOWED_HOSTS`. See [4. Backup, security and troubleshooting](04-backup-security.md).
 

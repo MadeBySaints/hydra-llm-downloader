@@ -77,10 +77,10 @@ Both sliders show an estimate under the slider before you save.
 
 **Context size slider.** The box reads like this:
 
-> Current chat: about 1,200 tokens. With a context of 4,096 tokens, this chat is about 29% full before saving.
+> Current chat: about 1,200 tokens including the system prompt and workspace note. With a context of 4,096 tokens, this chat is about 29% full before saving.
 
-- The estimate uses **about 4 characters = 1 token**, per non-error message with text in the current chat.
-- If you edited the slider but have not saved yet, the box also shows the saved value.
+- The estimate uses **about 4 characters = 1 token**, per non-error message with text in the current chat, plus the system prompt you typed or saved and the workspace note when a workspace is set. The estimate updates as you type in the system prompt box or change a slider, before you save.
+- If you edited a slider but have not saved yet, the box also shows the saved context value.
 - If the chat is larger than the chosen context, the box turns yellow and warns that older messages will be left out on the next message. It suggests **Compact**.
 - At 90% or more full, the box also turns yellow.
 
@@ -95,9 +95,9 @@ When you send a message, the app trims history to fit the context:
 
 **Max tool steps slider.** The box reads like this:
 
-> Tool steps: up to 6 workspace rounds per reply. Each round can add about 350 tokens of file results to the prompt (at most about 2,100 tokens). Workspace: my-project.
+> Tool steps: up to 6 workspace rounds per reply. One file read can add up to 64 KB (about 16,000 tokens) to the prompt, so large tool results can fill the context. Workspace: my-project.
 
-- The 350 tokens per round is a rough estimate for the preview. Real tool output can be larger: one `workspace_read` can return up to 64 KB of text (about 16,000 tokens at 4 characters per token). Keep this in mind when you set context size.
+- A single `workspace_read` can return up to 64 KB of text (about 16,000 tokens at 4 characters per token). Each tool round adds its file results to the prompt, so several large reads can fill the context quickly. The app trims old messages to fit the context size; the newest message is always kept.
 - If the chat has no workspace, the box says: "No workspace is set, so tools stay off."
 
 ## 3.4 Server settings

@@ -106,6 +106,17 @@ function parsePulls(raw: string | undefined): { pulls: number | null; label: str
   return { pulls, label };
 }
 
+/** Turn a compact count label such as "122M" or "1.2B" into a number. */
+function countFromLabel(label: string): number | null {
+  const match = /^([\d.]+)\s*([KMB]?)$/i.exec(label.trim());
+  if (!match) return null;
+  const value = Number(match[1]);
+  if (!Number.isFinite(value) || value < 0) return null;
+  const unit = match[2]!.toUpperCase();
+  const power = unit === "K" ? 3 : unit === "M" ? 6 : unit === "B" ? 9 : 0;
+  return Math.round(value * 10 ** power);
+}
+
 /** Parse a search or library page into model cards. */
 export function parseOllamaSearchHtml(html: string): OllamaLibraryModel[] {
   const models: OllamaLibraryModel[] = [];
@@ -120,15 +131,29 @@ export function parseOllamaSearchHtml(html: string): OllamaLibraryModel[] {
     if (seen.has(name)) continue;
     seen.add(name);
 
-    const titleMatch = /<h2\b[^>]*title="([^"]+)"/i.exec(block);
+    const titleMatch = /<(?:h2|div)\b[^>]*\btitle="([^"]+)"/i.exec(block);
     const title = titleMatch ? decodeHtmlEntities(titleMatch[1]!) : name;
     const descriptionMatch = /<p\b[^>]*>([\s\S]*?)<\/p>/i.exec(block);
     const description = descriptionMatch ? stripHtml(descriptionMatch[1]!) : "";
+    const plain = stripHtml(block);
 
+    // Older markup wraps the count in a title attribute; the live site prints
+    // "122M Pulls" and "93 Tags" as plain text.
     const pullsMatch = /title="([\d,]+)\s+downloads?"[^>]*>([\s\S]*?)<\/span>\s*<\/span>/i.exec(block);
-    const { pulls, label } = parsePulls(pullsMatch ? pullsMatch[0] : undefined);
-    const tagsMatch = />\s*(\d+)\s+tags?\s*</i.exec(block);
-    const tagsCount = tagsMatch ? Number(tagsMatch[1]) : null;
+    let { pulls, label } = parsePulls(pullsMatch ? pullsMatch[0] : undefined);
+    if (pulls === null && label === null) {
+      const plainPulls = /(\d[\d.,]*\s?[KMB]?)\s+Pulls\b/i.exec(plain);
+      if (plainPulls) {
+        label = plainPulls[1]!.replace(/[,\s]+/g, "");
+        pulls = countFromLabel(label);
+      }
+    }
+    let tagsCount: number | null = null;
+    const tagsMatch = /(\d[\d,]*)\s+Tags?\b/i.exec(plain);
+    if (tagsMatch) {
+      const parsedTags = Number(tagsMatch[1]!.replace(/,/g, ""));
+      if (Number.isFinite(parsedTags)) tagsCount = parsedTags;
+    }
 
     const capabilities: string[] = [];
     const capabilityPattern = /rounded-md bg-indigo-50[^>]*>([^<]+)</gi;
@@ -154,7 +179,7 @@ export function parseOllamaSearchHtml(html: string): OllamaLibraryModel[] {
 /** Parse a tags page for one library model. */
 export function parseOllamaTagsHtml(html: string, model: string): OllamaLibraryTag[] {
   const tags: OllamaLibraryTag[] = [];
-  const seen = new Set<string>();
+  const byTag = new Map<string, OllamaLibraryTag>();
   if (typeof html !== "string" || !SLUG_PATTERN.test(model)) return tags;
 
   const anchorPattern = /<a\b[^>]*href="\/library\/([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
@@ -165,8 +190,7 @@ export function parseOllamaTagsHtml(html: string, model: string): OllamaLibraryT
     if (href === model) tag = `${model}:latest`;
     if (!tag.startsWith(`${model}:`)) continue;
     const label = tag.slice(model.length + 1);
-    if (!label || seen.has(tag)) continue;
-    seen.add(tag);
+    if (!label) continue;
 
     const block = match[2]!;
     const text = stripHtml(block);
@@ -174,14 +198,30 @@ export function parseOllamaTagsHtml(html: string, model: string): OllamaLibraryT
     const sizeLabel = detailMatch ? detailMatch[1]!.replace(/\s+/g, "") : null;
     const context = detailMatch ? `${detailMatch[2]} tokens` : null;
     const digestMatch = /font-mono[^>]*>\s*([0-9a-f]{8,16})\s*</i.exec(block);
-    tags.push({
+    const digest = digestMatch ? digestMatch[1]! : null;
+
+    // The page has a short link (often before the tag rows) plus a detailed
+    // card for the same tag. Fill missing fields instead of skipping the card.
+    const existing = byTag.get(tag);
+    if (existing) {
+      if (!existing.sizeLabel && sizeLabel) {
+        existing.sizeLabel = sizeLabel;
+        existing.sizeBytes = parseSizeLabel(sizeLabel);
+      }
+      if (!existing.context && context) existing.context = context;
+      if (!existing.digest && digest) existing.digest = digest;
+      continue;
+    }
+    const entry: OllamaLibraryTag = {
       tag,
       label,
       sizeLabel,
       sizeBytes: parseSizeLabel(sizeLabel),
       context,
-      digest: digestMatch ? digestMatch[1]! : null,
-    });
+      digest,
+    };
+    byTag.set(tag, entry);
+    tags.push(entry);
   }
   return tags;
 }

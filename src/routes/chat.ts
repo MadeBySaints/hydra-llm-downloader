@@ -463,6 +463,7 @@ export const chatRoutes: Route[] = [
               for await (const event of events) {
                 if (closed) break;
                 if (event.type === "delta") {
+                  if (roundText === "" && full && !/\s$/.test(full)) full += "\n";
                   full += event.content;
                   roundText += event.content;
                   send({ type: "delta", content: event.content });
@@ -498,7 +499,7 @@ export const chatRoutes: Route[] = [
             }
 
             if (!closed) {
-              const result = saveAssistant(false, full ? "" : "(The model returned an empty reply.)");
+              const result = saveAssistant(false);
               if (finishReason === "length" || finishReason === "max_tokens") {
                 send({
                   type: "notice",

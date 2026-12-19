@@ -118,11 +118,7 @@ export async function mount(root, hydra) {
     } catch (error) {
       state.loading = false;
       state.error = error && error.message ? error.message : "Could not load backups.";
-      if (state.backups) {
-        render();
-      } else {
-        render();
-      }
+      render();
       if (!silent) toast(state.error, "error");
     }
   }

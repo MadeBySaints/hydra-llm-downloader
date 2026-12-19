@@ -74,12 +74,11 @@ Make a backup before you:
 | Installer, portable exe or source | `<data folder>/backups/` |
 | Docker (Compose) | Host `${HYDRA_DATA_DIR:-./hydrallmstudio-data}/backups/`, mounted as `/data/backups` in the container |
 
-The default data folder is `./hydrallmstudio-data`. Where it is depends on how you start the app:
+The data folder depends on how you start the app:
 
-- **Installer / Start Menu:** the shortcut starts the app in its install folder. Data goes to `<install folder>\hydrallmstudio-data` unless you set `HYDRA_DATA_DIR`.
-- **Portable exe:** the folder you start it from.
-- **Source (`bun run start`):** the folder where you run the command.
-- **Docker:** the host folder that Compose mounts at `/data`.
+- **Installed app or portable exe:** the per-user folder. On Windows `%LOCALAPPDATA%\HydraLLMStudio`, on macOS `~/Library/Application Support/HydraLLMStudio`, on Linux `~/.local/share/hydrallmstudio` (or `$XDG_DATA_HOME/hydrallmstudio`).
+- **Source (`bun run start`):** `./hydrallmstudio-data` under the folder where you run the command.
+- **Docker:** the host folder that Compose mounts at `/data` (default `./hydrallmstudio-data`).
 
 Set `HYDRA_DATA_DIR` to an absolute path if you want your data in a fixed place, for example `D:\LLM-Data`.
 
@@ -159,7 +158,7 @@ Set environment variables in the shell that starts the app, or in `.env` for Doc
 
 | Variable | Default | Used by | Purpose |
 |---|---|---|---|
-| `HYDRA_DATA_DIR` | `./hydrallmstudio-data` | App | Data folder for `config.json`, `chats.json`, `backups/` and default provider folders. Docker sets `/data`. Use an absolute path for a fixed place. |
+| `HYDRA_DATA_DIR` | `./hydrallmstudio-data` from source; `%LOCALAPPDATA%\HydraLLMStudio` for the exe | App | Data folder for `config.json`, `chats.json`, `backups/` and default provider folders. Docker sets `/data`. Use an absolute path for a fixed place. |
 | `HOST` | `127.0.0.1` | App | Listen address. The Docker image sets `0.0.0.0` inside the container only. The server warns when this is not loopback. |
 | `PORT` | `8080` | App | Port the app listens on. |
 | `HYDRA_PORT` | `8080` | Compose | Host port published on `127.0.0.1`. It maps to port `8080` in the container. |

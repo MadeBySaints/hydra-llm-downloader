@@ -307,7 +307,6 @@ export async function mount(root, hydra) {
     picker: null,
     llamaStatus: null,
     llamaBinary: null,
-    llamaInDocker: false,
     llamaModels: [],
     llamaBusy: false,
     llamaPollTimer: null,
@@ -359,8 +358,21 @@ export async function mount(root, hydra) {
     return messages.filter((message) => message.error !== true && String(message.content || "").trim().length > 0);
   }
 
+  function workspaceNoteEstimate(root) {
+    return [
+      `This chat is scoped to the workspace folder: ${root}`,
+      "You can use the workspace_list, workspace_read and workspace_write tools to inspect and change files in that folder.",
+      "Tool paths are relative to the workspace folder. Files must be small (64 KB to read, 128 KB to write). Do not try to access files outside the workspace.",
+    ].join(" ");
+  }
+
   function estimateChatTokens() {
-    let total = 0;
+    const systemPrompt = state.settingsOpen ? String(els.setSystem.value || "").trim() : String(activeSettings().systemPrompt || "").trim();
+    const systemParts = [];
+    if (systemPrompt) systemParts.push(systemPrompt);
+    const workspace = activeWorkspace();
+    if (workspace) systemParts.push(workspaceNoteEstimate(workspace));
+    let total = estimateTextTokens(systemParts.join("\n\n"));
     for (const message of eligibleMessages()) total += estimateTextTokens(message.content);
     return total;
   }
@@ -380,7 +392,7 @@ export async function mount(root, hydra) {
     const chatTokens = estimateChatTokens();
     const percent = contextSize > 0 ? Math.round((chatTokens / contextSize) * 100) : 0;
     const savedContext = Number(state.chat ? state.chat.settings?.contextSize : state.draftSettings.contextSize) || 8192;
-    let contextText = `Current chat: about ${chatTokens.toLocaleString()} tokens. With a context of ${contextSize.toLocaleString()} tokens, this chat is about ${percent}% full before saving.`;
+    let contextText = `Current chat: about ${chatTokens.toLocaleString()} tokens including the system prompt and workspace note. With a context of ${contextSize.toLocaleString()} tokens, this chat is about ${percent}% full before saving.`;
     if (state.settingsDirty && savedContext !== contextSize) {
       contextText += ` Saved value: ${savedContext.toLocaleString()} tokens.`;
     }
@@ -391,7 +403,7 @@ export async function mount(root, hydra) {
     els.contextPreview.classList.toggle("is-warn", chatTokens > contextSize || percent >= 90);
 
     const workspace = activeWorkspace();
-    let stepsText = `Tool steps: up to ${steps} workspace ${steps === 1 ? "round" : "rounds"} per reply. Each round can add about 350 tokens of file results to the prompt (at most about ${(steps * 350).toLocaleString()} tokens).`;
+    let stepsText = `Tool steps: up to ${steps} workspace ${steps === 1 ? "round" : "rounds"} per reply. One file read can add up to 64 KB (about 16,000 tokens) to the prompt, so large tool results can fill the context.`;
     if (workspace) stepsText += ` Workspace: ${folderLabel(workspace)}.`;
     else stepsText += " No workspace is set, so tools stay off.";
     els.stepsPreview.textContent = stepsText;
@@ -933,7 +945,6 @@ export async function mount(root, hydra) {
       const data = await api("/api/llama-server");
       state.llamaStatus = data.server || null;
       state.llamaBinary = data.binary || null;
-      state.llamaInDocker = Boolean(data.inDocker);
     } catch {
       // The llama-server panel reports its own errors when it is opened.
     }
@@ -1180,7 +1191,6 @@ export async function mount(root, hydra) {
     renderSettingsPanel();
     renderServerPanel();
     renderModelSelect();
-    renderHints();
     renderMessages();
     renderComposer();
     renderLlamaPanel();
@@ -1768,6 +1778,7 @@ export async function mount(root, hydra) {
   for (const control of [els.setSystem, els.setMaxTokens, els.setSeed]) {
     control.addEventListener("input", () => {
       state.settingsDirty = true;
+      if (control === els.setSystem) syncSettingOutputs();
     });
   }
   els.settingsSave.addEventListener("click", () => saveChatSettings());

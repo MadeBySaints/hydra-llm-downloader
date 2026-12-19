@@ -13,6 +13,7 @@ import {
   getConfig,
   getConfigPath,
   getDataDir,
+  isPackagedExecutable,
   loadConfig,
   normalizeFolderPath,
   resetConfigCache,
@@ -20,6 +21,7 @@ import {
   sanitizeStoredConfig,
   setProviderFolder,
   updateConfig,
+  userDataDir,
   type AppConfig,
 } from "../src/core/config.ts";
 
@@ -61,6 +63,19 @@ describe("config defaults and loading", () => {
     expect(config.systemOverrides).toEqual(defaultSystemOverrides());
     expect(config.providerOptions).toEqual({});
     expect(loadConfig().providerOptions).toEqual({});
+  });
+
+  test("packaged executable uses a per-user data folder; source keeps the local default", () => {
+    expect(isPackagedExecutable("C:\\Users\\me\\AppData\\Local\\Programs\\HydraLLMStudio\\HydraLLMStudio.exe")).toBe(true);
+    expect(isPackagedExecutable("/usr/local/bin/hydrallmstudio")).toBe(true);
+    expect(isPackagedExecutable("C:\\Users\\me\\.bun\\bin\\bun.exe")).toBe(false);
+    expect(userDataDir({ platform: "win32", env: { LOCALAPPDATA: "C:\\Users\\me\\AppData\\Local" }, home: "C:\\Users\\me" })).toBe(
+      "C:/Users/me/AppData/Local/HydraLLMStudio",
+    );
+    expect(userDataDir({ platform: "win32", env: {}, home: "C:\\Users\\me" })).toBe("C:/Users/me/AppData/Local/HydraLLMStudio");
+    expect(userDataDir({ platform: "darwin", env: {}, home: "/Users/me" })).toBe("/Users/me/Library/Application Support/HydraLLMStudio");
+    expect(userDataDir({ platform: "linux", env: { XDG_DATA_HOME: "/home/me/.data" }, home: "/home/me" })).toBe("/home/me/.data/hydrallmstudio");
+    expect(userDataDir({ platform: "linux", env: {}, home: "/home/me" })).toBe("/home/me/.local/share/hydrallmstudio");
   });
 
   test("updateConfig saves atomically and survives a cache reset", () => {

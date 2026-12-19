@@ -189,6 +189,61 @@ describe("Ollama library HTML parsing", () => {
     expect(parseOllamaTagsHtml(TAGS_HTML, "../bad")).toEqual([]);
     expect(parseOllamaTagsHtml("", "qwen3")).toEqual([]);
   });
+
+  test("parses live-style cards with plain Pulls/Tags counts and fills latest tag details", () => {
+    const liveSearchHtml = `
+      <ul role="list">
+        <li>
+          <a href="/library/llama3.1" class="group w-full space-y-5">
+            <div title="llama3.1" class="flex flex-col">
+              <h2><div><span>llama3.1</span></div></h2>
+              <p class="max-w-lg">Llama 3.1 is a new state-of-the-art model.</p>
+            </div>
+            <div>
+              <span class="rounded-md bg-indigo-50 px-2 text-indigo-600">tools</span>
+              <span class="rounded-md bg-[#ddf4ff] text-[#0969da]">8b</span>
+            </div>
+            <div>
+              <span class="flex items-center"><svg><path d="M3 16"></path></svg><span>122M</span><span class="hidden sm:flex">&nbsp;Pulls</span></span>
+              <span class="flex items-center"><svg></svg><span>93</span><span class="hidden sm:flex">&nbsp;Tags</span></span>
+            </div>
+          </a>
+        </li>
+      </ul>`;
+    const liveTagsHtml = `
+      <a href="/library/llama3.1">llama3.1</a>
+      <a href="/library/llama3.1:latest" class="md:hidden flex flex-col">
+        <div><span>llama3.1:latest</span></div>
+        <div><span><span class="font-mono">46e0c10c039e</span> • 4.9GB • 128K context window • <span>Text input</span></span></div>
+      </a>
+      <a href="/library/llama3.1:8b" class="md:hidden flex flex-col">
+        <div><span>llama3.1:8b</span></div>
+        <div><span><span class="font-mono">46e0c10c039e</span> • 4.9GB • 128K context window</span></div>
+      </a>`;
+
+    const models = parseOllamaSearchHtml(liveSearchHtml);
+    expect(models).toHaveLength(1);
+    expect(models[0]).toEqual({
+      name: "llama3.1",
+      description: "Llama 3.1 is a new state-of-the-art model.",
+      pulls: 122_000_000,
+      pullLabel: "122M",
+      tagsCount: 93,
+      capabilities: ["tools"],
+      sizes: ["8b"],
+    });
+
+    const tags = parseOllamaTagsHtml(liveTagsHtml, "llama3.1");
+    expect(tags.map((tag) => tag.tag)).toEqual(["llama3.1:latest", "llama3.1:8b"]);
+    expect(tags[0]).toEqual({
+      tag: "llama3.1:latest",
+      label: "latest",
+      sizeLabel: "4.9GB",
+      sizeBytes: Math.round(4.9 * 1024 ** 3),
+      context: "128K tokens",
+      digest: "46e0c10c039e",
+    });
+  });
 });
 
 describe("Ollama library fetcher and routes", () => {

@@ -74,6 +74,11 @@ beforeAll(() => {
               controller.close();
               return;
             }
+            if (body.model === "empty-length") {
+              send({ message: { role: "assistant", content: "", thinking: "long silent thinking" }, done: true, done_reason: "length" });
+              controller.close();
+              return;
+            }
             if (body.model === "slow") {
               send({ message: { role: "assistant", content: "slow start " }, done: false });
               await Bun.sleep(1200);
@@ -620,6 +625,27 @@ describe("workspace tools in a chat", () => {
     const stored = (await getJson(`/api/chats/${chat.id}`)).body.chat;
     const assistant = stored.messages[stored.messages.length - 1];
     expect(assistant.toolsUsed).toEqual(["list . (0 entries)", "list . (0 entries)"]);
+  });
+
+  test("saves an empty reply as empty and never sends it back as history", async () => {
+    const chat = await createChat({ provider: "ollama", model: "empty-length" });
+    const sent = await sendChatMessage(chat.id, { content: "Think hard" });
+    expect(sent.status).toBe(200);
+    const doneEvent = sent.events.find((event) => event.type === "done");
+    expect(doneEvent.finishReason).toBe("length");
+    expect(doneEvent.message.content).toBe("");
+    expect(sent.events.some((event) => event.type === "notice" && String(event.message).includes("token limit"))).toBe(true);
+
+    const stored = (await getJson(`/api/chats/${chat.id}`)).body.chat;
+    expect(stored.messages).toHaveLength(2);
+    expect(stored.messages[1]).toMatchObject({ role: "assistant", content: "", finishReason: "length" });
+    expect(buildBackendTurns(stored, stored.settings, null).map((turn) => turn.content)).toEqual(["Think hard"]);
+
+    ollamaRequests.length = 0;
+    await sendChatMessage(chat.id, { content: "Try again" });
+    const nextBody = ollamaRequests[ollamaRequests.length - 1];
+    expect(nextBody.messages.map((message: any) => message.role)).toEqual(["user", "user"]);
+    expect(JSON.stringify(nextBody.messages)).not.toContain("The model returned an empty reply");
   });
 });
 

@@ -500,9 +500,8 @@ export class ChatStore {
       }
     } else {
       if (content.length > MAX_ASSISTANT_MESSAGE_CHARS) throw new ChatStoreError("The model reply is too long to save.", 400);
-      if (!content.trim() && input.error !== true && input.summary !== true) {
-        throw new ChatStoreError("Message must not be empty.", 400);
-      }
+      // Empty assistant replies (for example when Max tokens cut off thinking)
+      // are saved as empty history entries. They are never sent back to the model.
     }
 
     const now = new Date().toISOString();
