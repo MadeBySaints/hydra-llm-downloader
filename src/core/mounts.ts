@@ -82,15 +82,18 @@ function findMount(path: string, mounts: Mount[]): Mount | null {
   return best;
 }
 
-/** Join a host base path and a relative suffix, keeping the host path style. */
+/**
+ * Join a host base path and a relative suffix with one consistent separator
+ * style. Windows host paths always use backslashes, POSIX paths use "/".
+ */
 export function joinHostPath(base: string, suffix: string): string {
-  if (!suffix) return base;
   const windowsStyle = /^[A-Za-z]:/.test(base) || base.includes("\\");
   const separator = windowsStyle ? "\\" : "/";
-  const cleanedBase = base.endsWith("/") || base.endsWith("\\") ? base : base.replace(/[\\/]+$/, "");
+  const normalizedBase = windowsStyle ? base.replace(/\//g, "\\") : base.replace(/\\/g, "/");
+  const cleanedBase = normalizedBase.replace(/[\\/]+$/, "") || separator;
   const tail = suffix.split("/").filter((part) => part.length > 0).join(separator);
-  const baseHasTrailing = cleanedBase.endsWith("/") || cleanedBase.endsWith("\\");
-  return `${cleanedBase}${baseHasTrailing ? "" : separator}${tail}`;
+  if (!tail) return cleanedBase;
+  return cleanedBase === separator ? `${separator}${tail}` : `${cleanedBase}${separator}${tail}`;
 }
 
 /** Map a container path to the real host path. Null when no mount matches. */

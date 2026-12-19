@@ -140,7 +140,7 @@ export async function mount(root, hydra) {
             <input type="text" name="hostOS" maxlength="80" placeholder="e.g. Windows 11" value="${escapeHtml(form.hostOS)}" ${disabled}>
           </label>
           <div class="form-actions">
-            <button type="submit" class="btn btn-primary" id="override-save" ${!form.enabled || form.saving ? "disabled" : ""}>${form.saving ? "Saving…" : "Save details"}</button>
+            <button type="submit" class="btn btn-primary" id="override-save" ${form.saving ? "disabled" : ""}>${form.saving ? "Saving…" : "Save details"}</button>
             ${form.error ? `<span class="form-error" role="alert">${escapeHtml(form.error)}</span>` : ""}
           </div>
         </form>
@@ -183,7 +183,7 @@ export async function mount(root, hydra) {
           element.disabled = disabled;
         }
         const save = root.querySelector("#override-save");
-        if (save) save.disabled = disabled || form.saving;
+        if (save) save.disabled = form.saving;
       });
     }
 
@@ -226,7 +226,7 @@ export async function mount(root, hydra) {
     try {
       await hydra.updateConfig({
         systemOverrides: {
-          enabled: true,
+          enabled: form.enabled,
           gpuName: form.gpuName.trim(),
           vramGB,
           backend: form.backend,
@@ -234,8 +234,9 @@ export async function mount(root, hydra) {
           hostOS: form.hostOS.trim(),
         },
       });
+      form.saving = false;
       await refresh(true);
-      toast("System details saved.", "success");
+      toast(form.enabled ? "System details saved." : "Manual details turned off. Using measured values.", "success");
     } catch (error) {
       if (form) {
         form.saving = false;

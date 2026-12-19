@@ -37,12 +37,17 @@ export function errorJson(message: string, status = 400): Response {
   return json({ error: message }, status);
 }
 
+export const MAX_BODY_BYTES = 1024 * 1024;
+
 export async function readJsonBody(req: Request): Promise<unknown> {
   let text: string;
   try {
     text = await req.text();
   } catch {
     throw new HttpError("Could not read the request body.", 400);
+  }
+  if (Buffer.byteLength(text, "utf8") > MAX_BODY_BYTES) {
+    throw new HttpError("Request body is too large.", 413);
   }
   if (!text.trim()) throw new HttpError("Request body is empty.", 400);
   try {

@@ -104,8 +104,11 @@ describe("toHostPath and joinHostPath", () => {
     expect(joinHostPath("/home/me/data", "")).toBe("/home/me/data");
     expect(joinHostPath("/home/me/data", "hf/qwen")).toBe("/home/me/data/hf/qwen");
     expect(joinHostPath("C:\\", "hf")).toBe("C:\\hf");
-    expect(joinHostPath("C:/", "hf")).toBe("C:/hf");
+    expect(joinHostPath("C:/", "hf")).toBe("C:\\hf");
     expect(joinHostPath("C:\\Users\\me\\data", "hf/qwen")).toBe("C:\\Users\\me\\data\\hf\\qwen");
+    expect(joinHostPath("C:/Users/me/hydra-data", "huggingface")).toBe("C:\\Users\\me\\hydra-data\\huggingface");
+    expect(joinHostPath("/", "data/hf")).toBe("/data/hf");
+    expect(toHostPath("/data/huggingface", parseMounts("/data=C:/Users/me/hydra-data"))).toBe("C:\\Users\\me\\hydra-data\\huggingface");
   });
 });
 

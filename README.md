@@ -89,6 +89,8 @@ To use extra mounts, add them to the `volumes:` list in `compose.yaml` and to `H
 Provider folders, bandwidth limits, priority rate, parallel download count and manual hardware details are saved in `config.json` in the data folder.
 
 > **Windows tip:** in `.env`, use forward slashes (`C:/Users/you/hydra-data`) or double backslashes. An absolute `HYDRA_DATA_DIR` makes the host paths shown in the UI directly usable in a terminal.
+>
+> **Git Bash note:** put `HYDRA_MOUNTS` in `.env`, not inline on the command line. Git Bash rewrites values that start with `/` (like `/data=C:/...`) into Windows paths, so the container would see no mounts and mark every folder temporary.
 
 ## System awareness in Docker
 

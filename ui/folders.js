@@ -186,6 +186,7 @@ export async function mount(root, hydra) {
             </form>
             ${rootsHtml}
             ${state.error ? `<div class="notice notice-error" role="alert">${escapeHtml(state.error)}</div>` : ""}
+            ${state.notice ? `<div class="notice notice-info" role="status">${escapeHtml(state.notice)}</div>` : ""}
             <div class="dir-list" role="list" aria-label="Subfolders">
               ${state.parent ? `<button type="button" class="dir-item dir-up" data-action="enter" data-path="${escapeHtml(state.parent)}" ${disabled}><span class="dir-icon" aria-hidden="true">↰</span><span class="dir-name">..</span></button>` : ""}
               ${entriesHtml}
@@ -258,10 +259,14 @@ export async function mount(root, hydra) {
       picker.selectedPath = result.path;
       picker.typedPath = result.path;
       picker.error = "";
+      picker.notice = "";
     } catch (error) {
       if (!picker) return;
       picker.selectedPath = path.replace(/\\/g, "/").replace(/\/+$/, "") || "/";
-      picker.error = `${error.message} You can still select this path; the folder will be created if it is valid.`;
+      picker.error = "";
+      picker.notice = /not found/i.test(error.message)
+        ? "This folder does not exist yet. Select this path to create it, or browse to a parent folder."
+        : error.message;
     }
     picker.busy = false;
     renderModal();
@@ -281,13 +286,17 @@ export async function mount(root, hydra) {
       selectedPath: provider.path,
       typedPath: provider.path,
       error: "",
+      notice: "",
       busy: true,
-      focusInput: true,
+      focusInput: false,
     };
     document.addEventListener("keydown", onModalKey);
     renderModal();
     await navigateTo(provider.path);
-    if (picker) picker.focusInput = true;
+    if (picker) {
+      picker.focusInput = true;
+      renderModal();
+    }
   }
 
   async function saveFolder(path) {
@@ -295,6 +304,7 @@ export async function mount(root, hydra) {
     const provider = picker.provider;
     picker.busy = true;
     picker.error = "";
+    picker.notice = "";
     renderModal();
 
     try {
