@@ -1,6 +1,6 @@
-# Contracts for later milestones
+# Contracts
 
-This file describes what M0 provides and how M1-M4 plug into it. Keep these contracts stable; add new fields instead of changing existing ones.
+This file describes the core contracts of HydraLLMStudio (package `hydrallmstudio`). Keep these contracts stable; add new fields instead of changing existing ones. Section 9 lists the additions in version 0.2.0.
 
 ## 1. Runtime and layout
 
@@ -17,19 +17,22 @@ This file describes what M0 provides and how M1-M4 plug into it. Keep these cont
 |---|---|---|
 | `PORT` | server | listen port, default 8080 |
 | `HOST` | server | listen address, default `127.0.0.1` (Docker sets `0.0.0.0`) |
-| `HYDRA_DATA_DIR` | config | data folder, default `./hydra-data` (Docker sets `/data`) |
+| `HYDRA_DATA_DIR` | config | data folder, default `./hydrallmstudio-data` (Docker sets `/data`) |
 | `HYDRA_MOUNTS` | mounts | host path map, `containerPath=hostPath` pairs separated by `;` or newline |
 | `HYDRA_IN_DOCKER` | mounts | `1`/`true` forces Docker mode, `0`/`false` forces local mode |
 | `HYDRA_HOST_OS` | mounts | host OS name shown in the UI |
 
-Docker Compose passes `HYDRA_DATA_DIR`, `HYDRA_MOUNTS` and `HYDRA_HOST_OS`. A later milestone (M2) will add Ollama-related variables; document them here when you add them.
+Docker Compose passes `HYDRA_DATA_DIR`, `HYDRA_MOUNTS`, `HYDRA_HOST_OS`, `HYDRA_OLLAMA_URL`, `HYDRA_LLAMACPP_URL`, `HYDRA_HF_LOOKUPS_PER_MIN` and `HYDRA_MODELSCOPE_LOOKUPS_PER_MIN`.
+
+Version 0.2.0 adds `HYDRA_ALLOWED_HOSTS`, `HYDRA_LLAMA_SERVER_BIN`, `HYDRA_OLLAMA_LIBRARY_URL` and `HYDRA_UI_DIR`; see section 9.
 
 ## 3. API conventions
 
 - JSON only, under `/api`. Success: the object itself. Errors: `{ "error": "message" }` with status 400 (bad input), 404 (not found), 405 (wrong method), 500 (unexpected). Use `json()`, `errorJson()`, `readJsonBody()` and `HttpError` from `src/routes/base.ts`.
 - `ConfigError` thrown by config functions is mapped to 400 automatically by the router.
 - Request bodies are limited to 1 MB.
-- Every response is `Cache-Control: no-store`.
+- Every JSON response is `Cache-Control: no-store`; static UI files are `Cache-Control: no-cache`. Both send `X-Content-Type-Options: nosniff`.
+- Since 0.2.0, `src/app.ts` runs `checkRequest()` before routing. Non-loopback `Host` (unless in `HYDRA_ALLOWED_HOSTS`), mismatched or `null` `Origin`, and `Sec-Fetch-Site: cross-site` get 403; body requests without `Content-Type: application/json` get 415. See section 9.
 
 ### Adding routes in M1-M4
 
@@ -57,7 +60,7 @@ Docker Compose passes `HYDRA_DATA_DIR`, `HYDRA_MOUNTS` and `HYDRA_HOST_OS`. A la
 `GET /api/health`
 
 ```json
-{ "ok": true, "name": "hydra-llm-downloader", "version": "0.1.0", "uptime": 12.34 }
+{ "ok": true, "name": "hydrallmstudio", "version": "0.2.0", "uptime": 12.34 }
 ```
 
 `GET /api/config` returns the full config (see section 4).
@@ -76,6 +79,7 @@ Docker Compose passes `HYDRA_DATA_DIR`, `HYDRA_MOUNTS` and `HYDRA_HOST_OS`. A la
   "ram": { "totalGB": 8, "cgroupLimited": true, "source": "cgroup" },
   "gpus": [{ "name": "NVIDIA GeForce RTX 4070", "vramGB": 12, "backend": "cuda", "source": "measured" }],
   "disk": { "path": "/data", "freeGB": 412.5, "totalGB": 1863.0 },
+  "disks": [{ "path": "/", "label": "/", "freeGB": 412.5, "totalGB": 1863.0, "usedGB": 1450.5 }],
   "overridesApplied": [],
   "dataDir": "/data",
   "configPath": "/data/config.json"
@@ -85,6 +89,7 @@ Docker Compose passes `HYDRA_DATA_DIR`, `HYDRA_MOUNTS` and `HYDRA_HOST_OS`. A la
 - `ram.source` and `gpu.source` are `"manual"` when taken from `systemOverrides`.
 - `overridesApplied` lists `"gpu"`, `"ram"`, `"hostOS"` when the matching override is active.
 - `disk` is measured on `getDataDir()`.
+- `disks` lists every volume visible to the process: Windows drive letters, or `df -kP` volumes on POSIX. The data folder volume is always included. Added in 0.2.0.
 - `hostOS` is `""` in Docker when neither `HYDRA_HOST_OS` nor a manual override is set.
 
 `GET /api/folders`
@@ -94,7 +99,7 @@ Docker Compose passes `HYDRA_DATA_DIR`, `HYDRA_MOUNTS` and `HYDRA_HOST_OS`. A la
   "inDocker": true,
   "hostOS": "Windows 11",
   "dataDir": "/data",
-  "mounts": [{ "containerPath": "/data", "hostPath": "C:\\Users\\you\\hydra-data" }],
+  "mounts": [{ "containerPath": "/data", "hostPath": "C:\\Users\\you\\hydrallmstudio-data" }],
   "roots": ["/data", "/data/ollama-mount"],
   "providers": [
     {
@@ -102,7 +107,7 @@ Docker Compose passes `HYDRA_DATA_DIR`, `HYDRA_MOUNTS` and `HYDRA_HOST_OS`. A la
       "label": "Hugging Face",
       "path": "/data/huggingface",
       "defaultPath": "/data/huggingface",
-      "hostPath": "C:\\Users\\you\\hydra-data\\huggingface",
+      "hostPath": "C:\\Users\\you\\hydrallmstudio-data\\huggingface",
       "persistent": true,
       "mount": "/data",
       "exists": true,
@@ -203,7 +208,8 @@ Rules to keep:
 - `probeSystem(config?)`: async, returns `SystemInfo` plus (through `/api/system`) `dataDir` and `configPath`.
 - Measurement: cgroup v2 with v1 fallback; use cgroup CPU cores only when lower than host cores; use cgroup memory only when lower than host RAM and at least 64 MiB; GPU via `nvidia-smi` with a 2.5 s timeout; disk via `statfsSync` on the data dir (or nearest existing parent).
 - `applyOverrides(measured, overrides)`: pure. Enabled + (`gpuName` or `vramGB > 0`) replaces all GPUs with one manual GPU (name defaults to `"Manual GPU"`, backend defaults to `"cpu"`); `hostRamGB > 0` replaces RAM (source `"manual"`, `cgroupLimited: false`); `hostOS` replaces the host OS string. Returns a copy, never mutates input.
-- Pure parsers exported for tests: `parseCpuMax`, `parseCpuV1`, `parseMemoryMax`, `parseNvidiaSmi`.
+- Pure parsers exported for tests: `parseCpuMax`, `parseCpuV1`, `parseMemoryMax`, `parseNvidiaSmi`, and since 0.2.0 `parseDfOutput`.
+- Since 0.2.0: `listDisks(dataDir?, platform?)` returns `VolumeInfo[]` (`path`, `label`, `freeGB`, `totalGB`, `usedGB`), `diskSpaceFor(path)` measures any folder, and `SystemInfo.disks` carries the list through `/api/system`.
 - M4 recommendation code should consume `SystemInfo`: usable memory = manual or measured GPU VRAM when a GPU is present (backend not `cpu`), else RAM. Fit rule (from PLAN.md): `size * 1.1` vs usable memory; Great <= 60%, Fits <= 90%, Tight <= 100%, Too large > 100% or free disk too small.
 
 ## 7. UI extension contract
@@ -286,7 +292,7 @@ Inputs (`input[type=text|number|password|search]`, `select`, `textarea`) are sty
 
 ## 8. Docker/dev conventions for agents
 
-- One compose project per agent: `HYDRA_PORT=1808X HYDRA_DATA_DIR=./hydra-data-test docker compose -p hydra-mX up -d --build`, then `docker compose -p hydra-mX down` when done. Never use the default `8080` port for tests.
+- One compose project per agent: `HYDRA_PORT=1808X HYDRA_DATA_DIR=./hydrallmstudio-data-test docker compose -p hydra-mX up -d --build`, then `docker compose -p hydra-mX down` when done. Never use the default `8080` port for tests.
 - Docker image build runs `bun run typecheck`; keep it green. The app runs as non-root `bun`; `/data` and `/tmp` are the only writable places. `HOME=/tmp`.
 - The compose service has `read_only: true`. Do not write inside `/app` at runtime. Anything you persist belongs under `getDataDir()`.
 - When M2 adds the Ollama service profile, give it a shared volume on `/data/ollama`, `OLLAMA_MODELS=/data/ollama`, and (for throttled pulls) `HTTPS_PROXY=http://hydra:8888` pointing at the app's tunnel. Do not publish Ollama's port beyond `127.0.0.1`.
@@ -389,7 +395,7 @@ Errors are `{ error }` with status 400, 404, 502, 503 or 504.
 ### Compose profile `ollama`
 
 - `docker compose --profile ollama up -d --build` starts an `ollama/ollama` service on the compose network only (`expose: 11434`, no published ports).
-- `OLLAMA_MODELS=/data/ollama` stores models in the shared data volume (`/data/ollama` on the host: `${HYDRA_DATA_DIR:-./hydra-data}/ollama`).
+- `OLLAMA_MODELS=/data/ollama` stores models in the shared data volume (`/data/ollama` on the host: `${HYDRA_DATA_DIR:-./hydrallmstudio-data}/ollama`).
 - `HTTPS_PROXY=http://hydra:8888`, `NO_PROXY=localhost,127.0.0.1,hydra,ollama`: Ollama pulls pass through the app's tunnel, so the total limit applies to them.
 - The `hydra` service sets `HYDRA_OLLAMA_URL` (default `http://ollama:11434`) and `HYDRA_TUNNEL_PORT=8888`.
 - Without the profile, the Downloads tab shows that Ollama is not reachable and how to start it (or set `HYDRA_OLLAMA_URL` for an Ollama on the host).
@@ -621,3 +627,86 @@ Backends (`src/chat/backends.ts`):
 - Chat: saved-chat sidebar (title and remembered model per item), **New chat**, **Rename**, **Delete**, a model picker grouped by backend, **Refresh models**, and **Server settings** for the llama.cpp / LM Studio / Jan URL. A chat's remembered model stays selectable as "not found now" when its server is down. Messages render with escaped HTML, fenced code blocks with a **Copy** button, inline code and bold. The composer sends on **Enter**, adds a line on **Shift+Enter**, and shows **Stop** while streaming. Changing the picker on an existing chat PATCHes the chat. A new chat is created on the first Send. The last pick is stored in `localStorage` (`hydra.chat.lastModel`) only as the default for new chats. When there is no saved pick, a new chat prefers a model offered by the llama.cpp server, then the smallest Ollama chat model by file size.
 - Install: card per tool with installed badge and found path, method rows with a kind badge, **Copy** for commands, **Open download page** for GUI methods, **Run install** with a confirmation dialog, and a live output console polled from `/api/install/jobs/:id`. Output stays after the job ends until **Hide output**. The catalog refreshes when the panel opens and after a job ends, so installed badges update.
 - CSS is at the end of `ui/styles.css` under the M6 header (`.chat-*`, `.inst-*`). Tests: `tests/chat.test.ts` and `tests/install.test.ts`.
+
+## 9. HydraLLMStudio 0.2.0 additions
+
+Version 0.2.0 renames the app to **HydraLLMStudio** (package `hydrallmstudio`, `APP_NAME = "hydrallmstudio"`, `APP_TITLE = "HydraLLMStudio"`, version `0.2.0` in `src/core/version.ts`). Existing `HYDRA_*` environment variables and the `window.Hydra` UI global stay for compatibility. The default data folder is `./hydrallmstudio-data`. Where sections above show the old name or default folder, this section wins.
+
+### 9.1 Environment variables added in 0.2.0
+
+| Variable | Read by | Meaning |
+|---|---|---|
+| `HYDRA_ALLOWED_HOSTS` | request guard | Extra host names accepted in `Host` (and matching `Origin`), comma or space separated, no scheme or port. Default empty. |
+| `HYDRA_LLAMA_SERVER_BIN` | llama-server manager | Full path to `llama-server` or `llama`. Highest priority for binary lookup. |
+| `HYDRA_OLLAMA_LIBRARY_URL` | Ollama library browser | Base URL for the online Ollama library pages. Default `https://ollama.com`. Tests point it at a local mock. |
+| `HYDRA_UI_DIR` | static files | UI folder override. Otherwise `resolveUiRoot()` checks `<moduleDir>/ui`, `<moduleDir>/../ui`, `<exe dir>/ui`, then the source `ui/` folder. |
+
+### 9.2 Request guard (`src/core/request-guard.ts`)
+
+`createApp()` calls `checkRequest(req)` before every route and static file.
+
+- `Host` must parse and be loopback (`localhost`, `*.localhost`, `127.0.0.0/8`, `::1` in brackets) or in `HYDRA_ALLOWED_HOSTS`. Otherwise 403.
+- `Origin`, when present, must be `http:`/`https:` and its `host` must equal the `Host` header exactly and be an accepted host. `null` origin is refused. Otherwise 403.
+- `Sec-Fetch-Site: cross-site` is refused with 403.
+- `POST`/`PUT`/`PATCH`/`DELETE` with a body (non-zero `Content-Length` or `Transfer-Encoding`) must have media type `application/json`; otherwise 415. A body-less request needs no content type.
+- API failures use JSON `{ "error": "message" }`; static failures are plain text.
+- Server startup prints a warning when `HOST` is not loopback.
+
+### 9.3 Chat settings, workspace, compaction and streaming
+
+`Chat` gains `workspace: string | null` and `settings: ChatSettings`. `ChatSummary` gains `workspace`. Stored file version is 2; corrupt `chats.json` is renamed `chats.json.corrupt-<ms>` and the store starts empty. Files are saved atomically with mode `0600`.
+
+`ChatSettings` defaults and limits (`src/chat/store.ts`):
+
+| Field | Default | Range |
+|---|---|---|
+| `systemPrompt` | `""` | string up to 8,000 chars (NUL refused), trimmed |
+| `temperature` | `0.7` | 0–2, rounded to 2 decimals |
+| `topP` | `0.9` | 0–1, rounded to 2 decimals |
+| `topK` | `40` | integer 0–200 |
+| `maxTokens` | `0` | integer 0–131072 (0 = server default) |
+| `contextSize` | `8192` | integer 512–131072 |
+| `seed` | `null` | `null` or integer 0–2147483647 |
+| `maxSteps` | `6` | integer 1–20 |
+
+- `POST /api/chats` and `PATCH /api/chats/:id` accept `workspace` (absolute existing folder path or `null`; relative, missing, non-folder or `..` paths → 400) and `settings` (partial patch for PUT-style merge on create from defaults; unknown keys and out-of-range values → 400).
+- `PUT /api/chat/settings` accepts `llamacppUrl` and/or `llamaServerBin` (absolute path, ≤500 chars, no control characters; empty string resets). Returns `{ ok, llamacppUrl, effectiveLlamacppUrl, llamacppUrlSource, llamaServerBin }`.
+- `buildBackendTurns(chat, settings, workspace)` (exported from `src/routes/chat.ts`): adds a system turn with `systemPrompt` and, when a workspace is set, the workspace note; takes up to the last 40 non-error non-empty messages; trims the oldest to fit `contextSize` after reserving `max(256, min(maxTokens > 0 ? maxTokens : 1024, floor(contextSize / 4)))` and system tokens; always keeps the newest message; maps `summary: true` messages to `{ role: "user", content: "Summary of the earlier conversation in this chat:\n<summary>" }`.
+- Per-chat lock: one stream or compaction per chat. A second request gets 409. Deleting a busy chat also gets 409.
+- `POST /api/chats/:id/messages` events (NDJSON): `delta`, `tool` (`{ name, summary, ok }`), `notice` (`{ message }` for the step limit or the token limit), `done` (`{ message, chat, finishReason }`), `error`. Saved assistant messages gain `toolsUsed: string[]` and `finishReason: string | null`.
+- Tool loop: when a workspace is set, `WORKSPACE_TOOL_SPECS` are sent to the backend. Tool calls run server-side (`executeWorkspaceTool`), the result is sent back as a `tool` turn, and the loop continues while `step < settings.maxSteps`; then a `notice` is sent and the reply is saved. Without a workspace no tools are sent.
+- Backends (`src/chat/backends.ts`): `streamChatRound()` yields `delta`, `tool_calls` (`{ calls: [{ id, name, arguments }] }`) and `done` (`{ finishReason }`); supports Ollama tool calls and OpenAI SSE/aggregated tool calls. `ollamaOptionsFromSettings()` maps temperature, topP, topK (>0), maxTokens (>0 → `num_predict`), contextSize (`num_ctx`) and seed. `openAiParamsFromSettings()` maps temperature, topP, maxTokens (>0 → `max_tokens`) and seed. `openChatStream()` remains as a text-only wrapper.
+- `POST /api/chats/:id/compact`: body `{ keepRecent?: 2 (integer 0–50), provider?, model? }`. Uses the chat's model (or overrides) to summarize all older non-error messages (transcript capped near 60,000 chars), then `store.applyCompaction()` replaces them with one `summary: true` assistant message plus the kept recent messages. Returns `{ chat, removed, summaryMessage }`. 400 when there is no model or nothing to remove; 409 while busy; 502 on an empty summary.
+- Workspace (`src/chat/workspace.ts`): `WORKSPACE_TOOL_SPECS` (`workspace_list`, `workspace_read`, `workspace_write`), `executeWorkspaceTool(root, name, args)`, `listWorkspace`, `readWorkspaceFile`, `writeWorkspaceFile`, `isWorkspaceFolder`, `isPathInside`, `workspaceSystemNote`. Limits: read ≤ 64,000 bytes and no NUL byte; write ≤ 128,000 bytes and no NUL; list ≤ 200 entries; symlinks skipped in lists; existing paths and write parents must resolve inside the real root; writing through a symlink is refused.
+- Token estimate (`src/chat/tokens.ts`): `estimateTokens(text) = text ? max(1, ceil(text.length / 4)) : 0`; `estimateChatTokens` skips error notices.
+
+### 9.4 Local library and Ollama library
+
+- `GET /api/library` → `LibrarySnapshot` from `buildLibrary()`: `files` (scanned GGUF models plus `inUse: boolean`), `ollama` (`{ reachable, url, error, models, totalBytes }`), `folders` (one per provider: `provider, label, path, hostPath, persistent, exists, fileCount, totalBytes, freeGB, totalGB`), `totals` (`fileCount, fileBytes, ollamaCount, ollamaBytes, totalBytes`).
+- `DELETE /api/library/files` body `{ key }`: only keys returned by the server scan; 404 unknown, 409 when the managed llama-server serves that file, 400 bad body; returns `{ ok, key, path, name, freedBytes }`.
+- `GET /api/ollama/library?q=&sort=popular|newest` → `{ models, query, sort }`; `q` ≤ 100 chars, `sort` must be `popular` or `newest` (400 otherwise). Reads `ollama.com/search?q=&o=` or `ollama.com/library?o=`, parses model cards (`name`, `description`, `pulls`, `pullLabel`, `tagsCount`, `capabilities`, `sizes`) with `parseOllamaSearchHtml()`.
+- `GET /api/ollama/library/:name` → `{ model, tags }`; tags are parsed with `parseOllamaTagsHtml()` (`tag`, `label`, `sizeLabel`, `sizeBytes`, `context`, `digest`). Invalid names → 400; missing model or empty tags → 404; network errors → 502. Results are cached in memory for 5 minutes.
+- Pure helpers exported for tests: `parseOllamaSearchHtml`, `parseOllamaTagsHtml`, `parseSizeLabel`, `decodeHtmlEntities`, `clearOllamaLibraryCacheForTests`.
+
+### 9.5 Managed llama-server
+
+- `src/engine/llama-server.ts`: `resolveLlamaServerBinary()` order is `HYDRA_LLAMA_SERVER_BIN`, saved `providerOptions.llamacpp.serverBin`, `PATH` (`llama-server`, then `llama`), then known folders. Windows known folders: `%LOCALAPPDATA%/Microsoft/WinGet/Links`, `~/.local/bin`, `~/.llama-app`. macOS/Linux: `~/.local/bin`, `~/.llama-app`, `/usr/local/bin`, `/opt/homebrew/bin`, `/usr/bin`. Style is `llama-server` or `llama` from the file name.
+- Argv is fixed: `[bin, "-m", modelPath, "--host", "127.0.0.1", "--port", String(port), "-c", String(contextSize)]`; for style `llama`, insert `"serve"` after the binary. No shell.
+- `LlamaServerManager.start({ key, port?, contextSize? })`: key must be a scanned, non-mmproj model; port 1024–65535 (default 8081); contextSize 512–1048576 (default 8192); 409 if already starting/running. Sets `providerOptions.llamacpp.url = http://127.0.0.1:<port>`. Polls `GET /v1/models` (30 s timeout, 400 ms poll). Caps `outputTail` at 4,000 chars with ANSI stripped. Process exit switches to `error` with the exit code (or `stopped` on code 0). `stop()` kills and resets; `shutdown()` stops without waiting and runs on server shutdown.
+- State: `{ status: "stopped"|"starting"|"running"|"error", pid, modelKey, modelPath, modelName, port, contextSize, startedAt, finishedAt, error, outputTail, binary, binaryStyle, chatUrl, chatUrlFromEnv }`.
+- Routes: `GET /api/llama-server` returns `{ server, binary, inDocker }`; `POST /api/llama-server/start` (`{ key, port?, contextSize? }`) returns 202 `{ server }`; `POST /api/llama-server/stop` returns 200 `{ server }`.
+- Test hooks: `resetLlamaServerManagerForTests(options?)`; `LlamaServerManager` accepts `spawn`, `fetchImpl`, `scan`, `resolveBinary`, `pollIntervalMs`, `readyTimeoutMs`.
+
+### 9.6 Backups
+
+- `src/core/backup.ts`: backups live in `<dataDir>/backups/backup-YYYYMMDD-HHMMSS-mmm-<6 hex>.json`, up to `MAX_BACKUPS = 20` (oldest removed by mtime then name). Payload: `{ format: "hydrallmstudio-backup", version: 1, createdAt, app: { name, version }, reason, config, chats }`. `config` is copied with provider option keys matching `/token|secret|password|api[_-]?key/i` removed. Model files and workspace contents are not included.
+- `restoreBackup(name)` validates the name (`^backup-[A-Za-z0-9-]+\.json$`), JSON, format, version ≤ 1, and presence of `chats`/`config`. It makes a `before-restore` safety backup first, replaces config (`replaceConfig`) and chats (`replaceAll`), and returns `{ ok, backup, chats, safetyBackup }`.
+- Routes: `GET /api/backups`, `POST /api/backups` (`{ reason? }`, empty body allowed) → 201, `POST /api/backups/:name/restore`, `GET /api/backups/:name/download`, `DELETE /api/backups/:name`. Bad names → 400, missing → 404.
+
+### 9.7 UI and tests
+
+- `PANEL_IDS` is now `chat`, `models`, `library`, `downloads`, `folders`, `install`, `system`, `backup`; the default tab is `chat`. `ui/library.js` and `ui/backup.js` are optional modules alongside the others.
+- Chat UI: workspace bar and folder picker modal (reuses `GET /api/fs/list`), Chat settings panel with sliders and pre-save estimate boxes, Server panel (URL + llama-server path), **Start llama-server** panel, **Compact**, streaming tool/notice rendering, summary and token-limit message styles.
+- Library UI: local totals, folder cards, Ollama model list with delete, GGUF list with delete, Ollama library search/sort, model cards, tags and Pull. Backup UI: create, list, download, restore (reloads page), delete.
+- System UI adds **Disks and volumes** from `system.disks` and marks the volume that holds `system.dataDir`.
+- Tests added: `tests/request-guard.test.ts`, `tests/chat-features.test.ts`, `tests/library.test.ts`, `tests/ollama-library.test.ts`, `tests/llama-server.test.ts`, `tests/backup.test.ts`, `tests/disks-static.test.ts`.

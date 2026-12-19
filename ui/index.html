@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <meta name="description" content="Hydra LLM Downloader and Chat: download local LLMs, chat with them, and install tools like Ollama and llama.cpp.">
-  <title>Hydra LLM Downloader &amp; Chat</title>
+  <meta name="description" content="HydraLLMStudio: download local LLMs, chat with them in scoped workspaces, manage your model library, and install tools like Ollama and llama.cpp.">
+  <title>HydraLLMStudio</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="stylesheet" href="/styles.css">
 </head>
@@ -19,18 +19,20 @@
         </svg>
       </span>
       <div class="brand-text">
-        <h1>Hydra</h1>
-        <p>Downloader &amp; Chat</p>
+        <h1>HydraLLMStudio</h1>
+        <p>Local models &amp; chat</p>
       </div>
     </div>
 
     <nav class="tabs" role="tablist" aria-label="Sections">
       <button type="button" class="tab" role="tab" data-panel="chat" aria-controls="panel-chat" aria-selected="false">Chat</button>
       <button type="button" class="tab" role="tab" data-panel="models" aria-controls="panel-models" aria-selected="false">Models</button>
+      <button type="button" class="tab" role="tab" data-panel="library" aria-controls="panel-library" aria-selected="false">Library</button>
       <button type="button" class="tab" role="tab" data-panel="downloads" aria-controls="panel-downloads" aria-selected="false">Downloads</button>
       <button type="button" class="tab" role="tab" data-panel="folders" aria-controls="panel-folders" aria-selected="false">Folders</button>
       <button type="button" class="tab" role="tab" data-panel="install" aria-controls="panel-install" aria-selected="false">Install</button>
       <button type="button" class="tab" role="tab" data-panel="system" aria-controls="panel-system" aria-selected="false">System</button>
+      <button type="button" class="tab" role="tab" data-panel="backup" aria-controls="panel-backup" aria-selected="false">Backup</button>
     </nav>
 
     <div class="topbar-meta">
@@ -48,21 +50,20 @@
     <section id="panel-models" class="panel" role="tabpanel" aria-label="Models" hidden>
       <div id="suggestions-root"></div>
       <div id="models-root">
-        <div class="empty-state">
-          <h2>Models</h2>
-          <p>Search and download models from Hugging Face and ModelScope. This panel is built in a later milestone.</p>
-          <p class="muted small">Meanwhile, open <a href="#folders">Folders</a> to set where each provider saves models, or <a href="#system">System</a> to check what this machine can run.</p>
-        </div>
+        <p class="loading">Loading model browser…</p>
+      </div>
+    </section>
+
+    <section id="panel-library" class="panel" role="tabpanel" aria-label="Library" hidden>
+      <div id="library-root">
+        <p class="loading">Loading library…</p>
       </div>
     </section>
 
     <section id="panel-downloads" class="panel" role="tabpanel" aria-label="Downloads" hidden>
       <div id="ollama-root"></div>
       <div id="downloads-root">
-        <div class="empty-state">
-          <h2>Downloads</h2>
-          <p>The download queue, bandwidth limits and priority controls are built in a later milestone.</p>
-        </div>
+        <p class="loading">Loading downloads…</p>
       </div>
     </section>
 
@@ -89,11 +90,17 @@
       <div class="panel-head">
         <div>
           <h2>System</h2>
-          <p>What Hydra can see of this machine. In Docker only part of the host is visible, so you can enter the rest by hand.</p>
+          <p>What HydraLLMStudio can see of this machine: CPU, memory, GPUs, and free space on every disk. In Docker only part of the host is visible, so you can enter the rest by hand.</p>
         </div>
       </div>
       <div id="system-root">
         <p class="loading">Checking this machine…</p>
+      </div>
+    </section>
+
+    <section id="panel-backup" class="panel" role="tabpanel" aria-label="Backup" hidden>
+      <div id="backup-root">
+        <p class="loading">Loading backups…</p>
       </div>
     </section>
   </main>

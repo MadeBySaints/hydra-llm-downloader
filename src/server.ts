@@ -1,5 +1,7 @@
 import { createApp } from "./app.ts";
-import { APP_NAME, VERSION } from "./core/version.ts";
+import { APP_TITLE, VERSION } from "./core/version.ts";
+import { shutdownManagedLlamaServer } from "./engine/llama-server.ts";
+import { getDownloadManager } from "./engine/queue.ts";
 import { startTunnelFromEnv } from "./engine/tunnel.ts";
 
 function parsePort(raw: string | undefined): number {
@@ -21,7 +23,15 @@ const server = Bun.serve({
   idleTimeout: 255,
 });
 
-console.log(`${APP_NAME} v${VERSION} listening on http://${hostname}:${server.port}`);
+console.log(`${APP_TITLE} v${VERSION} listening on http://${hostname}:${server.port}`);
+
+const isLoopbackBind = hostname === "127.0.0.1" || hostname === "localhost" || hostname === "::1";
+if (!isLoopbackBind) {
+  console.warn(
+    `[security] HOST=${hostname} is not loopback. The request guard still accepts loopback Host names only ` +
+      "unless HYDRA_ALLOWED_HOSTS lists other host names. Do not expose this app to the internet.",
+  );
+}
 
 // Optional local tunnel for Ollama pulls (compose sets HYDRA_TUNNEL_PORT=8888).
 // It is not started unless that variable is set and its port is never published.
@@ -31,6 +41,16 @@ if (tunnel) {
 }
 
 function shutdown(): void {
+  try {
+    shutdownManagedLlamaServer();
+  } catch {
+    // ignore
+  }
+  try {
+    getDownloadManager().shutdown();
+  } catch {
+    // ignore
+  }
   try {
     tunnel?.close();
   } catch {

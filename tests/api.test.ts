@@ -73,8 +73,8 @@ describe("M0 API", () => {
     const { status, body } = await getJson("/api/health");
     expect(status).toBe(200);
     expect(body.ok).toBe(true);
-    expect(body.name).toBe("hydra-llm-downloader");
-    expect(body.version).toBe("0.1.0");
+    expect(body.name).toBe("hydrallmstudio");
+    expect(body.version).toBe("0.2.0");
     expect(typeof body.uptime).toBe("number");
   });
 

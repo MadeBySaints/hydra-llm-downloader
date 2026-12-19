@@ -2,7 +2,7 @@ import { getConfig, type AppConfig } from "../core/config.ts";
 import { MODEL_CACHE_TTL_MS, SEARCH_CACHE_TTL_MS, getLookupGate, tokenKeyPart } from "./lookup.ts";
 
 export const HF_DEFAULT_BASE = "https://huggingface.co";
-export const HF_USER_AGENT = "hydra-llm-downloader/0.1";
+export const HF_USER_AGENT = "hydrallmstudio/0.2";
 const HF_API_TIMEOUT_MS = 8000;
 
 /**

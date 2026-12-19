@@ -1,7 +1,38 @@
-import { statSync } from "node:fs";
-import { extname, resolve, sep } from "node:path";
+import { existsSync, statSync } from "node:fs";
+import { dirname, extname, resolve, sep } from "node:path";
 
-const UI_ROOT = resolve(import.meta.dir, "..", "ui");
+const SOURCE_UI_ROOT = resolve(import.meta.dir, "..", "ui");
+
+function hasIndex(dir: string): boolean {
+  try {
+    return existsSync(resolve(dir, "index.html")) && statSync(resolve(dir, "index.html")).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Find the UI folder. Works from source (`bun src/server.ts`), from a packaged
+ * exe with a `ui` folder beside it, and with an explicit HYDRA_UI_DIR.
+ */
+export function resolveUiRoot(options: { env?: Record<string, string | undefined>; moduleDir?: string; execPath?: string } = {}): string {
+  const env = options.env ?? process.env;
+  const moduleDir = options.moduleDir ?? import.meta.dir;
+  const candidates: string[] = [];
+  const fromEnv = env.HYDRA_UI_DIR?.trim();
+  if (fromEnv) candidates.push(resolve(fromEnv));
+  candidates.push(resolve(moduleDir, "ui"));
+  candidates.push(resolve(moduleDir, "..", "ui"));
+  try {
+    candidates.push(resolve(dirname(options.execPath ?? process.execPath), "ui"));
+  } catch {
+    // process.execPath can be unavailable in some bundled runtimes.
+  }
+  for (const candidate of candidates) {
+    if (hasIndex(candidate)) return candidate;
+  }
+  return SOURCE_UI_ROOT;
+}
 
 const MIME_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -47,7 +78,7 @@ function textResponse(message: string, status: number, extraHeaders: Record<stri
 }
 
 /** Serve files from ui/ for GET and HEAD. Safe against path traversal. */
-export function serveStatic(req: Request, url: URL, uiRoot: string = UI_ROOT): Response {
+export function serveStatic(req: Request, url: URL, uiRoot: string = resolveUiRoot()): Response {
   if (req.method !== "GET" && req.method !== "HEAD") {
     return textResponse("Method not allowed", 405, { Allow: "GET, HEAD" });
   }

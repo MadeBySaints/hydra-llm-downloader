@@ -1,5 +1,5 @@
 #!/bin/sh
-# Hydra LLM Downloader entrypoint.
+# HydraLLMStudio entrypoint.
 # Starts as root only to make sure the data folder is writable by the
 # unprivileged "bun" user, then drops privileges before starting the app.
 set -eu

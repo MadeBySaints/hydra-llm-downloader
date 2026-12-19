@@ -95,7 +95,7 @@ export function normalizeFolderPath(input: string): string {
 
 export function getDataDir(): string {
   const raw = process.env.HYDRA_DATA_DIR?.trim();
-  const dir = raw && raw.length > 0 ? raw : "./hydra-data";
+  const dir = raw && raw.length > 0 ? raw : "./hydrallmstudio-data";
   return toPosixPath(resolve(dir));
 }
 
@@ -374,7 +374,7 @@ export function resetConfigCache(): void {
 
 function ensureDataDir(): string {
   const dir = getDataDir();
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
   return dir;
 }
 
@@ -419,7 +419,7 @@ function persist(config: AppConfig): void {
   const path = joinPosix(dataDir, "config.json");
   const tmp = `${path}.tmp-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
   try {
-    writeFileSync(tmp, `${JSON.stringify(config, null, 2)}\n`, "utf8");
+    writeFileSync(tmp, `${JSON.stringify(config, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
     renameSync(tmp, path);
   } catch (error) {
     try {
@@ -436,6 +436,14 @@ export function updateConfig(patch: unknown): AppConfig {
   const next = applyConfigPatch(getConfig(), patch);
   persist(next);
   return next;
+}
+
+/** Replace the saved config with another config object (backup restore). Secrets sanitize to defaults. */
+export function replaceConfig(raw: unknown): AppConfig {
+  const dataDir = ensureDataDir();
+  const config = sanitizeStoredConfig(raw, dataDir);
+  persist(config);
+  return config;
 }
 
 export function setProviderFolder(provider: string, folderPath: string): AppConfig {

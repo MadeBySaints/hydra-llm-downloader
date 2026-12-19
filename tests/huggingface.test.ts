@@ -262,7 +262,7 @@ describe("network helpers with a stub fetch", () => {
       "https://mock.test/api/models?search=demo+gguf&limit=5&sort=downloads&direction=-1&filter=gguf",
     );
     expect(calls[0]!.headers.Authorization).toBe("Bearer hf_secret");
-    expect(calls[0]!.headers["User-Agent"]).toContain("hydra-llm-downloader");
+    expect(calls[0]!.headers["User-Agent"]).toContain("hydrallmstudio");
     expect(models[0]!.id).toBe("org/demo-gguf");
   });
 

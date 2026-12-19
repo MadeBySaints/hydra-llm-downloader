@@ -8,10 +8,19 @@ Requirements: Bun 1.4 or newer and Docker (for the container smoke test).
 
 ```bash
 bun install
-bun run dev        # http://127.0.0.1:8080, data in ./hydra-data
+bun run dev        # http://127.0.0.1:8080, data in ./hydrallmstudio-data
 bun test
 bun run typecheck
 ```
+
+## Build the exe and Windows installer
+
+```bash
+bun run build:exe        # dist/HydraLLMStudio.exe + dist/ui
+bun run build:installer  # exe + Windows setup (needs Inno Setup 6: winget install JRSoftware.InnoSetup)
+```
+
+Without Inno Setup, `scripts/build-installer.ps1` writes a portable zip in `dist/installer/`. The exe needs `ui/` beside it. Tests and local builds do not call the internet: mocks and temp folders only.
 
 ## Docker
 
@@ -25,7 +34,7 @@ docker compose down
 Use a unique project name and port when you run more than one copy on a machine:
 
 ```bash
-HYDRA_PORT=18080 HYDRA_DATA_DIR=./hydra-data-test docker compose -p hydra-dev up -d --build
+HYDRA_PORT=18080 HYDRA_DATA_DIR=./hydrallmstudio-data-test docker compose -p hydra-dev up -d --build
 docker compose -p hydra-dev down
 ```
 
@@ -38,6 +47,8 @@ docker compose -p hydra-dev down
 - Escape all dynamic text you put into HTML with `hydra.escapeHtml`.
 - Never commit tokens, `.env`, or downloaded models.
 - Read `docs/CONTRACTS.md` before you add API routes or UI panels.
+- API requests with a body need `Content-Type: application/json` (the request guard refuses other types).
+- Update `docs/setup/` chapters and `docs/SETUP.md` when user steps change.
 - Use clear commit messages, for example `feat(engine): add resumable downloader`.
 
 ## Pull requests

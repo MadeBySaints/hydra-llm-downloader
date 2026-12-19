@@ -46,6 +46,7 @@ function measuredFixture(): SystemInfo {
     ram: { totalGB: 8, cgroupLimited: true, source: "cgroup" },
     gpus: [{ name: "RTX 3060", vramGB: 12, backend: "cuda", source: "measured" }],
     disk: { path: "/data", freeGB: 100, totalGB: 500 },
+    disks: [{ path: "/data", label: "/data", freeGB: 100, totalGB: 500, usedGB: 400 }],
     overridesApplied: [],
   };
 }

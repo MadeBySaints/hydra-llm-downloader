@@ -1,4 +1,4 @@
-/* Hydra LLM Downloader: shared UI styles.
+/* HydraLLMStudio: shared UI styles.
    Later panel modules reuse these classes and variables. */
 
 :root {
@@ -2837,4 +2837,488 @@ a.btn-primary:hover {
   .chat-msg {
     max-width: 96%;
   }
+}
+
+/* ------------------------------------------------- chat settings & workspace */
+
+.chat-workspace-panel,
+.chat-settings-panel,
+.chat-llama-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(7, 12, 18, 0.4);
+}
+
+.chat-workspace-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.chat-workspace-row .path-value {
+  flex: 1 1 220px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.chat-panel-label {
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.chat-workspace-panel p,
+.chat-settings-panel p,
+.chat-llama-panel p {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.chat-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 10px 14px;
+}
+
+.chat-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.chat-field > span {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text-soft);
+  overflow-wrap: anywhere;
+}
+
+.chat-field output {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-field-wide {
+  grid-column: 1 / -1;
+}
+
+.chat-field textarea {
+  resize: vertical;
+  min-height: 54px;
+}
+
+.chat-shell input[type="number"] {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: rgba(4, 9, 14, 0.55);
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.chat-shell input[type="number"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.chat-shell input[type="range"] {
+  width: 100%;
+  margin: 4px 0 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.chat-shell input[type="range"]:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.chat-estimate {
+  padding: 8px 11px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(16, 27, 40, 0.7);
+  color: var(--text-soft);
+  font-size: 12.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.chat-estimate.is-warn {
+  border-color: rgba(251, 191, 36, 0.36);
+  background: rgba(251, 191, 36, 0.08);
+  color: #fde68a;
+}
+
+.chat-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.chat-settings-actions .muted {
+  line-height: 1.4;
+}
+
+.chat-llama-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.chat-llama-head .btn {
+  margin-left: auto;
+}
+
+.chat-llama-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 10px 12px;
+  align-items: end;
+}
+
+.chat-llama-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 2px;
+}
+
+.chat-llama-output {
+  margin: 0;
+  padding: 9px 11px;
+  max-height: 150px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(4, 9, 14, 0.72);
+  color: #cfe3f5;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.chat-msg-summary .chat-msg-body {
+  border-style: dashed;
+  border-color: rgba(167, 139, 250, 0.45);
+  background: rgba(167, 139, 250, 0.1);
+}
+
+.chat-msg-tools {
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: rgba(16, 27, 40, 0.7);
+  color: var(--text-soft);
+  font-size: 11.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.chat-msg-warn {
+  padding: 6px 10px;
+  border: 1px solid rgba(251, 191, 36, 0.36);
+  border-radius: 9px;
+  background: rgba(251, 191, 36, 0.08);
+  color: #fde68a;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+/* ---------------------------------------------------------- disks & library */
+
+.stat-card-wide {
+  grid-column: 1 / -1;
+}
+
+.disk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.disk-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.disk-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.disk-label {
+  font-weight: 650;
+  font-size: 13.5px;
+}
+
+.disk-free {
+  margin-left: auto;
+  color: var(--text-soft);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.disk-bar {
+  height: 9px;
+  border-radius: 999px;
+  background: rgba(4, 9, 14, 0.7);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.disk-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent-strong), var(--info));
+}
+
+.disk-meta {
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.lib-stats-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.lib-stat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+}
+
+.lib-stat-value {
+  font-size: 24px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.lib-stat-card p {
+  margin: 0;
+  line-height: 1.4;
+}
+
+.lib-folder-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+}
+
+.lib-folder-stat {
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.lib-folder-card p {
+  margin: 0;
+  line-height: 1.4;
+}
+
+.lib-folder-card .path-value {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.lib-section {
+  margin-bottom: 14px;
+  padding: 14px 16px;
+}
+
+.lib-section .card-head {
+  margin-bottom: 10px;
+}
+
+.lib-section .card-head p {
+  margin: 2px 0 0;
+  line-height: 1.4;
+}
+
+.lib-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lib-model-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(7, 12, 18, 0.35);
+}
+
+.lib-model-main {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lib-model-name {
+  font-weight: 650;
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+
+.lib-model-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+
+.lib-model-path {
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+
+.lib-model-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.lib-model-size {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  color: var(--text-soft);
+  white-space: nowrap;
+}
+
+.lib-result-count {
+  margin: 10px 0;
+}
+
+.lib-ollama-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 12px;
+}
+
+.lib-ollama-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 13px 14px;
+}
+
+.lib-ollama-card.is-selected {
+  border-color: rgba(45, 212, 191, 0.45);
+  background: rgba(45, 212, 191, 0.06);
+}
+
+.lib-ollama-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lib-ollama-head h3 {
+  font-size: 15px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.lib-ollama-desc {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 12.5px;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.lib-ollama-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+
+.lib-ollama-meta {
+  margin: 0;
+  line-height: 1.4;
+}
+
+/* ------------------------------------------------------------------- backup */
+
+.backup-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.backup-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.backup-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.backup-card-head h3 {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.backup-card-head p {
+  margin: 2px 0 4px;
+  line-height: 1.4;
+}
+
+.backup-card-head .path-value {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.backup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.btn.is-disabled {
+  opacity: 0.45;
+  pointer-events: none;
 }
