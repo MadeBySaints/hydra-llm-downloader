@@ -1,8 +1,8 @@
 # Hydra LLM Downloader
 
-A local app to download LLMs, limit bandwidth, pick a model folder per provider, suggest models that fit your machine, and make sure your model harnesses (Ollama, llama.cpp, LM Studio, and others) can find the files.
+A local app to download LLMs, limit bandwidth, pick a model folder per provider, suggest models that fit your machine, make sure your model harnesses (Ollama, llama.cpp, LM Studio, and others) can find the files, chat with your local models, and install those tools with one click.
 
-> **Status: all milestones (M0–M4) complete.** The app runs directly on your computer or in Docker. It sees files anywhere on your machine, runs downloads, scans folders, checks harnesses and suggests models. See [PLAN.md](PLAN.md).
+> **Status: milestones M0–M6 complete.** The app runs directly on your computer or in Docker. It sees files anywhere on your machine, runs downloads, scans folders, checks harnesses, suggests models and installs tools. The Chat tab is a local model harness with separate chats that each remember their last model. See [PLAN.md](PLAN.md).
 
 ## Features
 
@@ -17,6 +17,8 @@ A local app to download LLMs, limit bandwidth, pick a model folder per provider,
 - **Suggestions for your machine.** The Models tab starts with models that fit your usable memory (GPU VRAM when a usable GPU is present, else RAM) and free disk, labelled Great, Fits, Tight or Too large. Press Download to queue the model files at once.
 - **Ollama pulls.** The Downloads tab shows the Ollama connection, pulls models by name (for example `qwen3:8b`) through the Ollama API with live progress, lists installed models and deletes them. Compose includes an optional Ollama service (`--profile ollama`) that stores models in `/data/ollama` and sends its pulls through Hydra's local tunnel, so the total bandwidth limit also applies to Ollama.
 - **Harness visibility.** For every downloaded GGUF file the Folders tab shows which harnesses can use it (llama.cpp, Ollama, LM Studio, Jan, GPT4All, text-generation-webui, Transformers / vLLM), the reason, and copy-paste host commands for Windows, macOS and Linux. Hydra checks file locations and never changes another app's settings.
+- **Chat harness with per-chat model memory.** The **Chat** tab talks to Ollama (`/api/chat`) and to any OpenAI-compatible local server (llama.cpp `llama-server`, LM Studio, Jan, vLLM). Keep separate chats; each chat is saved and remembers the provider and model it used last. Replies stream token by token, **Stop** keeps the partial reply, chats can be renamed or deleted, and a new chat starts with your most recent model. Set the llama.cpp / LM Studio / Jan server URL under **Chat → Server settings** (default `http://127.0.0.1:8081`; `http://127.0.0.1:1234/v1` for LM Studio).
+- **Easy tool installs.** The **Install** tab lists Ollama, llama.cpp, LM Studio and Jan with GUI download links, copyable command line installers and winget on Windows (`Ollama.Ollama`, `ggml.llamacpp`, `ElementLabs.LMStudio`, `Jan.Jan`). It shows what is already installed and can run fixed install commands (winget or the official PowerShell script on Windows; the llama.app script on macOS and Linux) with live output. The browser never sends command text, and installs are refused inside Docker.
 - **Live queue.** Progress, speed, total throughput, pause/resume and priority controls in the Downloads tab.
 
 ## Quick start (recommended: run on your computer)
@@ -30,7 +32,7 @@ bun run start
 
 Open <http://127.0.0.1:8080>. If port 8080 is in use, start with `PORT=8081 bun run start`.
 
-The app runs on your machine and serves the browser UI itself. It can see files anywhere: the folder picker can open any drive or folder (for example `C:/` on Windows, or `/` on Linux and macOS). Downloads, harness checks and host commands use the real paths. It also reads your real RAM, CPU, GPU and disk. If Ollama runs on your computer, Hydra uses `http://127.0.0.1:11434`; set `HYDRA_OLLAMA_URL` to use another address. Stop the app with Ctrl+C.
+The app runs on your machine and serves the browser UI itself. It can see files anywhere: the folder picker can open any drive or folder (for example `C:/` on Windows, or `/` on Linux and macOS). Downloads, harness checks and host commands use the real paths. It also reads your real RAM, CPU, GPU and disk. If Ollama runs on your computer, Hydra uses `http://127.0.0.1:11434`; set `HYDRA_OLLAMA_URL` to use another address. Chat looks for llama.cpp or another OpenAI-compatible server at `http://127.0.0.1:8081`; change it in **Chat → Server settings** or set `HYDRA_LLAMACPP_URL`. Stop the app with Ctrl+C.
 
 ## Quick start (Docker, optional)
 
@@ -51,9 +53,11 @@ docker compose --profile ollama up -d --build
 
 Open <http://127.0.0.1:8080>.
 
+- **Chat** tab: pick a local model and chat. Each chat remembers its own model. This is the default tab.
 - **Models** tab: see suggested models for your machine, browse or search Hugging Face and ModelScope, open a model, pick the files and press Download.
 - **Downloads** tab: pull Ollama models, watch the queue and set bandwidth limits, priority and parallel downloads.
 - **Folders** tab: set the download folder for each provider, and see which harnesses can use each downloaded model.
+- **Install** tab: install Ollama, llama.cpp, LM Studio or Jan with GUI, command line or winget. In Docker, copy the commands and run them on your computer.
 - **System** tab: check what the container can see, and enter your real GPU / RAM if it cannot.
 
 Stop it with `docker compose down`. Your files and settings stay in `./hydra-data` (or the folder you set as `HYDRA_DATA_DIR`).
@@ -65,6 +69,7 @@ The host folder `${HYDRA_DATA_DIR:-./hydra-data}` is mounted at `/data` inside t
 ```
 hydra-data/
   config.json          settings, including the folder for each provider
+  chats.json           saved chats and each chat's last provider and model
   huggingface/         default folder for Hugging Face downloads
   ollama/              default folder for Ollama models (/data/ollama in Compose)
   llamacpp/            default folder for llama.cpp files
@@ -119,6 +124,42 @@ Open the **Folders** tab and scroll to **Harnesses & model visibility**. Each do
 
 The check is read-only. Hydra looks at files and folder locations, and checks if Ollama answers at its address. It does not read or change the settings of other apps. Commands use the host path shown on each card. In Docker, a file is on the host only when its folder is inside a host mount; see [How folders work in Docker](#how-folders-work-in-docker).
 
+## Chatting with local models
+
+Open the **Chat** tab (the default tab).
+
+1. Pick a model in the **Model** row. Models are grouped by backend: **Ollama** and **llama.cpp server** (also LM Studio, Jan and vLLM). Press **Refresh models** after you pull or load a new model.
+2. Type a message and press **Enter** (or **Send**). **Shift+Enter** adds a new line. The reply streams into the chat. Press **Stop** to cancel; the text that arrived so far stays in the chat.
+3. Press **New chat** to start another conversation. Each chat keeps its own history and remembers the model it used last. When you open an old chat, Hydra picks that model again. Changing the model picker in a chat saves it for that chat right away.
+
+Chats are saved on the server in `chats.json` in the data folder. You can rename a chat in its header and delete it from the header or the sidebar.
+
+Backends:
+
+- **Ollama** is found automatically (`http://127.0.0.1:11434`, or `HYDRA_OLLAMA_URL`). Pull models in **Downloads**.
+- **llama.cpp** uses `llama-server`, which speaks the OpenAI-compatible API. Start it with `llama-server -m <model.gguf> --port 8081` (port 8081 avoids a clash with Hydra on 8080). The default server URL is `http://127.0.0.1:8081`.
+- **LM Studio**: open the Developer tab, load a model, start the server, then set `http://127.0.0.1:1234/v1` in **Chat → Server settings**. **Jan**: turn on the Local API Server and use `http://127.0.0.1:1337/v1`.
+
+Set the server URL under **Server settings** in Chat, or set `HYDRA_LLAMACPP_URL` (it takes priority over the saved value). If a backend is down, the chat says so above the messages and still remembers the chat's model for when it comes back.
+
+## Installing tools
+
+Open the **Install** tab. Each card shows whether the tool is already installed and where it was found, then lists the methods that work on this computer:
+
+- **GUI / download** opens the official download page in a new tab.
+- **Command line** shows the install command with a **Copy** button. On Windows the PowerShell methods also have **Run install**.
+- **winget** (Windows only) installs with the Windows Package Manager. Package IDs: `Ollama.Ollama`, `ggml.llamacpp`, `ElementLabs.LMStudio`, `Jan.Jan`.
+
+**Run install** asks for confirmation, then starts the fixed command and shows its output under the card. The output stays on screen when the job ends, and the installed badges refresh. Press **Hide output** to remove a finished log. Hydra allows one running install per tool.
+
+Notes:
+
+- Ollama: on Windows, both winget and the PowerShell script install for your user; winget may show a UAC prompt. On macOS and Linux the shell script can ask for your password, so it is copy-only.
+- llama.cpp: on Windows use winget (Vulkan build, works with NVIDIA, AMD and Intel GPUs) or the llama.app PowerShell installer. On macOS and Linux the llama.app script installs the tools to `~/.local/bin` without admin rights; Homebrew is shown as a copy-only option.
+- LM Studio and Jan: install the desktop app here, then turn on its local server and set the URL in **Chat → Server settings** (see the hint on each card).
+- In Docker the tab is copy-only: a container cannot install software on your computer. Open Hydra directly on your computer to use **Run install**.
+- Commands come only from Hydra's fixed catalog. The browser cannot send its own command text.
+
 ## ModelScope
 
 In **Models**, use the provider switch (Hugging Face | ModelScope) to search modelscope.cn. ModelScope search uses the ModelScope site search endpoint, so the search text works. The GGUF filter also removes non-GGUF results in Hydra. ModelScope files download to `<ModelScope folder>/<org>/<name>/...` with the same sidecar, SHA-256 check, resume and bandwidth limits as Hugging Face. The default branch is `master`.
@@ -142,6 +183,7 @@ Change hardware values in **System** (manual details) and the suggestions update
 | `HYDRA_HOST_OS` | empty | Host OS name shown in the System panel, for example `Windows 11` |
 | `HYDRA_MOUNTS` | compose default | Host path mapping shown in the UI and used in host commands |
 | `HYDRA_OLLAMA_URL` | `http://ollama:11434` (Compose) | Ollama address the app uses. Set `http://host.docker.internal:11434` to use an Ollama on your host |
+| `HYDRA_LLAMACPP_URL` | `http://127.0.0.1:8081` (`http://host.docker.internal:8081` in Docker) | OpenAI-compatible chat server (llama.cpp, LM Studio, Jan). Overrides the URL saved under Chat → Server settings |
 | `HYDRA_TUNNEL_PORT` | `8888` (Compose) | Local tunnel port for Ollama pulls. Not published to the host |
 | `HYDRA_HF_BASE_URL` | `https://huggingface.co` | Hugging Face base URL. Test/dev override only (the test suite points it at a local mock server) |
 | `HYDRA_MODELSCOPE_BASE_URL` | `https://modelscope.cn` | ModelScope base URL. Test/dev override only (the test suite points it at a local mock server) |
@@ -150,9 +192,9 @@ Change hardware values in **System** (manual details) and the suggestions update
 | `HYDRA_DATA_DIR` (app) | `./hydra-data` | Data folder inside the app. Compose sets it to `/data` |
 | `HOST` / `PORT` (app) | `127.0.0.1` / `8080` | Listen address. Compose sets `HOST=0.0.0.0` inside the container |
 
-Compose passes `HYDRA_HF_LOOKUPS_PER_MIN` and `HYDRA_MODELSCOPE_LOOKUPS_PER_MIN` from `.env` (defaults 30 and 20).
+Compose passes `HYDRA_HF_LOOKUPS_PER_MIN`, `HYDRA_MODELSCOPE_LOOKUPS_PER_MIN` and `HYDRA_LLAMACPP_URL` from `.env` (defaults 30, 20 and empty).
 
-Provider folders, bandwidth limits, priority rate, parallel download count, saved tokens and manual hardware details are saved in `config.json` in the data folder.
+Provider folders, bandwidth limits, priority rate, parallel download count, saved tokens, the saved llama.cpp chat server URL and manual hardware details are saved in `config.json` in the data folder. Chats are saved in `chats.json` in the same folder.
 
 > **Windows tip:** in `.env`, use forward slashes (`C:/Users/you/hydra-data`) or double backslashes. An absolute `HYDRA_DATA_DIR` makes the host paths shown in the UI directly usable in a terminal.
 >
@@ -214,6 +256,17 @@ All API routes are JSON under `/api`. Errors look like `{ "error": "message" }`.
 | POST | `/api/ollama/pulls` | Start a pull (`{ "model": "qwen3:8b" }`) |
 | POST | `/api/ollama/pulls/:id/abort` | Stop waiting for a pull |
 | GET | `/api/harness` | Harness list, host OS, scanned models and visibility with host commands |
+| GET | `/api/chat/models` | Models from Ollama and the OpenAI-compatible chat server, with reachability per backend |
+| PUT | `/api/chat/settings` | Save or reset the llama.cpp / LM Studio / Jan server URL (`{ "llamacppUrl": "..." }`) |
+| GET | `/api/chats` | Chat summaries, newest first |
+| POST | `/api/chats` | Create a chat (`{ title?, provider?, model? }`) |
+| GET | `/api/chats/:id` | One chat with its messages and last used provider/model |
+| PATCH | `/api/chats/:id` | Rename a chat or set its provider/model |
+| DELETE | `/api/chats/:id` | Delete a chat |
+| POST | `/api/chats/:id/messages` | Send a message and stream the reply as NDJSON (`delta`, `done`, `error`) |
+| GET | `/api/install` | Tool catalog for this OS with installed detection and GUI/CLI/winget methods |
+| POST | `/api/install/run` | Start a fixed install command (`{ "tool", "method" }`) → 202 with a job |
+| GET | `/api/install/jobs/:id` | Install job status, exit code and output |
 | GET | `/api/downloads` | Queue snapshot: jobs, speeds, counts, limits |
 | PATCH | `/api/downloads/:id` | `{ priority? }` or `{ action: "pause" \| "resume" \| "retry" }` |
 | DELETE | `/api/downloads/:id` | Cancel an active job or remove a finished one |
@@ -240,8 +293,10 @@ src/engine/tunnel.ts     local CONNECT tunnel so Ollama pulls obey the total lim
 src/harness/scan.ts      read-only scan of provider folders for GGUF files and sidecars
 src/harness/harnesses.ts harness rules, visibility states and host commands
 src/providers/           huggingface.ts, modelscope.ts, ollama.ts (official APIs), lookup.ts (rate limit and cache)
-src/routes/              API route modules (health, config, system, folders, huggingface, modelscope, lookups, suggestions, ollama, harness, downloads)
-ui/                      browser UI: plain ES modules (models, suggestions, downloads, ollama, harness, folders, system)
+src/chat/                chat store (chats.json, per-chat model memory) and chat backends (Ollama, OpenAI-compatible)
+src/install/             install catalog (tools, OS methods, fixed commands), installed detection and job runner
+src/routes/              API route modules (health, config, system, folders, huggingface, modelscope, lookups, suggestions, ollama, harness, downloads, chat, install)
+ui/                      browser UI: plain ES modules (chat, install, models, suggestions, downloads, ollama, harness, folders, system)
 tests/                   bun:test unit and API tests
 Dockerfile, compose.yaml container image and local stack
 ```

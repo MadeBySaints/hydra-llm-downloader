@@ -558,3 +558,66 @@ Returns the current gate state for each provider:
 - **Load more** appends the next page (HF cursor, ModelScope `page + 1`) and skips duplicate ids. **GGUF only** is sent as `gguf=1`; for ModelScope a note explains that filtering happens after the lookup, and the UI asks for 50 raw items per page so enough GGUF models remain.
 - **Refresh files** in the model detail view sends `refresh=1`, so it always asks the provider for fresh model info (one lookup slot) instead of showing the cached file list.
 - A lookup note under the search row shows the active provider's limit, free slots now and cache minutes from `/api/lookups`; it refreshes after every lookup. 429 errors appear as a notice with the server message, which includes the wait time. CSS is at the end of `ui/styles.css` under the M5 header (`.hf-sort-select`, `.hf-lookup-note`, `.hf-more`, `.hf-end-note`).
+
+## 14. Chat harness and installer (M6)
+
+### Chat storage (`src/chat/store.ts`)
+
+- File: `<dataDir>/chats.json`, shape `{ "version": 1, "chats": [...] }`. Writes are atomic (`.tmp` + rename). The store is cached per data folder and reloads when `HYDRA_DATA_DIR` changes. A broken file starts with no chats instead of stopping the app.
+- Chat: `{ id, title, createdAt, updatedAt, provider, model, messages }`. `provider` is `"ollama"` or `"llamacpp"`; `provider` and `model` hold the values last used in this chat (`null` before first use).
+- Message: `{ id, role: "user" | "assistant", content, createdAt, provider, model, error? }`.
+- Default title is `"New chat"`. The first user message sets the title from its text (single line, 48 characters max, ending in `…` when cut) unless the chat already has a custom title.
+- Limits: title 80 characters, user message 32,000 characters, assistant message 500,000 characters. Assistant content may be empty. User content is trimmed and must not be empty.
+- Messages with `error: true` are notices saved in the chat. The UI shows them in an error style. They are not sent to the model as history.
+- `ChatStoreError` carries the HTTP status: 400 for invalid input, 404 for a missing chat.
+
+### Chat routes (`src/routes/chat.ts`)
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/chat/models` | `{ backends, llamacppUrl, llamacppUrlSource, ollamaUrl }`. Never fails when a server is down. Backend: `{ id, label, url, reachable, error, models }`; model: `{ id, label, sizeBytes, meta }`. |
+| PUT | `/api/chat/settings` | `{ llamacppUrl }`. Accepts an http(s) URL without credentials, query or hash; stored without a trailing slash. An empty string resets the saved value. Returns `{ ok, llamacppUrl, effectiveLlamacppUrl, llamacppUrlSource }`. |
+| GET | `/api/chats` | `{ chats }` summaries, newest `updatedAt` first. Summary: `{ id, title, createdAt, updatedAt, provider, model, messageCount }`. |
+| POST | `/api/chats` | Optional `{ title?, provider?, model? }` → 201 `{ chat }`. |
+| GET | `/api/chats/:id` | `{ chat }` or 404. |
+| PATCH | `/api/chats/:id` | `{ title?, provider?, model? }`, at least one field. Changing `provider` or `model` updates the chat's remembered model. Returns `{ chat }`. |
+| DELETE | `/api/chats/:id` | `{ ok: true, id }` or 404. |
+| POST | `/api/chats/:id/messages` | `{ content, provider?, model? }`. Missing provider/model fall back to the chat's remembered values; if both are still missing → 400 before anything is saved. |
+
+Message flow: validate input → save the user message → save `provider`/`model` on the chat (remember last model) → call the backend → stream the reply. History sent to the backend is the last 40 non-error messages with non-empty content. The stream is NDJSON (`Content-Type: application/x-ndjson`):
+
+- `{ "type": "delta", "content": "..." }` for each text delta.
+- `{ "type": "done", "message": {...}, "chat": {summary} }` when the reply is saved.
+- `{ "type": "error", "error": "..." }` when the backend fails after streaming started.
+
+Errors before streaming (unreachable server, model missing, HTTP error) return a normal JSON error with status 503, 404 or 502. In that case the user message and an assistant message with `error: true` are saved. A mid-stream failure sends an `error` event and saves the partial text (or the error text when no text arrived) with `error: true`. When the client stops the request, the partial text that arrived is saved as a normal assistant message. When a reply finishes with no text, `(The model returned an empty reply.)` is saved.
+
+Backends (`src/chat/backends.ts`):
+
+- Ollama: base URL from `HYDRA_OLLAMA_URL`, then `providerOptions.ollama.url`, then `http://127.0.0.1:11434` (`http://ollama:11434` in Docker). Uses `POST /api/chat` with `stream: true` and reads NDJSON lines (`message.content`, `done`, `error`).
+- OpenAI-compatible (provider id `llamacpp`): base URL from `HYDRA_LLAMACPP_URL`, then `providerOptions.llamacpp.url`, then `http://127.0.0.1:8081` (`http://host.docker.internal:8081` in Docker). Adds `/v1` when the base URL does not already end with it. Lists `GET <base>/v1/models` (`data[].id`) and streams `POST <base>/v1/chat/completions` with `stream: true`, reading SSE `data:` lines (`choices[0].delta.content`, `[DONE]`, `error`).
+- Backend connection errors use `ChatBackendError` with a status (400 bad input, 404 missing model, 503 unreachable, 504 no answer in time, 502 upstream error). The wait for response headers is limited to 90 seconds by default, because a local model may need time to load; streaming itself has no time limit. The server sets Bun `idleTimeout: 255` in `src/server.ts` so a long pause before the next token does not cut the stream.
+
+### Install catalog and jobs (`src/install/`)
+
+- Tools: `ollama`, `llamacpp`, `lmstudio`, `jan`. Public tool: `{ id, name, summary, portHint, installed, foundAt, methods }`. Public method: `{ id, kind: "cli" | "gui" | "winget", label, description, command, url, runnable, note }`. The server-side `argv` arrays are never included in API output.
+- `detectInstallOs()` uses the current platform natively. In Docker it maps `HYDRA_HOST_OS` with `hostOsToKey`; if that is empty the catalog uses `os: null` and only GUI download links. `canRun` is true only outside Docker with a known OS; every method's `runnable` includes this condition.
+- Methods: Windows has winget for Ollama (`Ollama.Ollama`), llama.cpp (`ggml.llamacpp`), LM Studio (`ElementLabs.LMStudio`) and Jan (`Jan.Jan`), plus PowerShell CLI scripts for Ollama (`irm https://ollama.com/install.ps1 | iex`) and llama.cpp (`irm https://llama.app/install.ps1 | iex`). macOS and Linux have no winget methods: llama.cpp has the llama.app shell installer (`curl -LsSf https://llama.app/install.sh | sh`, runnable) and Homebrew (copy-only); Ollama's shell script (`curl -fsSL https://ollama.com/install.sh | sh`) is copy-only because it can ask for a password. GUI methods are official download pages only (`ollama.com/download`, `llama.app`, GitHub releases, `lmstudio.ai/download`, `jan.ai/download`).
+- Installed detection is read-only: `Bun.which` lookups plus a few standard install paths per OS.
+- `resolveInstallMethod(tool, method)` returns the fixed `argv` for a runnable, non-GUI method on the current OS, or `null`. No install command argument ever comes from client input.
+- Jobs (`src/install/jobs.ts`): one running job per tool (409 for a second request). Commands are spawned with a fixed `argv` (no shell), stdout and stderr combined, output capped at 60,000 characters (newest kept), last 20 finished jobs kept. Job: `{ id, tool, toolName, method, label, command, status: "running" | "done" | "error", exitCode, output, startedAt, finishedAt }`.
+
+### Install routes (`src/routes/install.ts`)
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/install` | `{ os, osLabel, inDocker, canRun, note, tools }`. |
+| POST | `/api/install/run` | `{ tool, method }` → 202 `{ job }`. 400 for unknown fields, unknown tool or method, GUI methods, copy-only methods, Docker or unknown OS. 409 while a job for that tool is running. |
+| GET | `/api/install/jobs/:id` | `{ job }` or 404. |
+
+### UI (`ui/chat.js`, `ui/install.js`)
+
+- `PANEL_IDS` in `ui/app.js` is `chat`, `models`, `downloads`, `folders`, `install`, `system`. The fallback panel is `chat`. Both new modules are in `OPTIONAL_MODULES` with root ids `chat-root` and `install-root`, and both use the `registerPanel` `onShow` hook.
+- Chat: saved-chat sidebar (title and remembered model per item), **New chat**, **Rename**, **Delete**, a model picker grouped by backend, **Refresh models**, and **Server settings** for the llama.cpp / LM Studio / Jan URL. A chat's remembered model stays selectable as "not found now" when its server is down. Messages render with escaped HTML, fenced code blocks with a **Copy** button, inline code and bold. The composer sends on **Enter**, adds a line on **Shift+Enter**, and shows **Stop** while streaming. Changing the picker on an existing chat PATCHes the chat. A new chat is created on the first Send. The last pick is stored in `localStorage` (`hydra.chat.lastModel`) only as the default for new chats.
+- Install: card per tool with installed badge and found path, method rows with a kind badge, **Copy** for commands, **Open download page** for GUI methods, **Run install** with a confirmation dialog, and a live output console polled from `/api/install/jobs/:id`. Output stays after the job ends until **Hide output**. The catalog refreshes when the panel opens and after a job ends, so installed badges update.
+- CSS is at the end of `ui/styles.css` under the M6 header (`.chat-*`, `.inst-*`). Tests: `tests/chat.test.ts` and `tests/install.test.ts`.

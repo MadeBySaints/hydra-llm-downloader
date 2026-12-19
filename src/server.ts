@@ -16,6 +16,9 @@ const server = Bun.serve({
   hostname,
   fetch: createApp(),
   maxRequestBodySize: 1024 * 1024,
+  // Chat replies can pause while a local model loads or thinks. Bun's default
+  // 10 second idle timeout would cut those streams off. 255 seconds is the max.
+  idleTimeout: 255,
 });
 
 console.log(`${APP_NAME} v${VERSION} listening on http://${hostname}:${server.port}`);

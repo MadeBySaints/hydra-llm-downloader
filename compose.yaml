@@ -19,6 +19,9 @@ services:
       # To use an Ollama on your host instead, set HYDRA_OLLAMA_URL=http://host.docker.internal:11434
       # (and start that Ollama with OLLAMA_HOST=0.0.0.0:11434).
       HYDRA_OLLAMA_URL: "${HYDRA_OLLAMA_URL:-http://ollama:11434}"
+      # OpenAI-compatible chat server (llama.cpp, LM Studio, Jan). Empty = default
+      # (http://host.docker.internal:8081 in Docker, http://127.0.0.1:8081 natively).
+      HYDRA_LLAMACPP_URL: "${HYDRA_LLAMACPP_URL:-}"
       # Local CONNECT tunnel (never published to the host) so Ollama pulls obey the total limit.
       HYDRA_TUNNEL_PORT: "8888"
       # Model lookup rate limits per provider (requests per minute).
