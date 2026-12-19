@@ -1,11 +1,13 @@
 import { mount as mountFolders } from "./folders.js";
 import { mount as mountSystem } from "./system.js";
 
-const PANEL_IDS = ["models", "downloads", "folders", "system"];
+const PANEL_IDS = ["chat", "models", "downloads", "folders", "install", "system"];
 
 // Optional modules are added by later milestones. A module that is missing is
 // skipped silently. Each module exports mount(rootElement, hydra).
 const OPTIONAL_MODULES = [
+  { name: "chat", rootId: "chat-root" },
+  { name: "install", rootId: "install-root" },
   { name: "models", rootId: "models-root" },
   { name: "downloads", rootId: "downloads-root" },
   { name: "ollama", rootId: "ollama-root" },
@@ -158,7 +160,7 @@ function registerPanel(id, hooks = {}) {
 // ---------------------------------------------------------------------------
 
 function activatePanel(id, { updateHash = true } = {}) {
-  const panelId = PANEL_IDS.includes(id) ? id : "models";
+  const panelId = PANEL_IDS.includes(id) ? id : "chat";
   for (const button of $$(".tab")) {
     const selected = button.dataset.panel === panelId;
     button.classList.toggle("is-active", selected);
@@ -187,7 +189,7 @@ function activatePanel(id, { updateHash = true } = {}) {
 
 function setupTabs() {
   for (const button of $$(".tab")) {
-    button.addEventListener("click", () => activatePanel(button.dataset.panel || "models"));
+    button.addEventListener("click", () => activatePanel(button.dataset.panel || "chat"));
   }
   window.addEventListener("hashchange", () => {
     const id = location.hash.replace(/^#/, "");
@@ -254,7 +256,7 @@ async function init() {
   await Promise.all(OPTIONAL_MODULES.map((module) => loadOptionalModule(module)));
 
   const initial = location.hash.replace(/^#/, "");
-  activatePanel(PANEL_IDS.includes(initial) ? initial : "models");
+  activatePanel(PANEL_IDS.includes(initial) ? initial : "chat");
 
   loadEnvBadge();
 }
