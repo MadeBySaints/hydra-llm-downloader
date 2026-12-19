@@ -41,6 +41,7 @@ afterAll(() => {
 function seed(): { chatId: string; backupName: string } {
   setProviderOption("huggingface", "token", "hf_supersecret");
   setProviderOption("huggingface", "endpoint", "https://hf.example");
+  setProviderOption("openrouter", "key", "sk-or-supersecret");
   setProviderOption("llamacpp", "url", "http://127.0.0.1:8081");
   const store = getChatStore();
   const chat = store.create({
@@ -71,11 +72,13 @@ describe("backups", () => {
 
     const text = readBackupText(backupName).content;
     expect(text).not.toContain("hf_supersecret");
+    expect(text).not.toContain("sk-or-supersecret");
     const payload = JSON.parse(text);
     expect(payload.format).toBe("hydrallmstudio-backup");
     expect(payload.version).toBe(1);
     expect(payload.app.name).toBe("hydrallmstudio");
     expect(payload.config.providerOptions.huggingface).toEqual({ endpoint: "https://hf.example" });
+    expect(payload.config.providerOptions.openrouter).toEqual({});
     expect(payload.config.providerOptions.llamacpp.url).toBe("http://127.0.0.1:8081");
     expect(payload.chats).toHaveLength(1);
     expect(payload.chats[0]).toMatchObject({

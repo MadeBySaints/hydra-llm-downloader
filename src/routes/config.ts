@@ -1,7 +1,7 @@
 import { getConfig, updateConfig, type AppConfig } from "../core/config.ts";
 import { json, readJsonBody, type Route } from "./base.ts";
 
-const SECRET_KEY = /token|secret|password|api[_-]?key/i;
+const SECRET_KEY = /token|secret|password|api[_-]?key|^key$/i;
 
 function redactOptions(options: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};

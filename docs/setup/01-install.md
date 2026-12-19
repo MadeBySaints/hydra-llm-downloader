@@ -290,7 +290,7 @@ Where the operating system supports file permissions, the app creates the data f
 ## 1.9 Check it works
 
 1. Look at the console window. It must show `HydraLLMStudio v0.2.0 listening on http://127.0.0.1:8080` (or your chosen port).
-2. Open <http://127.0.0.1:8080>. The page title shows **HydraLLMStudio**. The main tabs are: Chat, Models, Library, Downloads, Folders, Install, System and Backup.
+2. Open <http://127.0.0.1:8080>. The page title shows **HydraLLMStudio**. The main tabs are: Chat, Models, Online, Library, Downloads, Folders, Install, System and Backup.
 3. Open <http://127.0.0.1:8080/api/health> in the browser, or run:
 
    ```bash
@@ -309,6 +309,6 @@ Where the operating system supports file permissions, the app creates the data f
 
 ## 1.10 Next steps
 
-- [2. Models, downloads and the library](02-models.md): connect services, browse models, download them, check free space and delete models.
-- [3. Chat, settings, workspaces and llama-server](03-chat.md): chat with local models, change model settings, scope a chat to a folder, start llama-server and compact chats.
+- [2. Models, downloads and the library](02-models.md): browse models, detect local model folders, download and pull from cards, connect online providers and keys, check free space and delete models.
+- [3. Chat, settings, workspaces and llama-server](03-chat.md): chat with local or online models, change model settings, scope a chat to a folder, start llama-server and compact chats.
 - [4. Backup, security and troubleshooting](04-backup-security.md): back up and restore your data, understand local-only access and fix common problems.

@@ -1,0 +1,473 @@
+/* HydraLLMStudio: Models panel and machine suggestions.
+   Loaded after styles.css; reuses the shared tokens and base classes. */
+
+/* ------------------------------------------------------------- filter bar */
+
+.mm-filter-area {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 2px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.mm-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.mm-filter-row .switch {
+  flex: 0 0 auto;
+}
+
+.mm-machine {
+  color: var(--text-soft);
+  font-size: 12.5px;
+}
+
+.mm-feature-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.mm-filter-label {
+  margin-right: 2px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.mm-chip {
+  appearance: none;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgba(10, 20, 32, 0.7);
+  color: var(--text-soft);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 4px 11px;
+  cursor: pointer;
+  line-height: 1.35;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.mm-chip:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.mm-chip.is-active {
+  border-color: rgba(45, 212, 191, 0.5);
+  background: rgba(45, 212, 191, 0.14);
+  color: #99f6e4;
+}
+
+.mm-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------- card grid */
+
+.mm-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.mm-model-card {
+  padding: 16px;
+  gap: 10px;
+  min-width: 0;
+}
+
+.mm-ollama-card.is-tags-open {
+  grid-column: 1 / -1;
+}
+
+.mm-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.mm-card-title {
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mm-card-title a {
+  color: var(--text);
+  border-bottom: 1px solid transparent;
+}
+
+.mm-card-title a:hover {
+  color: var(--accent);
+  border-bottom-color: currentColor;
+}
+
+.mm-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.mm-meta {
+  margin: 0;
+}
+
+.mm-spec-line {
+  margin: 0;
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.mm-desc {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 13.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.mm-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mm-model-card .hf-result-tags {
+  margin: 0;
+}
+
+/* ---------------------------------------------------------------- features */
+
+.mm-features {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(4, 9, 14, 0.35);
+}
+
+.mm-features-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.mm-features-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 22px;
+  align-items: center;
+}
+
+.mm-feature-badge {
+  border: 1px solid transparent;
+}
+
+.mm-feature-tools {
+  color: #93c5fd;
+  background: rgba(96, 165, 250, 0.12);
+  border-color: rgba(96, 165, 250, 0.38);
+}
+
+.mm-feature-vision {
+  color: #c4b5fd;
+  background: rgba(167, 139, 250, 0.14);
+  border-color: rgba(167, 139, 250, 0.4);
+}
+
+.mm-feature-reasoning {
+  color: #fcd34d;
+  background: rgba(251, 191, 36, 0.12);
+  border-color: rgba(251, 191, 36, 0.38);
+}
+
+.mm-feature-code {
+  color: #5eead4;
+  background: rgba(45, 212, 191, 0.12);
+  border-color: rgba(45, 212, 191, 0.38);
+}
+
+.mm-feature-embeddings {
+  color: #86efac;
+  background: rgba(52, 211, 153, 0.12);
+  border-color: rgba(52, 211, 153, 0.35);
+}
+
+.mm-feature-audio {
+  color: #f9a8d4;
+  background: rgba(244, 114, 182, 0.12);
+  border-color: rgba(244, 114, 182, 0.38);
+}
+
+/* ---------------------------------------------------------------- actions */
+
+.mm-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: auto;
+  padding-top: 2px;
+}
+
+.mm-card-actions .mm-open-link,
+.sg-card-actions .mm-open-link {
+  margin-left: auto;
+}
+
+.mm-open-link {
+  text-decoration: none;
+}
+
+.mm-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+/* --------------------------------------------------------------- progress */
+
+.mm-progress-slot:empty {
+  display: none;
+}
+
+.mm-progress-slot {
+  display: block;
+  min-width: 0;
+}
+
+.mm-progress-block {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 10px;
+  border: 1px solid rgba(96, 165, 250, 0.28);
+  border-radius: 10px;
+  background: rgba(96, 165, 250, 0.06);
+  min-width: 0;
+}
+
+.mm-progress-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.mm-progress-meta {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.mm-progress {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.mm-progress-fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent-strong), var(--accent));
+  transition: width 0.35s ease;
+}
+
+.mm-progress-fill.is-done {
+  background: var(--ok);
+}
+
+.mm-progress-fill.is-paused {
+  background: var(--warn);
+}
+
+.mm-progress-fill.is-error {
+  background: var(--danger);
+}
+
+.mm-progress.is-indeterminate .mm-progress-fill {
+  width: 35% !important;
+  animation: mm-indeterminate 1.2s ease-in-out infinite;
+}
+
+@keyframes mm-indeterminate {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}
+
+.mm-progress-error {
+  color: #fecaca;
+  overflow-wrap: anywhere;
+}
+
+.mm-progress-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mm-progress-actions .btn-small {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.mm-pull-progress {
+  border-color: rgba(167, 139, 250, 0.3);
+  background: rgba(167, 139, 250, 0.07);
+}
+
+/* ----------------------------------------------------------- Ollama sizes */
+
+.mm-tags-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 2px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.mm-tags-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.mm-tags-loading {
+  padding: 4px 0;
+}
+
+.mm-tag-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
+  gap: 10px;
+}
+
+.mm-tag-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  min-width: 0;
+}
+
+.mm-tag-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.mm-tag-name {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.mm-tag-meta {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.mm-tag-size {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------- notes */
+
+.mm-filter-note {
+  margin: 0;
+}
+
+.mm-empty-filtered {
+  padding: 22px;
+}
+
+.mm-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* --------------------------------------------------------- suggestions */
+
+.sg-card-head h3 {
+  font-size: 14.5px;
+  overflow-wrap: anywhere;
+}
+
+.sg-card-head h3 a {
+  color: var(--text);
+  border-bottom: 1px solid transparent;
+}
+
+.sg-card-head h3 a:hover {
+  color: var(--accent);
+  border-bottom-color: currentColor;
+}
+
+.sg-card-actions {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.sg-card .mm-progress-block {
+  margin-top: 2px;
+}
+
+/* ---------------------------------------------------------------- mobile */
+
+@media (max-width: 720px) {
+  .mm-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .mm-open-link {
+    margin-left: 0 !important;
+  }
+
+  .mm-filter-row {
+    align-items: flex-start;
+  }
+}

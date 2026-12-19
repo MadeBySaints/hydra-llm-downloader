@@ -316,6 +316,10 @@ describe("ModelScope helpers", () => {
       tags: ["gguf"],
       lastModified: new Date(1767323045 * 1000).toISOString(),
       pipelineTag: "text-generation",
+      url: "https://modelscope.cn/models/Qwen/Qwen3-8B-GGUF",
+      features: ["reasoning"],
+      paramsB: 8,
+      estimatedSizeBytes: Math.round(8 * 0.65 * 1024 ** 3),
     });
     const all = parseModelScopeSearchResults(raw, { ggufOnly: false, limit: 10 });
     expect(all.map((model) => model.id)).toEqual(["Qwen/Qwen3-8B-GGUF", "org/plain"]);
@@ -349,6 +353,10 @@ describe("ModelScope helpers", () => {
     expect(info.totalGgufBytes).toBe(demoPayload.length);
     expect(info.hasGguf).toBe(true);
     expect(info.license).toBe("apache-2.0");
+    expect(info.pageUrl).toBe("https://modelscope.cn/models/org/demo");
+    expect(info.features).toEqual(["vision"]);
+    expect(info.contextLength).toBeNull();
+    expect(info.paramsB).toBeNull();
     expect(() => parseModelScopeFiles("org/demo", "master", { Code: 500 })).toThrow(ModelScopeError);
   });
 });

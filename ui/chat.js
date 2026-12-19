@@ -2,9 +2,19 @@
 // an optional scoped workspace, chat compaction and llama-server control.
 
 const LAST_MODEL_KEY = "hydra.chat.lastModel";
+const PENDING_CHAT_KEY = "hydra.chat.pendingModel";
+const CHAT_PROVIDER_IDS = ["ollama", "llamacpp", "openrouter", "freellmapi", "anthropic", "openai"];
+const PROVIDER_NAMES = {
+  ollama: "Ollama",
+  llamacpp: "llama.cpp server",
+  openrouter: "OpenRouter",
+  freellmapi: "FreeLLMAPI",
+  anthropic: "Claude (Anthropic)",
+  openai: "OpenAI",
+};
 
 function providerName(id) {
-  return id === "ollama" ? "Ollama" : id === "llamacpp" ? "llama.cpp server" : String(id || "");
+  return PROVIDER_NAMES[id] || String(id || "");
 }
 
 function parseOptionValue(value) {
@@ -155,7 +165,7 @@ export async function mount(root, hydra) {
             <button type="button" class="btn btn-small btn-primary" id="chat-llama-bin-save">Save path</button>
           </div>
           <p class="muted small" id="chat-llama-bin-status"></p>
-          <p class="muted small">llama.cpp: <code>llama-server -m model.gguf --port 8081</code> · LM Studio: <code>http://127.0.0.1:1234/v1</code> · Jan: <code>http://127.0.0.1:1337/v1</code>. Ollama is found automatically. Use <strong>Start llama-server</strong> below the model picker to launch a local GGUF model from the library.</p>
+          <p class="muted small">llama.cpp: <code>llama-server -m model.gguf --port 8081</code> · LM Studio: <code>http://127.0.0.1:1234/v1</code> · Jan: <code>http://127.0.0.1:1337/v1</code>. Ollama is found automatically. Use <strong>Start llama-server</strong> below the model picker to launch a local GGUF model from the library. For OpenRouter, FreeLLMAPI, Claude and OpenAI, add your API keys in the <a href="#online">Online</a> tab.</p>
         </div>
 
         <div class="chat-models-bar">
@@ -323,7 +333,7 @@ export async function mount(root, hydra) {
       const raw = localStorage.getItem(LAST_MODEL_KEY);
       if (!raw) return null;
       const parsed = JSON.parse(raw);
-      if (parsed && (parsed.provider === "ollama" || parsed.provider === "llamacpp") && typeof parsed.model === "string" && parsed.model) {
+      if (parsed && CHAT_PROVIDER_IDS.includes(parsed.provider) && typeof parsed.model === "string" && parsed.model) {
         return { provider: parsed.provider, model: parsed.model };
       }
     } catch {
@@ -338,6 +348,27 @@ export async function mount(root, hydra) {
     } catch {
       // ignore storage errors
     }
+  }
+
+  /** Take a model choice passed from the Online screen (for example "Use in Chat"). */
+  function takePendingChoice() {
+    try {
+      const raw = localStorage.getItem(PENDING_CHAT_KEY);
+      if (!raw) return null;
+      localStorage.removeItem(PENDING_CHAT_KEY);
+      const parsed = JSON.parse(raw);
+      if (
+        parsed &&
+        CHAT_PROVIDER_IDS.includes(parsed.provider) &&
+        typeof parsed.model === "string" &&
+        parsed.model.trim()
+      ) {
+        return { provider: parsed.provider, model: parsed.model.trim() };
+      }
+    } catch {
+      // ignore bad storage
+    }
+    return null;
   }
 
   // -------------------------------------------------------------------------
@@ -608,19 +639,19 @@ export async function mount(root, hydra) {
   function emptyStateHtml() {
     return `
       <div class="chat-empty">
-        <h3>Chat with your local models</h3>
+        <h3>Chat with any model, local or online</h3>
         <p>Pick a model above, type a message, and press Send. Each chat keeps its own model, settings, history and optional workspace folder.</p>
         <ol class="chat-empty-steps">
-          <li><strong>Install or start a tool</strong> in <a href="#install">Install</a> (Ollama, llama.cpp, LM Studio or Jan).</li>
-          <li><strong>Get a model.</strong> Pull Ollama models in <a href="#downloads">Downloads</a>, or download GGUF files in <a href="#models">Models</a>.</li>
+          <li><strong>Install or start a tool</strong> in <a href="#install">Install</a> (Ollama, llama.cpp, LM Studio or Jan), or connect an online API with your own key in <a href="#online">Online</a>.</li>
+          <li><strong>Get a model.</strong> Pull Ollama models in <a href="#library">Library</a>, or download GGUF files in <a href="#models">Models</a>.</li>
           <li><strong>Start a server.</strong> Open <em>Start llama-server</em> above to run a GGUF model from your library, or start LM Studio / Jan and set the URL under <em>Server</em>. HydraLLMStudio finds Ollama automatically.</li>
           <li><strong>Make it yours.</strong> Open <em>Chat settings</em> for the system prompt, context size and other model options. Open <em>Workspace</em> to give the model a folder it may work in.</li>
         </ol>
         <div class="chat-empty-links">
           <a class="btn btn-primary btn-small" href="#install">Install tools</a>
-          <a class="btn btn-ghost btn-small" href="#downloads">Get Ollama models</a>
+          <a class="btn btn-ghost btn-small" href="#library">Get Ollama models</a>
           <a class="btn btn-ghost btn-small" href="#models">Browse GGUF models</a>
-          <a class="btn btn-ghost btn-small" href="#library">Model library</a>
+          <a class="btn btn-ghost btn-small" href="#online">Online models</a>
         </div>
       </div>`;
   }
@@ -746,15 +777,30 @@ export async function mount(root, hydra) {
     if (state.modelsLoading) hints.push({ kind: "plain", text: "Looking for local chat servers…" });
     if (state.modelsError) hints.push({ kind: "error", text: state.modelsError });
     if (state.models && Array.isArray(state.models.backends)) {
+      const onlineIds = ["openrouter", "freellmapi", "anthropic", "openai"];
+      let anyOnline = false;
       for (const backend of state.models.backends) {
+        const isOnline = onlineIds.includes(backend.id);
+        if (isOnline) {
+          // One short line below covers online providers that are not connected yet.
+          if (backend.reachable && Array.isArray(backend.models) && backend.models.length > 0) anyOnline = true;
+          if (!backend.reachable) continue;
+          if (!backend.models || backend.models.length === 0) {
+            hints.push({ kind: "warn", text: `${backend.label} is connected, but it lists no chat models right now.` });
+          }
+          continue;
+        }
         if (!backend.reachable) {
           hints.push({ kind: "warn", text: `${backend.label}: ${backend.error || "Not reachable."}` });
         } else if (!backend.models || backend.models.length === 0) {
           const message = backend.id === "ollama"
-            ? `Ollama is running at ${backend.url}, but it has no chat models yet. Pull a chat model in Downloads or from the Library tab.`
+            ? `Ollama is running at ${backend.url}, but it has no chat models yet. Pull one in the Library tab (Ollama library).`
             : `A chat server is running at ${backend.url}, but it lists no models. Start llama-server with a model, or press Start llama-server above.`;
           hints.push({ kind: "warn", text: message });
         }
+      }
+      if (!anyOnline) {
+        hints.push({ kind: "plain", text: "Connect OpenRouter, FreeLLMAPI, Claude or OpenAI with your own key in the Online tab to chat with online models." });
       }
     }
     els.modelHint.hidden = hints.length === 0;
@@ -837,7 +883,7 @@ export async function mount(root, hydra) {
     }
 
     if (!html) {
-      select.innerHTML = `<option value="">No chat models found — start Ollama or llama-server</option>`;
+      select.innerHTML = `<option value="">No chat models found — start Ollama or llama-server, or connect an API in Online</option>`;
       select.value = "";
       select.disabled = true;
       state.selected = null;
@@ -1253,10 +1299,11 @@ export async function mount(root, hydra) {
     if (announce && !state.modelsError) toast("Model list refreshed.", "info");
   }
 
-  function startDraft() {
+  function startDraft(selection) {
     state.chat = null;
     state.loading = false;
-    state.selected = pickDefaultModel();
+    state.selected = selection || pickDefaultModel();
+    if (selection) saveLastChoice(selection);
     state.pendingUser = null;
     state.streamText = "";
     state.streamTools = [];
@@ -1304,7 +1351,11 @@ export async function mount(root, hydra) {
     state.loading = true;
     renderAll();
     await Promise.all([fetchChats({ quiet: true }), refreshModels(false), refreshLlamaStatus()]);
-    if (state.chats.length) {
+    const pending = takePendingChoice();
+    if (pending) {
+      state.loading = false;
+      startDraft(pending);
+    } else if (state.chats.length) {
       await openChat(state.chats[0].id);
     } else {
       startDraft();
@@ -1319,6 +1370,12 @@ export async function mount(root, hydra) {
     }
     if (state.streaming) return;
     await Promise.all([refreshModels(false), fetchChats({ quiet: true }), refreshLlamaStatus()]);
+    const pending = takePendingChoice();
+    if (pending) {
+      state.loading = false;
+      startDraft(pending);
+      return;
+    }
     if (state.chat && !state.chat.provider && !state.chat.model && !state.selected) {
       state.selected = pickDefaultModel();
     }
@@ -1383,7 +1440,7 @@ export async function mount(root, hydra) {
       return;
     }
     if (!state.selected) {
-      toast("Pick a model first. If the list is empty, install or start Ollama, or press Start llama-server.", "error");
+      toast("Pick a model first. Start Ollama or llama-server, or connect an online API with your key in Online.", "error");
       return;
     }
     els.input.value = "";

@@ -184,6 +184,63 @@ function detectJan(osKey: InstallOs | null): string | null {
   return null;
 }
 
+function detectClaudeCode(osKey: InstallOs | null): string | null {
+  const onPath = whichAny(["claude"]);
+  if (onPath) return onPath;
+  if (osKey === "windows") {
+    const lad = localAppData();
+    return findFirstExisting([
+      homePath(".local/bin/claude.exe"),
+      homePath(".local/bin/claude"),
+      `${lad}/Programs/claude/claude.exe`,
+      `${lad}/Programs/Claude Code/claude.exe`,
+    ]);
+  }
+  if (osKey === "macos") {
+    return findFirstExisting([homePath(".local/bin/claude"), "/opt/homebrew/bin/claude", "/usr/local/bin/claude"]);
+  }
+  if (osKey === "linux") {
+    return findFirstExisting([homePath(".local/bin/claude"), "/usr/local/bin/claude", "/usr/bin/claude"]);
+  }
+  return null;
+}
+
+function detectCodexCli(osKey: InstallOs | null): string | null {
+  const onPath = whichAny(["codex"]);
+  if (onPath) return onPath;
+  if (osKey === "windows") {
+    const lad = localAppData();
+    return findFirstExisting([
+      homePath(".local/bin/codex.exe"),
+      homePath(".local/bin/codex"),
+      `${lad}/Programs/OpenAI/Codex/bin/codex.exe`,
+      `${lad}/Programs/OpenAI/Codex/bin/codex`,
+    ]);
+  }
+  if (osKey === "macos") {
+    return findFirstExisting([homePath(".local/bin/codex"), "/opt/homebrew/bin/codex", "/usr/local/bin/codex"]);
+  }
+  if (osKey === "linux") {
+    return findFirstExisting([homePath(".local/bin/codex"), "/usr/local/bin/codex", "/usr/bin/codex"]);
+  }
+  return null;
+}
+
+function detectFreeLlmApi(osKey: InstallOs | null): string | null {
+  const onPath = whichAny(["freellmapi"]);
+  if (onPath) return onPath;
+  if (osKey === "windows") {
+    const lad = localAppData();
+    return findFirstExisting([
+      homePath("freellmapi"),
+      `${lad}/Programs/FreeLLMAPI/FreeLLMAPI.exe`,
+      `${lad}/Programs/freellmapi/freellmapi.exe`,
+    ]);
+  }
+  if (osKey === "macos" || osKey === "linux") return findFirstExisting([homePath("freellmapi")]);
+  return null;
+}
+
 // ---------------------------------------------------------------------------
 // Method builders. Commands and winget IDs are fixed and verified.
 // ---------------------------------------------------------------------------
@@ -205,9 +262,9 @@ function wingetMethod(packageId: string, description: string, note?: string): In
   return method;
 }
 
-function powershellCliMethod(label: string, description: string, command: string, note?: string): InstallMethodInternal {
+function powershellCliMethod(label: string, description: string, command: string, note?: string, id = "cli"): InstallMethodInternal {
   const method: InstallMethodInternal = {
-    id: "cli",
+    id,
     kind: "cli",
     label,
     description,
@@ -373,6 +430,270 @@ const TOOL_DEFS: InstallToolInternal[] = [
       ];
       if (osKey === "windows") {
         methods.push(wingetMethod("Jan.Jan", "Install the Jan desktop app with winget."));
+      }
+      return methods;
+    },
+  },
+  {
+    id: "claude-code",
+    name: "Claude Code (CLI)",
+    summary: "Anthropic's coding agent for the terminal. Hydra can install it and update it for you. Sign in with a Claude account, or use a Claude API key in Online to chat with Claude here.",
+    portHint: "Run `claude` in a terminal to sign in. To chat with Claude in Hydra, add an Anthropic API key in Online.",
+    detect: detectClaudeCode,
+    methods: (osKey) => {
+      const methods: InstallMethodInternal[] = [
+        {
+          id: "gui",
+          kind: "gui",
+          label: "Download page (Claude Code)",
+          description: "Open the official Claude Code page for install notes and sign-in help.",
+          url: "https://claude.com/product/claude-code",
+          runnable: false,
+        },
+      ];
+      if (osKey === "windows") {
+        methods.push(
+          powershellCliMethod(
+            "PowerShell installer (install)",
+            "Official native installer. Installs Claude Code for your user account and adds the claude command.",
+            "irm https://claude.ai/install.ps1 | iex",
+            "Runs in PowerShell. Open a new terminal after it finishes.",
+          ),
+          powershellCliMethod(
+            "PowerShell installer (update)",
+            "Official native installer. Updates Claude Code to the latest version.",
+            "irm https://claude.ai/install.ps1 | iex",
+            "Updates your existing Claude Code install.",
+            "update",
+          ),
+          {
+            id: "npm",
+            kind: "cli",
+            label: "npm (install or update)",
+            description: "Install or update Claude Code with npm. Needs Node.js 18 or newer.",
+            command: "npm install -g @anthropic-ai/claude-code@latest",
+            runnable: false,
+            note: "Copy and run in a terminal.",
+          },
+        );
+      } else if (osKey === "macos" || osKey === "linux") {
+        methods.push(
+          shCliMethod(
+            "Install script (install)",
+            "Official native installer. Installs Claude Code for your user account.",
+            "curl -fsSL https://claude.ai/install.sh | bash",
+            true,
+            "Runs in a shell. Installs Claude Code for your user account.",
+            "cli",
+          ),
+          shCliMethod(
+            "Install script (update)",
+            "Official native installer. Updates Claude Code to the latest version.",
+            "curl -fsSL https://claude.ai/install.sh | bash",
+            true,
+            "Updates your existing Claude Code install.",
+            "update",
+          ),
+          {
+            id: "npm",
+            kind: "cli",
+            label: "npm (install or update)",
+            description: "Install or update Claude Code with npm. Needs Node.js 18 or newer.",
+            command: "npm install -g @anthropic-ai/claude-code@latest",
+            runnable: false,
+            note: "Copy and run in a terminal.",
+          },
+        );
+      }
+      return methods;
+    },
+  },
+  {
+    id: "codex-cli",
+    name: "Codex CLI (OpenAI)",
+    summary: "OpenAI's coding agent for the terminal. Hydra can install it and update it for you. Sign in with ChatGPT, or add an OpenAI API key in Online to chat with OpenAI models here.",
+    portHint: "Run `codex` in a terminal to sign in with your ChatGPT account or an API key. To chat with OpenAI models in Hydra, add an OpenAI API key in Online.",
+    detect: detectCodexCli,
+    methods: (osKey) => {
+      const methods: InstallMethodInternal[] = [
+        {
+          id: "gui",
+          kind: "gui",
+          label: "Setup guide and downloads (Codex CLI)",
+          description: "Open the official Codex CLI page for installers, sign-in and release notes.",
+          url: "https://developers.openai.com/codex/cli",
+          runnable: false,
+        },
+      ];
+      if (osKey === "windows") {
+        methods.push(
+          powershellCliMethod(
+            "PowerShell installer (install)",
+            "Official standalone installer. Installs Codex CLI for your user account and adds it to your PATH.",
+            "irm https://chatgpt.com/codex/install.ps1 | iex",
+            "Runs in PowerShell. Open a new terminal after it finishes.",
+          ),
+          powershellCliMethod(
+            "PowerShell installer (update)",
+            "Official standalone installer. Updates Codex CLI to the latest version.",
+            "irm https://chatgpt.com/codex/install.ps1 | iex",
+            "Updates your existing Codex CLI install.",
+            "update",
+          ),
+          {
+            id: "npm",
+            kind: "cli",
+            label: "npm (install or update)",
+            description: "Install or update Codex CLI with npm. Needs Node.js 16 or newer.",
+            command: "npm install -g @openai/codex@latest",
+            runnable: false,
+            note: "Copy and run in a terminal.",
+          },
+        );
+      } else if (osKey === "macos" || osKey === "linux") {
+        methods.push(
+          shCliMethod(
+            "Install script (install)",
+            "Official standalone installer. Installs Codex CLI for your user account.",
+            "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
+            true,
+            "Runs in a shell. Installs codex into your user account.",
+            "cli",
+          ),
+          shCliMethod(
+            "Install script (update)",
+            "Official standalone installer. Updates Codex CLI to the latest version.",
+            "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
+            true,
+            "Updates your existing Codex CLI install.",
+            "update",
+          ),
+          {
+            id: "npm",
+            kind: "cli",
+            label: "npm (install or update)",
+            description: "Install or update Codex CLI with npm. Needs Node.js 16 or newer.",
+            command: "npm install -g @openai/codex@latest",
+            runnable: false,
+            note: "Copy and run in a terminal.",
+          },
+        );
+      }
+      return methods;
+    },
+  },
+  {
+    id: "freellmapi",
+    name: "FreeLLMAPI",
+    summary: "A local router that puts many free LLM provider keys behind one OpenAI-compatible address at http://localhost:3001. Install it or update it, add free provider keys in its dashboard, then paste its unified key in Online.",
+    portHint: "Open the FreeLLMAPI dashboard at http://localhost:3001, add provider keys, copy the unified key, and paste it in Online. Then pick models in Chat.",
+    detect: detectFreeLlmApi,
+    methods: (osKey) => {
+      const methods: InstallMethodInternal[] = [
+        {
+          id: "releases",
+          kind: "gui",
+          label: "GitHub Releases (desktop app)",
+          description: "Download the FreeLLMAPI desktop app installer from GitHub Releases.",
+          url: "https://github.com/tashfeenahmed/freellmapi/releases/latest",
+          runnable: false,
+        },
+        {
+          id: "site",
+          kind: "gui",
+          label: "Website and setup docs",
+          description: "Read the FreeLLMAPI setup guide and model catalog.",
+          url: "https://freellmapi.co/",
+          runnable: false,
+        },
+      ];
+      if (osKey === "windows") {
+        methods.push(
+          {
+            id: "store",
+            kind: "gui",
+            label: "Microsoft Store (Windows)",
+            description: "Install the signed FreeLLMAPI desktop app from the Microsoft Store. The Store keeps it updated.",
+            url: "https://apps.microsoft.com/detail/9PBN6G8K2B7F",
+            runnable: false,
+          },
+          {
+            id: "winget",
+            kind: "winget",
+            label: "winget (Microsoft Store install)",
+            description: "Install the signed FreeLLMAPI desktop app from the Microsoft Store with winget. It installs for your user account.",
+            command: "winget install --id 9PBN6G8K2B7F --source msstore --exact --accept-source-agreements --accept-package-agreements",
+            runnable: true,
+            argv: [
+              "winget",
+              "install",
+              "--id",
+              "9PBN6G8K2B7F",
+              "--source",
+              "msstore",
+              "--exact",
+              "--accept-source-agreements",
+              "--accept-package-agreements",
+            ],
+            note: "Uses the Microsoft Store source. The Store also keeps the app updated.",
+          },
+          {
+            id: "winget-update",
+            kind: "winget",
+            label: "winget (Microsoft Store update)",
+            description: "Ask winget to update the FreeLLMAPI desktop app from the Microsoft Store. The Store also updates it automatically.",
+            command: "winget upgrade --id 9PBN6G8K2B7F --source msstore --accept-source-agreements --accept-package-agreements",
+            runnable: true,
+            argv: [
+              "winget",
+              "upgrade",
+              "--id",
+              "9PBN6G8K2B7F",
+              "--source",
+              "msstore",
+              "--accept-source-agreements",
+              "--accept-package-agreements",
+            ],
+            note: "Updates your existing FreeLLMAPI Store app.",
+          },
+          {
+            id: "cli",
+            kind: "cli",
+            label: "Docker install (WSL or Git Bash)",
+            description: "Official one-line installer. Needs Docker. The desktop app above is the easier path on Windows.",
+            command: "curl -fsSL https://freellmapi.co/install.sh | bash",
+            runnable: false,
+            note: "Copy into WSL or Git Bash with Docker running. It creates ~/freellmapi and starts the container on http://localhost:3001.",
+          },
+          {
+            id: "update",
+            kind: "cli",
+            label: "Docker update (WSL or Git Bash)",
+            description: "Re-run the installer to update the container. Your data and keys stay.",
+            command: "curl -fsSL https://freellmapi.co/install.sh | bash",
+            runnable: false,
+            note: "Copy into WSL or Git Bash with Docker running.",
+          },
+        );
+      } else if (osKey === "macos" || osKey === "linux") {
+        methods.push(
+          shCliMethod(
+            "Docker install script",
+            "Official one-line installer. Needs Docker. Creates ~/freellmapi and starts it on http://localhost:3001.",
+            "curl -fsSL https://freellmapi.co/install.sh | bash",
+            true,
+            "Runs in a shell. Needs Docker.",
+            "cli",
+          ),
+          shCliMethod(
+            "Docker update script",
+            "Re-run the installer to update FreeLLMAPI to the latest image. Your data and keys stay.",
+            "curl -fsSL https://freellmapi.co/install.sh | bash",
+            true,
+            "Updates your existing Docker install.",
+            "update",
+          ),
+        );
       }
       return methods;
     },

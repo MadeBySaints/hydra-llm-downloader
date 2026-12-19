@@ -4,6 +4,8 @@
  * parses the model cards and tag rows. Results are cached for 5 minutes.
  */
 
+import { deriveModelFeatures, modelPageUrl, type ModelFeature } from "./model-meta.ts";
+
 export const OLLAMA_LIBRARY_DEFAULT_BASE = "https://ollama.com";
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 12_000;
@@ -29,6 +31,10 @@ export interface OllamaLibraryModel {
   tagsCount: number | null;
   capabilities: string[];
   sizes: string[];
+  /** Public page on ollama.com. */
+  pageUrl: string;
+  /** Feature hints derived from capabilities, description and name. */
+  features: ModelFeature[];
 }
 
 export interface OllamaLibraryTag {
@@ -171,7 +177,17 @@ export function parseOllamaSearchHtml(html: string): OllamaLibraryModel[] {
       if (value && !sizes.includes(value)) sizes.push(value);
     }
 
-    models.push({ name: title || name, description, pulls, pullLabel: label, tagsCount, capabilities, sizes });
+    models.push({
+      name: title || name,
+      description,
+      pulls,
+      pullLabel: label,
+      tagsCount,
+      capabilities,
+      sizes,
+      pageUrl: modelPageUrl("ollama", name),
+      features: deriveModelFeatures({ id: name, tags: [description, ...capabilities] }),
+    });
   }
   return models;
 }

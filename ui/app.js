@@ -1,7 +1,7 @@
 import { mount as mountFolders } from "./folders.js";
 import { mount as mountSystem } from "./system.js";
 
-const PANEL_IDS = ["chat", "models", "library", "downloads", "folders", "install", "system", "backup"];
+const PANEL_IDS = ["chat", "models", "online", "library", "downloads", "folders", "install", "system", "backup"];
 
 // Optional modules are added by later milestones. A module that is missing is
 // skipped silently. Each module exports mount(rootElement, hydra).
@@ -9,10 +9,10 @@ const OPTIONAL_MODULES = [
   { name: "chat", rootId: "chat-root" },
   { name: "install", rootId: "install-root" },
   { name: "models", rootId: "models-root" },
+  { name: "online", rootId: "online-root" },
   { name: "library", rootId: "library-root" },
   { name: "backup", rootId: "backup-root" },
   { name: "downloads", rootId: "downloads-root" },
-  { name: "ollama", rootId: "ollama-root" },
   { name: "suggestions", rootId: "suggestions-root" },
   { name: "harness", rootId: "harness-root" },
 ];

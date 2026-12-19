@@ -1,0 +1,596 @@
+/* HydraLLMStudio: Library panel.
+   Loaded after styles.css; reuses shared tokens and base classes. */
+
+.lib-tabs-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.lib-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  padding: 3px 1px 5px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  max-width: 100%;
+}
+
+.lib-tab {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgba(10, 20, 32, 0.7);
+  color: var(--text-soft);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 6px 13px;
+  line-height: 1.35;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.lib-tab:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.lib-tab.is-active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.lib-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.lib-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.lib-tab.is-active .lib-tab-count {
+  background: rgba(4, 32, 29, 0.18);
+}
+
+.lib-content {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.lib-content h4,
+.lib-content h5 {
+  margin: 0;
+}
+
+/* ------------------------------------------------------------ stats cards */
+
+.lib-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+
+.lib-stat-card {
+  gap: 6px;
+}
+
+.lib-overline {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.lib-stat-value {
+  font-size: 27px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.lib-folder-card {
+  gap: 8px;
+  padding: 16px;
+}
+
+.lib-folder-card h3 {
+  font-size: 15px;
+}
+
+.lib-folder-stat {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.lib-card-path {
+  display: block;
+  max-width: 100%;
+  font-size: 12px;
+  line-height: 1.45;
+  word-break: break-all;
+}
+
+/* ------------------------------------------------------------- section UI */
+
+.lib-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lib-section-head,
+.lib-tab-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.lib-section-head h3,
+.lib-tab-head h3 {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.lib-section-head p,
+.lib-tab-head p {
+  margin-top: 3px;
+  max-width: 82ch;
+}
+
+.lib-tab-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.lib-folder-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.lib-folder-line .path-value {
+  font-size: 11.5px;
+  padding: 2px 6px;
+}
+
+/* -------------------------------------------------------- default folders */
+
+.lib-detect-card {
+  padding: 16px 18px;
+  gap: 12px;
+}
+
+.lib-detect-card h3 {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.lib-detect-card .card-head p {
+  margin-top: 3px;
+  max-width: 80ch;
+}
+
+.lib-detect-card .card-head .btn {
+  flex: 0 0 auto;
+}
+
+.lib-detect-results {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lib-detect-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.lib-detect-loc {
+  padding: 14px;
+  gap: 8px;
+  background: rgba(11, 19, 29, 0.7);
+}
+
+.lib-detect-loc.is-configured {
+  border-color: rgba(52, 211, 153, 0.35);
+}
+
+.lib-detect-loc h4 {
+  font-size: 14.5px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.lib-detect-stat {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-soft);
+}
+
+.lib-detect-samples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 6px;
+  align-items: center;
+}
+
+.lib-detect-file {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: rgba(4, 9, 14, 0.45);
+  font-size: 12px;
+}
+
+.lib-detect-file code {
+  overflow-wrap: anywhere;
+}
+
+.lib-detect-note {
+  line-height: 1.45;
+}
+
+.lib-detect-empty,
+.lib-detect-hint {
+  line-height: 1.5;
+}
+
+/* --------------------------------------------------------------- card grid */
+
+.lib-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 265px), 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.lib-file-card,
+.lib-ollama-model-card {
+  padding: 15px;
+  gap: 9px;
+  min-width: 0;
+}
+
+.lib-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lib-card-title {
+  min-width: 0;
+  flex: 1 1 160px;
+}
+
+.lib-card-title h4 {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.lib-card-subname {
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+.lib-card-size {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgba(4, 9, 14, 0.45);
+  color: var(--text-soft);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.lib-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 6px;
+  min-width: 0;
+}
+
+.lib-card-actions {
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.lib-empty-card {
+  padding: 18px;
+  gap: 10px;
+}
+
+.lib-empty-card h4 {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.lib-empty-card p {
+  line-height: 1.5;
+}
+
+/* ------------------------------------------------------- Ollama online lib */
+
+.lib-ollama-search {
+  margin-bottom: 0;
+}
+
+.lib-installed-toggle {
+  flex: 0 0 auto;
+}
+
+.lib-ollama-results {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lib-result-count {
+  margin: 0;
+}
+
+.lib-ollama-lib-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 285px), 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.lib-ollama-lib-card {
+  padding: 16px;
+  gap: 9px;
+  min-width: 0;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.lib-ollama-lib-card:hover {
+  border-color: var(--border-strong);
+}
+
+.lib-ollama-lib-card.is-installed {
+  border-color: rgba(52, 211, 153, 0.28);
+}
+
+.lib-ollama-lib-card.is-open {
+  grid-column: 1 / -1;
+  border-color: rgba(45, 212, 191, 0.45);
+  box-shadow: var(--shadow);
+}
+
+.lib-ollama-lib-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lib-ollama-lib-head h4 {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.lib-ollama-lib-head h4 a {
+  color: var(--text);
+  border-bottom: none;
+}
+
+.lib-ollama-lib-head h4 a:hover {
+  color: #7ff3e4;
+}
+
+.lib-ollama-desc {
+  line-height: 1.45;
+  color: var(--text-soft);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.lib-ollama-meta {
+  margin: 0;
+}
+
+.lib-tags-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 2px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.lib-tags-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+
+.lib-tags-head h5 {
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.lib-tags-head p {
+  margin-top: 2px;
+  max-width: 78ch;
+}
+
+.lib-tags-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 225px), 1fr));
+  gap: 10px;
+  align-items: start;
+}
+
+.lib-tag-card {
+  padding: 12px;
+  gap: 8px;
+  border-radius: 12px;
+  background: rgba(9, 17, 27, 0.78);
+  min-width: 0;
+}
+
+.lib-tag-card.is-installed {
+  border-color: rgba(52, 211, 153, 0.32);
+}
+
+.lib-tag-name {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.lib-tag-meta {
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+/* ------------------------------------------------------- pull progress bar */
+
+.lib-pull-slot:empty {
+  display: none;
+}
+
+.lib-pull {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.lib-bar {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(130, 150, 173, 0.2);
+  overflow: hidden;
+}
+
+.lib-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent), var(--info));
+  transition: width 0.25s ease;
+}
+
+.lib-bar.is-indeterminate > span {
+  width: 35%;
+  animation: lib-indeterminate 1.15s ease-in-out infinite;
+}
+
+@keyframes lib-indeterminate {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(330%); }
+}
+
+.lib-pull.is-done .lib-bar > span {
+  background: var(--ok);
+}
+
+.lib-pull.is-error .lib-bar > span {
+  background: var(--danger);
+}
+
+.lib-pull.is-stopped .lib-bar > span {
+  background: var(--muted);
+}
+
+.lib-pull-text {
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.lib-pull-error {
+  color: #fca5a5;
+}
+
+/* ------------------------------------------------------------- responsive */
+
+@media (max-width: 720px) {
+  .lib-tabs-wrap {
+    margin-inline: -2px;
+  }
+
+  .lib-tab {
+    padding: 6px 11px;
+    font-size: 12.5px;
+  }
+
+  .lib-detect-card .card-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .lib-detect-card .card-head .btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .lib-ollama-search .hf-search-row > * {
+    flex: 1 1 100%;
+  }
+
+  .lib-ollama-search .hf-search-row input[type="search"] {
+    flex-basis: 100%;
+  }
+
+  .lib-ollama-search .hf-search-row .btn {
+    justify-content: center;
+  }
+
+  .lib-stats-grid,
+  .lib-card-grid,
+  .lib-ollama-lib-grid,
+  .lib-detect-grid,
+  .lib-tags-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

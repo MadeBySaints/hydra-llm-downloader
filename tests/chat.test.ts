@@ -12,6 +12,10 @@ const originalEnv = {
   HYDRA_IN_DOCKER: process.env.HYDRA_IN_DOCKER,
   HYDRA_OLLAMA_URL: process.env.HYDRA_OLLAMA_URL,
   HYDRA_LLAMACPP_URL: process.env.HYDRA_LLAMACPP_URL,
+  HYDRA_OPENROUTER_URL: process.env.HYDRA_OPENROUTER_URL,
+  HYDRA_FREELLMAPI_URL: process.env.HYDRA_FREELLMAPI_URL,
+  HYDRA_ANTHROPIC_URL: process.env.HYDRA_ANTHROPIC_URL,
+  HYDRA_OPENAI_URL: process.env.HYDRA_OPENAI_URL,
   HYDRA_HOST_OS: process.env.HYDRA_HOST_OS,
 };
 
@@ -118,6 +122,11 @@ beforeAll(() => {
   process.env.HYDRA_IN_DOCKER = "0";
   process.env.HYDRA_OLLAMA_URL = `http://127.0.0.1:${ollamaMock.port}`;
   process.env.HYDRA_LLAMACPP_URL = `http://127.0.0.1:${openAiMock.port}`;
+  // Keep online provider probes on the local mock server (no internet access in tests).
+  process.env.HYDRA_OPENROUTER_URL = `http://127.0.0.1:${ollamaMock.port}/openrouter/v1`;
+  process.env.HYDRA_FREELLMAPI_URL = `http://127.0.0.1:${ollamaMock.port}/freellmapi`;
+  process.env.HYDRA_ANTHROPIC_URL = `http://127.0.0.1:${ollamaMock.port}/anthropic/v1`;
+  process.env.HYDRA_OPENAI_URL = `http://127.0.0.1:${ollamaMock.port}/openai/v1`;
   delete process.env.HYDRA_HOST_OS;
   resetConfigCache();
   resetChatStoreForTests();
@@ -139,6 +148,10 @@ beforeEach(() => {
   resetChatStoreForTests();
   process.env.HYDRA_OLLAMA_URL = `http://127.0.0.1:${ollamaMock.port}`;
   process.env.HYDRA_LLAMACPP_URL = `http://127.0.0.1:${openAiMock.port}`;
+  process.env.HYDRA_OPENROUTER_URL = `http://127.0.0.1:${ollamaMock.port}/openrouter/v1`;
+  process.env.HYDRA_FREELLMAPI_URL = `http://127.0.0.1:${ollamaMock.port}/freellmapi`;
+  process.env.HYDRA_ANTHROPIC_URL = `http://127.0.0.1:${ollamaMock.port}/anthropic/v1`;
+  process.env.HYDRA_OPENAI_URL = `http://127.0.0.1:${ollamaMock.port}/openai/v1`;
 });
 
 afterAll(() => {
@@ -222,7 +235,19 @@ describe("chat backend helpers", () => {
     expect(status).toBe(200);
     expect(body.ollamaUrl).toBe(`http://127.0.0.1:${ollamaMock.port}`);
     expect(body.llamacppUrl).toBe(`http://127.0.0.1:${openAiMock.port}`);
-    expect(body.backends).toHaveLength(2);
+    expect(body.backends.map((item: any) => item.id)).toEqual([
+      "ollama",
+      "llamacpp",
+      "openrouter",
+      "freellmapi",
+      "anthropic",
+      "openai",
+    ]);
+    for (const id of ["anthropic", "openai"]) {
+      const online = body.backends.find((item: any) => item.id === id);
+      expect(online.reachable).toBe(false);
+      expect(online.error).toContain("in Online");
+    }
     const ollama = body.backends.find((item: any) => item.id === "ollama");
     expect(ollama.reachable).toBe(true);
     expect(ollama.error).toBeNull();
@@ -244,14 +269,16 @@ describe("chat backend helpers", () => {
     for (const backend of down.backends) {
       expect(backend.reachable).toBe(false);
       expect(backend.models).toEqual([]);
-      expect(backend.error).toContain("Could not reach");
+      if (backend.id === "anthropic" || backend.id === "openai") expect(backend.error).toContain("in Online");
+      else expect(backend.error).toContain("Could not reach");
     }
 
     const errorFetch = (async () => new Response("bad gateway", { status: 502 })) as unknown as typeof fetch;
     const broken = await listChatBackends(getConfig(), { fetchImpl: errorFetch, timeoutMs: 100 });
     for (const backend of broken.backends) {
       expect(backend.reachable).toBe(false);
-      expect(backend.error).toContain("HTTP 502");
+      if (backend.id === "anthropic" || backend.id === "openai") expect(backend.error).toContain("in Online");
+      else expect(backend.error).toContain("HTTP 502");
     }
   });
 });

@@ -49,7 +49,7 @@ export function backupsDir(dataDir: string = getDataDir()): string {
   return joinPosix(dataDir, BACKUP_DIR_NAME);
 }
 
-const SECRET_KEY = /token|secret|password|api[_-]?key/i;
+const SECRET_KEY = /token|secret|password|api[_-]?key|^key$/i;
 
 /** Copy settings for a backup without saved tokens, passwords or API keys. */
 function backupConfig(config: AppConfig = getConfig()): AppConfig {

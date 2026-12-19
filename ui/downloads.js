@@ -1,64 +1,87 @@
-// Downloads panel: bandwidth limits, priority, queue controls and live progress.
+// Downloads panel: download settings only (bandwidth limits and parallelism).
+// Download buttons live on model cards, and progress bars show on those cards.
 
 export async function mount(root, hydra) {
-  const { api, toast, escapeHtml, formatBytes, formatMBps } = hydra;
+  const { toast } = hydra;
 
   root.innerHTML = `
     <div class="panel-head">
       <div>
         <h2>Downloads</h2>
-        <p>Queue, bandwidth limits and priority. Priority downloads start first and use their own rate (2× the per-download rate by default), drawing from the total limit before normal downloads.</p>
+        <p>Download settings for bandwidth and parallelism. Download buttons live on model cards in Models, Library and Online. Each running download shows its progress bar right on its card.</p>
       </div>
     </div>
 
-    <section class="card dl-limits-card" id="dl-limits-card">
-      <header class="card-head">
-        <div>
-          <h3>Bandwidth and parallelism</h3>
-          <p class="muted small">Limits are in MB/s (1 MB = 1,000,000 bytes). Changes apply to running downloads within a moment.</p>
-        </div>
-        <span class="badge badge-muted" id="dl-limit-summary">—</span>
-      </header>
-      <form id="dl-limits-form" class="dl-limits-form" novalidate>
-        <label class="switch dl-unlimited">
-          <input type="checkbox" id="dl-unlimited">
-          <span>No limit (unlimited)</span>
-        </label>
-        <div class="dl-limit-grid">
-          <label class="field">
-            <span>Total MB/s</span>
-            <input type="number" id="dl-total" min="0.001" max="100000" step="0.1" inputmode="decimal">
+    <div class="dl-settings-layout">
+      <section class="card dl-limits-card" id="dl-limits-card">
+        <header class="card-head">
+          <div>
+            <h3>Bandwidth and parallelism</h3>
+            <p class="muted small">Limits are in MB/s (1 MB = 1,000,000 bytes). Changes apply to running downloads within a moment.</p>
+          </div>
+          <span class="badge badge-muted" id="dl-limit-summary">—</span>
+        </header>
+        <form id="dl-limits-form" class="dl-limits-form" novalidate>
+          <label class="switch dl-unlimited">
+            <input type="checkbox" id="dl-unlimited">
+            <span>No limit (unlimited)</span>
           </label>
-          <label class="field">
-            <span>Per download MB/s</span>
-            <input type="number" id="dl-per" min="0.001" max="100000" step="0.1" inputmode="decimal">
-          </label>
-          <label class="field">
-            <span>Priority MB/s <span class="muted small">(default 2× per-download)</span></span>
-            <input type="number" id="dl-priority" min="0.001" max="100000" step="0.1" inputmode="decimal">
-          </label>
-          <label class="field">
-            <span>Parallel downloads (1–10)</span>
-            <input type="number" id="dl-parallel" min="1" max="10" step="1" inputmode="numeric">
-          </label>
-        </div>
-        <div class="form-actions">
-          <button type="submit" class="btn btn-primary" id="dl-limits-save">Save limits</button>
-          <span class="form-error" id="dl-limits-error" role="alert"></span>
-        </div>
-      </form>
-    </section>
+          <div class="dl-limit-grid">
+            <label class="field">
+              <span>Total MB/s</span>
+              <input type="number" id="dl-total" min="0.001" max="100000" step="0.1" inputmode="decimal">
+            </label>
+            <label class="field">
+              <span>Per download MB/s</span>
+              <input type="number" id="dl-per" min="0.001" max="100000" step="0.1" inputmode="decimal">
+            </label>
+            <label class="field">
+              <span>Priority MB/s <span class="muted small">(default 2× per-download)</span></span>
+              <input type="number" id="dl-priority" min="0.001" max="100000" step="0.1" inputmode="decimal">
+            </label>
+            <label class="field">
+              <span>Parallel downloads (1–10)</span>
+              <input type="number" id="dl-parallel" min="1" max="10" step="1" inputmode="numeric">
+            </label>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary" id="dl-limits-save">Save limits</button>
+            <span class="form-error" id="dl-limits-error" role="alert"></span>
+          </div>
+        </form>
+      </section>
 
-    <section class="card dl-queue-card">
-      <header class="card-head">
-        <div>
-          <h3>Queue</h3>
-          <div id="dl-summary" class="dl-summary muted small"></div>
-        </div>
-        <button type="button" class="btn btn-ghost btn-small" data-dl-action="clear" id="dl-clear" disabled>Clear finished</button>
-      </header>
-      <div id="dl-jobs"><p class="loading">Loading downloads…</p></div>
-    </section>
+      <aside class="dl-settings-side" aria-label="Download help">
+        <section class="card dl-guide-card">
+          <header class="card-head">
+            <div>
+              <h3>Where downloads happen</h3>
+              <p class="muted small">Start a download or pull from a model card. Its progress bar stays on that card.</p>
+            </div>
+          </header>
+          <div class="dl-guide-links">
+            <a class="btn btn-primary btn-small" href="#models">Browse models</a>
+            <a class="btn btn-ghost btn-small" href="#library">Open library</a>
+            <a class="btn btn-ghost btn-small" href="#online">Online models</a>
+          </div>
+          <p class="muted small">You can pause, resume or cancel a download right from its card. Finished downloads are saved straight to their model folders.</p>
+        </section>
+
+        <section class="card dl-guide-card">
+          <header class="card-head">
+            <div>
+              <h3>How limits work</h3>
+            </div>
+          </header>
+          <ul class="dl-tips">
+            <li>Priority downloads start first and use the priority rate.</li>
+            <li>The total limit covers all running downloads together.</li>
+            <li>If you change the per-download rate, the priority rate follows at 2× until you set it yourself.</li>
+            <li>Set "No limit" to remove all bandwidth limits.</li>
+          </ul>
+        </section>
+      </aside>
+    </div>
   `;
 
   const els = {
@@ -71,9 +94,6 @@ export async function mount(root, hydra) {
     save: root.querySelector("#dl-limits-save"),
     error: root.querySelector("#dl-limits-error"),
     limitSummary: root.querySelector("#dl-limit-summary"),
-    summary: root.querySelector("#dl-summary"),
-    jobs: root.querySelector("#dl-jobs"),
-    clear: root.querySelector("#dl-clear"),
   };
 
   const FIELDS = {
@@ -85,14 +105,6 @@ export async function mount(root, hydra) {
   };
   const RATE_FIELDS = [els.total, els.per, els.priority];
   const dirty = new Set();
-  let snapshot = null;
-  let queueError = "";
-  let pollTimer = null;
-  let destroyed = false;
-
-  // -------------------------------------------------------------------------
-  // Limits form
-  // -------------------------------------------------------------------------
 
   function updateRateDisabled() {
     const unlimited = els.unlimited.checked;
@@ -173,7 +185,6 @@ export async function mount(root, hydra) {
       const updated = await hydra.updateConfig(patch);
       dirty.clear();
       syncLimits(updated, { force: true });
-      await refresh();
       toast("Limits saved. They apply to running downloads within a moment.", "success");
     } catch (error) {
       els.error.textContent = error.message || "Could not save the limits.";
@@ -183,240 +194,22 @@ export async function mount(root, hydra) {
     }
   });
 
-  // -------------------------------------------------------------------------
-  // Queue
-  // -------------------------------------------------------------------------
-
-  const STATUS_LABELS = {
-    queued: "Queued",
-    running: "Downloading",
-    paused: "Paused",
-    done: "Done",
-    error: "Error",
-    cancelled: "Cancelled",
-  };
-  const STATUS_BADGES = {
-    queued: "badge-muted",
-    running: "badge-info",
-    paused: "badge-warn",
-    done: "badge-ok",
-    error: "badge-danger",
-    cancelled: "badge-muted",
-  };
-  const PROVIDER_NAMES = {
-    huggingface: "Hugging Face",
-    ollama: "Ollama",
-    llamacpp: "llama.cpp",
-    modelscope: "ModelScope",
-  };
-
-  function statusInfo(job) {
-    if (job.status === "running" && job.phase === "verifying") {
-      return { label: "Verifying", cls: "badge-info" };
-    }
-    return { label: STATUS_LABELS[job.status] || job.status, cls: STATUS_BADGES[job.status] || "badge-muted" };
-  }
-
-  function actionButtons(job) {
-    const id = escapeHtml(job.id);
-    const buttons = [];
-    const add = (action, label, cls = "btn btn-small btn-ghost") => {
-      buttons.push(`<button type="button" class="${cls}" data-dl-action="${action}" data-id="${id}">${label}</button>`);
-    };
-    if (job.status === "queued" || job.status === "running") {
-      add("priority", job.priority ? "Make normal" : "Make priority");
-      add("pause", "Pause");
-      add("delete", "Cancel", "btn btn-small btn-danger");
-    } else if (job.status === "paused") {
-      add("resume", "Resume", "btn btn-small btn-primary");
-      add("delete", "Cancel", "btn btn-small btn-danger");
-    } else if (job.status === "error" || job.status === "cancelled") {
-      add("retry", "Retry", "btn btn-small btn-primary");
-      add("delete", "Remove");
-    } else if (job.status === "done") {
-      add("delete", "Remove");
-    }
-    return buttons.join("");
-  }
-
-  function jobMetaLine(job) {
-    const done = Number(job.bytesDone) || 0;
-    const total = Number(job.bytesTotal) || 0;
-    const pct = total > 0 ? Math.min(100, Math.round((done / total) * 1000) / 10) : 0;
-    if (job.status === "running" && job.phase === "verifying") {
-      return `Download complete (${escapeHtml(formatBytes(done))}). Checking the SHA-256 digest…`;
-    }
-    if (job.status === "running") {
-      return `${escapeHtml(formatBytes(done))} / ${total > 0 ? escapeHtml(formatBytes(total)) : "unknown size"} · ${pct}% · ${escapeHtml(formatMBps((Number(job.speedBps) || 0) / 1e6))}`;
-    }
-    if (job.status === "queued") return "Waiting for a free slot.";
-    if (job.status === "paused") return `${escapeHtml(formatBytes(done))} downloaded so far. Resume continues from here.`;
-    if (job.status === "done") return `${escapeHtml(formatBytes(done))} · ${total > 0 ? "100% · " : ""}Saved to disk.`;
-    if (job.status === "error") return `Failed after ${escapeHtml(formatBytes(done))}${total > 0 ? ` of ${escapeHtml(formatBytes(total))}` : ""}. Retry continues from the partial file when possible.`;
-    if (job.status === "cancelled") return "Cancelled. Partial file removed.";
-    return "";
-  }
-
-  function jobHtml(job) {
-    const status = statusInfo(job);
-    const done = Number(job.bytesDone) || 0;
-    const total = Number(job.bytesTotal) || 0;
-    const pct = job.status === "done" ? 100 : total > 0 ? Math.min(100, Math.max(0, (done / total) * 100)) : 0;
-    const indeterminate = job.status === "running" && job.phase !== "verifying" && total <= 0;
-    const fillClass = job.status === "error" ? "is-error" : job.status === "done" ? "is-done" : job.status === "paused" ? "is-paused" : "";
-    const providerName = PROVIDER_NAMES[job.provider] || job.provider;
-
-    return `
-      <article class="dl-job" data-job="${escapeHtml(job.id)}">
-        <div class="dl-job-top">
-          <div class="dl-job-title">
-            <span class="provider-dot provider-${escapeHtml(job.provider)}" aria-hidden="true"></span>
-            <div class="dl-job-names">
-              <div class="dl-job-model">${escapeHtml(job.model)}</div>
-              <div class="dl-job-file muted small"><code>${escapeHtml(job.file)}</code></div>
-            </div>
-          </div>
-          <div class="dl-job-badges">
-            <span class="badge badge-muted">${escapeHtml(providerName)}</span>
-            ${job.priority ? `<span class="badge badge-manual">Priority</span>` : ""}
-            <span class="badge ${status.cls}">${escapeHtml(status.label)}</span>
-          </div>
-        </div>
-        <div class="dl-progress ${indeterminate ? "is-indeterminate" : ""}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}" aria-label="Download progress">
-          <span class="dl-progress-fill ${fillClass}" style="width:${pct.toFixed(1)}%"></span>
-        </div>
-        <div class="dl-job-meta small">${jobMetaLine(job)}</div>
-        ${job.error ? `<div class="notice notice-error dl-job-error" role="alert">${escapeHtml(job.error)}</div>` : ""}
-        <div class="dl-job-footer">
-          <div class="dl-job-target muted small">Saves to <code title="${escapeHtml(job.targetPath)}">${escapeHtml(job.targetPath)}</code>${job.verified === true ? ` · <span class="badge badge-ok">SHA-256 verified</span>` : ""}</div>
-          <div class="dl-job-actions">${actionButtons(job)}</div>
-        </div>
-      </article>`;
-  }
-
-  function renderQueue() {
-    const finished = snapshot && snapshot.counts
-      ? (snapshot.counts.done || 0) + (snapshot.counts.error || 0) + (snapshot.counts.cancelled || 0)
-      : 0;
-    els.clear.disabled = finished === 0;
-
-    if (!snapshot) {
-      els.summary.textContent = "";
-      els.jobs.innerHTML = queueError
-        ? `<div class="notice notice-error" role="alert"><strong>Could not load the queue.</strong> ${escapeHtml(queueError)} <div class="notice-actions"><button type="button" class="btn btn-small" data-dl-action="refresh">Try again</button></div></div>`
-        : `<p class="loading">Loading downloads…</p>`;
-      return;
-    }
-
-    const counts = snapshot.counts || {};
-    els.summary.textContent =
-      `${counts.running || 0} running · ${counts.queued || 0} queued · ${counts.paused || 0} paused · ${counts.done || 0} done · ${formatMBps((Number(snapshot.totalSpeedBps) || 0) / 1e6)} total`;
-
-    if (!Array.isArray(snapshot.jobs) || snapshot.jobs.length === 0) {
-      els.jobs.innerHTML = `
-        <div class="empty-state">
-          <h2>No downloads yet</h2>
-          <p>Find a model in <a href="#models">Models</a>, select the files you want and press Download.</p>
-        </div>`;
-      return;
-    }
-
-    const notice = queueError
-      ? `<div class="notice notice-error" role="alert">${escapeHtml(queueError)}</div>`
-      : "";
-    els.jobs.innerHTML = `${notice}<div class="dl-jobs">${snapshot.jobs.map(jobHtml).join("")}</div>`;
-  }
-
-  function hasActive() {
-    return Boolean(snapshot && Array.isArray(snapshot.jobs) && snapshot.jobs.some((job) => job.status === "running" || job.status === "queued"));
-  }
-
-  function schedulePoll() {
-    if (destroyed || pollTimer || !hasActive()) return;
-    pollTimer = setTimeout(async () => {
-      pollTimer = null;
-      await refresh();
-    }, 500);
-  }
-
-  async function refresh() {
-    if (destroyed) return;
-    try {
-      snapshot = await api("/api/downloads");
-      queueError = "";
-    } catch (error) {
-      queueError = error.message || "Could not load downloads.";
-      if (!snapshot) snapshot = null;
-    }
-    renderQueue();
-    schedulePoll();
-  }
-
-  // -------------------------------------------------------------------------
-  // Events
-  // -------------------------------------------------------------------------
-
-  root.addEventListener("click", async (event) => {
-    const target = event.target instanceof Element ? event.target.closest("[data-dl-action]") : null;
-    if (!target) return;
-    const action = target.dataset.dlAction;
-    const id = target.dataset.id || "";
-
-    if (action === "clear") {
-      target.disabled = true;
-      try {
-        const result = await api("/api/downloads/clear", { method: "POST" });
-        toast(`Cleared ${result.removed || 0} finished ${(result.removed || 0) === 1 ? "item" : "items"}.`, "success");
-      } catch (error) {
-        toast(error.message || "Could not clear finished downloads.", "error");
-      }
-      await refresh();
-      return;
-    }
-    if (action === "refresh") {
-      await refresh();
-      return;
-    }
-
-    const job = snapshot && Array.isArray(snapshot.jobs) ? snapshot.jobs.find((item) => item.id === id) : null;
-    if (!job) return;
-
-    if (action === "delete" && (job.status === "running" || job.status === "paused" || job.status === "queued")) {
-      if (!window.confirm("Cancel this download and delete its partial file?")) return;
-    }
-
-    if (target instanceof HTMLButtonElement) target.disabled = true;
-    try {
-      if (action === "priority") {
-        await api(`/api/downloads/${encodeURIComponent(id)}`, { method: "PATCH", body: { priority: !job.priority } });
-        toast(job.priority ? "Priority removed." : "Priority set: this download now uses the priority rate.", "success");
-      } else if (action === "pause" || action === "resume" || action === "retry") {
-        await api(`/api/downloads/${encodeURIComponent(id)}`, { method: "PATCH", body: { action } });
-      } else if (action === "delete") {
-        const result = await api(`/api/downloads/${encodeURIComponent(id)}`, { method: "DELETE" });
-        if (result.removed) toast("Download removed from the list.", "success");
-        else toast("Download cancelled. Partial file removed.", "success");
-      }
-    } catch (error) {
-      toast(error.message || "Action failed.", "error");
-    }
-    await refresh();
-  });
-
   hydra.onConfigChange((config) => {
     syncLimits(config);
   });
 
-  hydra.registerPanel("downloads", {
-    onShow: async () => {
-      try {
-        syncLimits(await hydra.getConfig(true));
-      } catch {
+  function onShow() {
+    return hydra
+      .getConfig(true)
+      .then((config) => syncLimits(config))
+      .catch(() => {
         // The limits form shows its own error when saving.
-      }
-      await refresh();
-    },
-  });
+      });
+  }
+
+  if (typeof hydra.registerPanel === "function") {
+    hydra.registerPanel("downloads", { onShow });
+  }
 
   // -------------------------------------------------------------------------
   // Start
@@ -427,5 +220,4 @@ export async function mount(root, hydra) {
   } catch (error) {
     els.error.textContent = error.message || "Could not load the limits.";
   }
-  await refresh();
 }

@@ -1,5 +1,12 @@
 import { getConfig, type AppConfig } from "../core/config.ts";
 import { MODEL_CACHE_TTL_MS, SEARCH_CACHE_TTL_MS, getLookupGate, tokenKeyPart } from "./lookup.ts";
+import {
+  deriveModelFeatures,
+  estimateModelSizeBytes,
+  estimateParamsB,
+  modelPageUrl,
+  type ModelFeature,
+} from "./model-meta.ts";
 
 export const HF_DEFAULT_BASE = "https://huggingface.co";
 export const HF_USER_AGENT = "hydrallmstudio/0.2";
@@ -251,6 +258,11 @@ export interface HfModelInfo {
   files: HfFile[];
   totalGgufBytes: number;
   hasGguf: boolean;
+  features: ModelFeature[];
+  contextLength: number | null;
+  paramsB: number | null;
+  estimatedSizeBytes: number | null;
+  pageUrl: string;
 }
 
 export interface HfSearchResult {
@@ -262,6 +274,14 @@ export interface HfSearchResult {
   tags: string[];
   lastModified: string | null;
   pipelineTag: string | null;
+  /** Public Hugging Face model page. */
+  url: string;
+  /** Feature hints derived from tags, pipeline and name. */
+  features: ModelFeature[];
+  /** Estimated parameter count in billions, from the model id. */
+  paramsB: number | null;
+  /** Rough Q4 file size in bytes, from paramsB. */
+  estimatedSizeBytes: number | null;
 }
 
 function normalizeSha(value: unknown): string | null {
@@ -349,9 +369,43 @@ export function parseModelInfo(repo: string, revision: string, raw: unknown): Hf
   return finishInfo(repo, revision, record, files);
 }
 
+function stringTags(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is string => typeof item === "string" && item.trim().length > 0);
+}
+
+function positiveInteger(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) return Math.floor(value);
+  if (typeof value === "string" && /^\d+$/.test(value.trim())) {
+    const parsed = Number(value.trim());
+    if (Number.isFinite(parsed) && parsed > 0) return Math.floor(parsed);
+  }
+  return null;
+}
+
+/** Context window from HF model config, when the API lists it. */
+function contextLengthFromRaw(raw: Record<string, unknown>): number | null {
+  const gguf = asRecord(raw.gguf);
+  const ggufContext = positiveInteger(gguf?.context_length ?? gguf?.contextLength);
+  if (ggufContext) return ggufContext;
+  const config = asRecord(raw.config);
+  if (config) {
+    const direct = positiveInteger(config.max_position_embeddings ?? config.maxPositionEmbeddings);
+    if (direct) return direct;
+    const textConfig = asRecord(config.text_config ?? config.textConfig);
+    const nested = positiveInteger(textConfig?.max_position_embeddings ?? textConfig?.maxPositionEmbeddings);
+    if (nested) return nested;
+  }
+  return positiveInteger(raw.max_position_embeddings ?? raw.maxPositionEmbeddings);
+}
+
 function finishInfo(repo: string, revision: string, record: Record<string, unknown>, files: HfFile[]): HfModelInfo {
   files.sort(compareHfFiles);
   const mainGguf = files.filter((file) => file.isGguf && !file.isMmproj);
+  const tags = stringTags(record.tags);
+  const pipelineTag = typeof record.pipeline_tag === "string" ? record.pipeline_tag : null;
+  if (files.some((file) => file.isMmproj)) tags.push("mmproj");
+  const paramsB = estimateParamsB(repo);
   return {
     repo,
     revision,
@@ -360,6 +414,11 @@ function finishInfo(repo: string, revision: string, record: Record<string, unkno
     files,
     totalGgufBytes: mainGguf.reduce((sum, file) => sum + file.size, 0),
     hasGguf: mainGguf.length > 0,
+    features: deriveModelFeatures({ id: repo, tags, pipelineTag }),
+    contextLength: contextLengthFromRaw(record),
+    paramsB,
+    estimatedSizeBytes: paramsB ? estimateModelSizeBytes(paramsB) : null,
+    pageUrl: modelPageUrl("huggingface", repo),
   };
 }
 
@@ -410,15 +469,22 @@ export function parseSearchResults(raw: unknown): HfSearchResult[] {
     } catch {
       continue;
     }
+    const tags = stringTags(record.tags).slice(0, 16);
+    const pipelineTag = typeof record.pipeline_tag === "string" ? record.pipeline_tag : null;
+    const paramsB = estimateParamsB(id);
     results.push({
       id,
       author: id.includes("/") ? id.split("/")[0]! : "",
       downloads: positiveNumber(record.downloads) ?? 0,
       likes: positiveNumber(record.likes) ?? 0,
       gated: normalizeGated(record.gated),
-      tags: Array.isArray(record.tags) ? record.tags.filter((tag): tag is string => typeof tag === "string").slice(0, 8) : [],
+      tags,
       lastModified: typeof record.lastModified === "string" ? record.lastModified : null,
-      pipelineTag: typeof record.pipeline_tag === "string" ? record.pipeline_tag : null,
+      pipelineTag,
+      url: modelPageUrl("huggingface", id),
+      features: deriveModelFeatures({ id, tags, pipelineTag }),
+      paramsB,
+      estimatedSizeBytes: paramsB ? estimateModelSizeBytes(paramsB) : null,
     });
   }
   return results;

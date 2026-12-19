@@ -1,16 +1,17 @@
 # 3. Chat, settings, workspaces and llama-server
 
-This chapter covers the **Chat** tab. You need one local chat server before you can chat:
+This chapter covers the **Chat** tab. You can chat with a local server or an online provider with your own key:
 
 - **Ollama** is found automatically (default `http://127.0.0.1:11434`).
 - **llama.cpp, LM Studio, Jan or vLLM** use an OpenAI-compatible server URL.
+- **OpenRouter, FreeLLMAPI, Claude and OpenAI** need an API key saved in the **Online** tab. Press **Use in Chat** on an Online model card to open Chat with that model selected.
 
 You can also start a local GGUF model from the app with the **Start llama-server** button.
 
 ## 3.1 Start and manage chats
 
 1. Open the **Chat** tab. It is the default tab.
-2. Pick a model in the **Model** row. The list is grouped by backend: **Ollama** and **llama.cpp server** (this group also holds LM Studio, Jan and vLLM models). Embedding-only Ollama models are left out because they cannot chat.
+2. Pick a model in the **Model** row. The list is grouped by backend: **Ollama**, **llama.cpp server** (this group also holds LM Studio, Jan and vLLM models), **OpenRouter**, **FreeLLMAPI**, **Claude (Anthropic)** and **OpenAI (Codex / GPT)**. Embedding-only Ollama models are left out because they cannot chat. Online providers appear only after you save their key in **Online**.
 3. Type a message. Press **Enter** to send, or **Shift+Enter** to add a new line. The **Send** button does the same as Enter. One message can be up to 32,000 characters.
 4. The reply streams into the chat. Press **Stop** to cancel it. Text that already arrived stays in the chat.
 5. Press **Refresh models** after you pull or load a new model. If a backend is down, a hint above the messages tells you which one and why.

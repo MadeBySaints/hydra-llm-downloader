@@ -15,7 +15,7 @@ export const MAX_ASSISTANT_MESSAGE_CHARS = 500_000;
 export const MAX_SYSTEM_PROMPT_CHARS = 8_000;
 export const AUTO_TITLE_CHARS = 48;
 
-export const CHAT_PROVIDERS = ["ollama", "llamacpp"] as const;
+export const CHAT_PROVIDERS = ["ollama", "llamacpp", "openrouter", "freellmapi", "anthropic", "openai"] as const;
 export type ChatProvider = (typeof CHAT_PROVIDERS)[number];
 
 export class ChatStoreError extends Error {
@@ -74,7 +74,7 @@ export function isChatProvider(value: unknown): value is ChatProvider {
 
 export function assertChatProvider(value: unknown): ChatProvider {
   if (!isChatProvider(value)) {
-    throw new ChatStoreError('provider must be "ollama" or "llamacpp".', 400);
+    throw new ChatStoreError("provider must be ollama, llamacpp, openrouter, freellmapi, anthropic or openai.", 400);
   }
   return value;
 }

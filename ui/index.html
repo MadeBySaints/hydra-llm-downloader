@@ -8,6 +8,10 @@
   <title>HydraLLMStudio</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/styles-models.css">
+  <link rel="stylesheet" href="/styles-library.css">
+  <link rel="stylesheet" href="/styles-online.css">
+  <link rel="stylesheet" href="/styles-downloads.css">
 </head>
 <body>
   <header class="topbar">
@@ -27,6 +31,7 @@
     <nav class="tabs" role="tablist" aria-label="Sections">
       <button type="button" class="tab" role="tab" data-panel="chat" aria-controls="panel-chat" aria-selected="false">Chat</button>
       <button type="button" class="tab" role="tab" data-panel="models" aria-controls="panel-models" aria-selected="false">Models</button>
+      <button type="button" class="tab" role="tab" data-panel="online" aria-controls="panel-online" aria-selected="false">Online</button>
       <button type="button" class="tab" role="tab" data-panel="library" aria-controls="panel-library" aria-selected="false">Library</button>
       <button type="button" class="tab" role="tab" data-panel="downloads" aria-controls="panel-downloads" aria-selected="false">Downloads</button>
       <button type="button" class="tab" role="tab" data-panel="folders" aria-controls="panel-folders" aria-selected="false">Folders</button>
@@ -54,6 +59,12 @@
       </div>
     </section>
 
+    <section id="panel-online" class="panel" role="tabpanel" aria-label="Online models and APIs" hidden>
+      <div id="online-root">
+        <p class="loading">Loading online models and local APIs…</p>
+      </div>
+    </section>
+
     <section id="panel-library" class="panel" role="tabpanel" aria-label="Library" hidden>
       <div id="library-root">
         <p class="loading">Loading library…</p>
@@ -61,7 +72,6 @@
     </section>
 
     <section id="panel-downloads" class="panel" role="tabpanel" aria-label="Downloads" hidden>
-      <div id="ollama-root"></div>
       <div id="downloads-root">
         <p class="loading">Loading downloads…</p>
       </div>
