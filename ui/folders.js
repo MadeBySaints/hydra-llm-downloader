@@ -80,7 +80,7 @@ export async function mount(root, hydra) {
            ${mountChips}
          </div>`
       : `<div class="notice">
-           <strong>Local mode:</strong> downloads go straight to folders on this machine. Each provider keeps its own folder.
+           <strong>Local mode:</strong> downloads go straight to folders on this computer. Pick any folder on any drive. Each provider keeps its own folder.
          </div>`;
 
     root.innerHTML = `
@@ -148,6 +148,11 @@ export async function mount(root, hydra) {
     const state = picker;
     const temporary = selectedPathIsTemporary();
     const disabled = state.busy ? "disabled" : "";
+    const examplePath = data && data.inDocker
+      ? "/data/huggingface"
+      : data && /windows/i.test(data.hostOS || "")
+        ? "C:/Users/you/models"
+        : "/home/you/models";
 
     const entriesHtml = state.entries.length
       ? state.entries.map((entry) => `
@@ -181,7 +186,7 @@ export async function mount(root, hydra) {
           </header>
           <div class="modal-body">
             <form class="path-input-row" data-form="go" novalidate>
-              <input type="text" name="path" value="${escapeHtml(state.typedPath)}" placeholder="/data/huggingface" spellcheck="false" autocomplete="off" aria-label="Folder path" ${disabled}>
+              <input type="text" name="path" value="${escapeHtml(state.typedPath)}" placeholder="${escapeHtml(examplePath)}" spellcheck="false" autocomplete="off" aria-label="Folder path" ${disabled}>
               <button type="submit" class="btn" ${disabled}>Go</button>
             </form>
             ${rootsHtml}
@@ -280,7 +285,9 @@ export async function mount(root, hydra) {
       label: provider.label,
       path: provider.path,
       parent: null,
-      roots: data ? [data.dataDir, ...(data.mounts || []).map((mount) => mount.containerPath)] : [],
+      roots: data
+        ? (Array.isArray(data.roots) && data.roots.length ? data.roots : [data.dataDir, ...(data.mounts || []).map((mount) => mount.containerPath)])
+        : [],
       entries: [],
       truncated: false,
       selectedPath: provider.path,

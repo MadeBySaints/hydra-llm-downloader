@@ -2,7 +2,7 @@
   "name": "hydra-llm-downloader",
   "version": "0.1.0",
   "private": true,
-  "description": "Docker-first app to download local LLMs with bandwidth limits, per-provider folders and harness checks.",
+  "description": "Local app (optional Docker) to download local LLMs with bandwidth limits, per-provider folders and harness checks.",
   "license": "MIT",
   "type": "module",
   "scripts": {

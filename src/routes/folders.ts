@@ -1,5 +1,6 @@
 import { accessSync, constants, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import type { Dirent } from "node:fs";
+import os from "node:os";
 import {
   PROVIDER_IDS,
   PROVIDER_LABELS,
@@ -93,10 +94,21 @@ function folderInfo(provider: ProviderId): FolderInfo {
 }
 
 function listRoots(): string[] {
-  const roots = [getDataDir(), ...getMounts().map((mount) => mount.containerPath)];
+  const roots: string[] = [];
+  if (!isInDocker()) {
+    // Local mode: the app sees the whole machine, so offer drives and home.
+    if (os.platform() === "win32") {
+      for (let code = 67; code <= 90; code += 1) roots.push(`${String.fromCharCode(code)}:/`);
+    } else {
+      roots.push("/");
+    }
+    roots.push(os.homedir().replace(/\\/g, "/"));
+  }
+  roots.push(getDataDir(), ...getMounts().map((mount) => mount.containerPath));
   const unique: string[] = [];
   for (const root of roots) {
-    if (!unique.includes(root) && isDirectory(root)) unique.push(root);
+    const path = root.replace(/\\/g, "/");
+    if (!unique.includes(path) && isDirectory(path)) unique.push(path);
   }
   return unique;
 }
@@ -119,6 +131,7 @@ export const folderRoutes: Route[] = [
         hostOS: getHostOS(),
         dataDir: getDataDir(),
         mounts: getMounts(),
+        roots: listRoots(),
         providers: PROVIDER_IDS.map(folderInfo),
       }),
   },

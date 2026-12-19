@@ -95,6 +95,7 @@ Docker Compose passes `HYDRA_DATA_DIR`, `HYDRA_MOUNTS` and `HYDRA_HOST_OS`. A la
   "hostOS": "Windows 11",
   "dataDir": "/data",
   "mounts": [{ "containerPath": "/data", "hostPath": "C:\\Users\\you\\hydra-data" }],
+  "roots": ["/data", "/data/ollama-mount"],
   "providers": [
     {
       "provider": "huggingface",
@@ -112,6 +113,8 @@ Docker Compose passes `HYDRA_DATA_DIR`, `HYDRA_MOUNTS` and `HYDRA_HOST_OS`. A la
 ```
 
 `providers` is always in this order: `huggingface`, `ollama`, `llamacpp`, `modelscope`.
+
+Outside Docker (local mode), `inDocker` is `false`, `hostPath` equals `path`, every folder is `persistent`, and `roots` lists the existing drive roots and the home folder before the data dir. In Docker, `roots` lists the data dir and configured mounts.
 
 `PUT /api/folders/:provider` with `{ "path": "/abs/folder" }`
 
@@ -137,7 +140,7 @@ Docker Compose passes `HYDRA_DATA_DIR`, `HYDRA_MOUNTS` and `HYDRA_HOST_OS`. A la
 ```
 
 - `entries`: subfolders only (symlinks that point to folders are included), sorted case-insensitively, at most 1000. Symlinked folders may not be allowed as download targets, so resolve them before saving if needed.
-- `roots`: data dir plus container paths of configured mounts, existing ones only.
+- `roots`: starts with existing drive roots and the home folder outside Docker, then the data dir and container paths of configured mounts, existing ones only.
 - `parent`: `null` at a root, otherwise the parent folder path.
 
 ## 4. Config contract (`src/core/config.ts`)

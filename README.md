@@ -1,12 +1,12 @@
 # Hydra LLM Downloader
 
-A local, Docker-first app to download LLMs, limit bandwidth, pick a model folder per provider, suggest models that fit your machine, and make sure your model harnesses (Ollama, llama.cpp, LM Studio, and others) can find the files.
+A local app to download LLMs, limit bandwidth, pick a model folder per provider, suggest models that fit your machine, and make sure your model harnesses (Ollama, llama.cpp, LM Studio, and others) can find the files.
 
-> **Status: all milestones (M0–M4) complete.** Docker setup, config store, folder picker, system panel, download engine, Hugging Face and ModelScope downloads, Ollama pulls, harness visibility checks and system-aware model suggestions all work. See [PLAN.md](PLAN.md).
+> **Status: all milestones (M0–M4) complete.** The app runs directly on your computer or in Docker. It sees files anywhere on your machine, runs downloads, scans folders, checks harnesses and suggests models. See [PLAN.md](PLAN.md).
 
 ## Features
 
-- **Runs in Docker.** One container serves the app and the browser UI on `127.0.0.1:8080`. Nothing is exposed to the network.
+- **Runs locally, or in Docker.** Run one process on your computer: it serves the browser UI on `127.0.0.1:8080` and can read and write files in any folder on any drive. Docker is optional; the container sees only the folders you mount. Nothing is exposed to the network.
 - **One folder per provider, remembered.** Hugging Face, Ollama, llama.cpp and ModelScope each keep their own download folder. Pick it in the UI with a folder browser; it is saved in the config and survives restarts.
 - **Host path mapping.** Tell the app where the container's `/data` folder is on your machine, and it shows the real host path. Folders outside a host mount are marked *temporary*.
 - **System aware.** Reads CPU, memory and disk from the machine, respects Docker limits (cgroup), detects NVIDIA GPUs when the container has one, and lets you enter GPU, VRAM, RAM and host OS by hand for everything Docker cannot see.
@@ -18,7 +18,22 @@ A local, Docker-first app to download LLMs, limit bandwidth, pick a model folder
 - **Harness visibility.** For every downloaded GGUF file the Folders tab shows which harnesses can use it (llama.cpp, Ollama, LM Studio, Jan, GPT4All, text-generation-webui, Transformers / vLLM), the reason, and copy-paste host commands for Windows, macOS and Linux. Hydra checks file locations and never changes another app's settings.
 - **Live queue.** Progress, speed, total throughput, pause/resume and priority controls in the Downloads tab.
 
-## Quick start (Docker)
+## Quick start (recommended: run on your computer)
+
+Requirements: Bun 1.4 or newer.
+
+```bash
+bun install
+bun run start
+```
+
+Open <http://127.0.0.1:8080>. If port 8080 is in use, start with `PORT=8081 bun run start`.
+
+The app runs on your machine and serves the browser UI itself. It can see files anywhere: the folder picker can open any drive or folder (for example `C:/` on Windows, or `/` on Linux and macOS). Downloads, harness checks and host commands use the real paths. It also reads your real RAM, CPU, GPU and disk. If Ollama runs on your computer, Hydra uses `http://127.0.0.1:11434`; set `HYDRA_OLLAMA_URL` to use another address. Stop the app with Ctrl+C.
+
+## Quick start (Docker, optional)
+
+Run the same app in Docker when you want a container. A container sees only the folders you mount (see [How folders work in Docker](#how-folders-work-in-docker)), so use the direct run above if you need files anywhere on your machine.
 
 Requirements: Docker with Compose v2 or newer.
 
@@ -140,7 +155,7 @@ Provider folders, bandwidth limits, priority rate, parallel download count, save
 
 ## System awareness in Docker
 
-A container sees only part of the machine. Hydra handles this in two ways:
+When you run the app directly on your computer, Hydra reads the real CPU, memory, GPU and disk. In Docker, a container sees only part of the machine. Hydra handles this in two ways:
 
 1. **Measured values.** CPU count and memory respect container limits (cgroups). The disk card uses the mounted data volume. An NVIDIA GPU is detected only when the container is given one (`nvidia-smi`), for example with Docker Desktop's GPU support or the NVIDIA Container Toolkit.
 2. **Manual details.** In the System panel, turn on *Use manual details* and enter GPU name, VRAM, GPU backend (CUDA, ROCm, Metal, Vulkan, CPU), host RAM and host OS. Manual values replace the measured ones and are marked *manual* in the UI. Model suggestions use these values.

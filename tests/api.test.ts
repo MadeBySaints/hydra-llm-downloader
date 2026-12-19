@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../src/app.ts";
 import { getConfigPath, resetConfigCache, type AppConfig } from "../src/core/config.ts";
@@ -283,6 +283,9 @@ describe("M0 API", () => {
     expect(listing.body.path).toBe(posixDir);
     expect(listing.body.parent).not.toBeNull();
     expect(listing.body.roots).toContain(posixDir);
+    // Local mode offers the home folder and the file system root in the picker.
+    expect(listing.body.roots).toContain(homedir().replace(/\\/g, "/"));
+    if (process.platform !== "win32") expect(listing.body.roots).toContain("/");
     const names = listing.body.entries.map((entry: any) => entry.name);
     expect(names).toContain("sub-a");
     expect(names).toContain("sub-b");
