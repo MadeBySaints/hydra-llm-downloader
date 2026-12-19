@@ -28,7 +28,7 @@ export async function mount(root, hydra) {
     return `
       <div class="sg-meta">
         ${sourceBadge}
-        <span>Usable memory: <strong>${escapeHtml(formatGB(system.usableMemoryGB))}</strong> ${escapeHtml(system.memoryLabel || "")}</span>
+        <span>Usable memory: <strong>${escapeHtml(system.memoryLabel || formatGB(system.usableMemoryGB))}</strong></span>
         <span>Free disk: <strong>${escapeHtml(formatGB(system.freeDiskGB))}</strong></span>
         ${manual}
       </div>`;
@@ -38,7 +38,7 @@ export async function mount(root, hydra) {
     const badge = RATING_BADGE[model.rating] || "badge-muted";
     const kind = memoryKind(data);
     const percent = typeof model.percentOfMemory === "number" ? `${model.percentOfMemory}% of ${formatGB(data.system.usableMemoryGB)} ${kind}` : "memory unknown";
-    const fitLine = model.rating === "too-large" && model.diskShort
+    const fitLine = model.diskShort
       ? `Needs ~${formatBytes(model.memoryNeededGB * 1024 ** 3)} · not enough free disk`
       : `Needs ~${formatBytes(model.memoryNeededGB * 1024 ** 3)} · ${percent}`;
     const filesLine = model.files.length > 1 ? ` · ${model.files.length} files` : "";
@@ -56,7 +56,7 @@ export async function mount(root, hydra) {
           <span class="badge badge-muted">${escapeHtml(model.license)}</span>
         </p>
         <p class="sg-line muted small">${escapeHtml(formatBytes(model.sizeBytes))}${filesLine} · ${escapeHtml(model.repo)}</p>
-        <p class="sg-fit small">${escapeHtml(fitLine)}${model.diskShort && model.rating !== "too-large" ? " · not enough free disk" : ""}</p>
+        <p class="sg-fit small">${escapeHtml(fitLine)}</p>
         <footer class="sg-card-actions">
           <button type="button" class="btn btn-primary btn-small" data-sg-action="download" data-id="${escapeHtml(model.id)}" ${busy ? "disabled" : ""}>${busy ? "Queueing…" : "Download"}</button>
         </footer>
@@ -76,7 +76,6 @@ export async function mount(root, hydra) {
     } else if (data) {
       const list = data.suggestions || [];
       const visible = showAll ? list : list.slice(0, DEFAULT_VISIBLE);
-      const hiddenCount = list.length - visible.length;
       const refreshError = error
         ? `<div class="notice notice-error" role="alert"><strong>Refresh failed.</strong> ${escapeHtml(error)}</div>`
         : "";

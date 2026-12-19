@@ -37,8 +37,6 @@ export async function mount(root, hydra) {
       tokenPath: "/api/providers/modelscope/token",
     },
   };
-  const PROVIDER_IDS = ["huggingface", "modelscope"];
-
   function emptyToken() {
     return { loaded: false, configured: false, masked: null, error: "" };
   }

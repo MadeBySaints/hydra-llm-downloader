@@ -92,7 +92,7 @@ Gated models need a Hugging Face token. Accept the model licence on huggingface.
 
 ## ModelScope
 
-In **Models**, use the provider switch (Hugging Face | ModelScope) to search modelscope.cn. ModelScope files download to `<ModelScope folder>/<org>/<name>/...` with the same sidecar, SHA-256 check, resume and bandwidth limits as Hugging Face. The default branch is `master`. ModelScope sometimes ignores the search text on its side, so the GGUF filter also removes non-GGUF results in Hydra.
+In **Models**, use the provider switch (Hugging Face | ModelScope) to search modelscope.cn. ModelScope files download to `<ModelScope folder>/<org>/<name>/...` with the same sidecar, SHA-256 check, resume and bandwidth limits as Hugging Face. The default branch is `master`. ModelScope search uses the ModelScope site search endpoint, so the search text works. The GGUF filter also removes non-GGUF results in Hydra.
 
 ## Configuration
 

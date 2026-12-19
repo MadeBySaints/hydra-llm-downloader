@@ -44,7 +44,7 @@ const privatePayload = payloadFor(6 * 1024, 3);
 const resumePayload = payloadFor(32 * 1024, 4);
 
 const resolveLog: Array<{ path: string; range: string | null; auth: string | null }> = [];
-const searchLog: Array<{ url: string; userAgent: string | null }> = [];
+const searchLog: Array<{ method: string; userAgent: string | null; name: unknown; pageSize: unknown }> = [];
 
 let msServer: ReturnType<typeof Bun.serve>;
 let msBase = "";
@@ -121,33 +121,47 @@ beforeAll(() => {
   msServer = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
-    fetch(req) {
+    async fetch(req) {
       const url = new URL(req.url);
       const path = url.pathname;
 
-      if (path === "/openapi/v1/models") {
-        searchLog.push({ url: url.toString(), userAgent: req.headers.get("user-agent") });
-        if (url.searchParams.get("Name") === "explode") return jsonResponse({ error: "boom" }, 500);
+      if (path === "/api/v1/dolphin/models") {
+        let payload: any = {};
+        try {
+          payload = await req.json();
+        } catch {
+          payload = {};
+        }
+        searchLog.push({
+          method: req.method,
+          userAgent: req.headers.get("user-agent"),
+          name: payload.Name,
+          pageSize: payload.PageSize,
+        });
+        if (payload.Name === "explode") return jsonResponse({ error: "boom" }, 500);
         return jsonResponse({
-          success: true,
-          data: {
-            models: [
-              {
-                id: "Qwen/Qwen3-8B-GGUF",
-                downloads: 1200,
-                likes: 42,
-                tags: ["gguf", "text-generation"],
-                tasks: ["text-generation"],
-                last_modified: "2026-01-02T03:04:05Z",
-                gated: false,
-              },
-              { id: "org/plain-model", downloads: 10, likes: 1, tags: ["pytorch"], private: true },
-              { id: "org/another-gguf", downloads: 5, likes: 0, tags: ["GGUF"] },
-              { id: "Qwen/Qwen3-8B-GGUF", downloads: 99 },
-              { id: "not a repo" },
-              null,
-            ],
-            total_count: 4,
+          Code: 200,
+          Success: true,
+          Data: {
+            Model: {
+              TotalCount: 4,
+              Models: [
+                {
+                  Path: "Qwen",
+                  Name: "Qwen3-8B-GGUF",
+                  Downloads: 1200,
+                  Stars: 42,
+                  Tags: ["gguf", "text-generation"],
+                  Tasks: [{ Name: "text-generation" }],
+                  LastUpdatedTime: 1767323045,
+                },
+                { Path: "org", Name: "plain-model", Downloads: 10, Stars: 1, Tags: ["pytorch"], Tasks: [] },
+                { Path: "org", Name: "another-gguf", Downloads: 5, Stars: 0, Tags: ["GGUF"], Tasks: [] },
+                { Path: "Qwen", Name: "Qwen3-8B-GGUF", Downloads: 99 },
+                { Path: "not a repo", Name: "bad" },
+                null,
+              ],
+            },
           },
         });
       }
@@ -268,14 +282,25 @@ describe("ModelScope helpers", () => {
 
   test("parseModelScopeSearchResults filters, dedupes and limits", () => {
     const raw = {
-      success: true,
-      data: {
-        models: [
-          { id: "Qwen/Qwen3-8B-GGUF", downloads: 100, likes: 5, tags: ["gguf"], tasks: ["text-generation"], last_modified: "2026-01-01" },
-          { id: "org/plain", downloads: 10, tags: ["pytorch"] },
-          { id: "Qwen/Qwen3-8B-GGUF", downloads: 1 },
-          { id: "bad id" },
-        ],
+      Code: 200,
+      Data: {
+        Model: {
+          TotalCount: 2,
+          Models: [
+            {
+              Path: "Qwen",
+              Name: "Qwen3-8B-GGUF",
+              Downloads: 100,
+              Stars: 5,
+              Tags: ["gguf"],
+              Tasks: [{ Name: "text-generation" }],
+              LastUpdatedTime: 1767323045,
+            },
+            { Path: "org", Name: "plain", Downloads: 10, Tags: ["pytorch"] },
+            { Path: "Qwen", Name: "Qwen3-8B-GGUF", Downloads: 1 },
+            { Path: "bad id", Name: "bad" },
+          ],
+        },
       },
     };
     const gguf = parseModelScopeSearchResults(raw, { ggufOnly: true, limit: 10 });
@@ -287,11 +312,12 @@ describe("ModelScope helpers", () => {
       likes: 5,
       gated: false,
       tags: ["gguf"],
-      lastModified: "2026-01-01",
+      lastModified: new Date(1767323045 * 1000).toISOString(),
       pipelineTag: "text-generation",
     });
-    const all = parseModelScopeSearchResults(raw, { ggufOnly: false, limit: 1 });
-    expect(all).toHaveLength(1);
+    const all = parseModelScopeSearchResults(raw, { ggufOnly: false, limit: 10 });
+    expect(all.map((model) => model.id)).toEqual(["Qwen/Qwen3-8B-GGUF", "org/plain"]);
+    expect(parseModelScopeSearchResults(raw, { ggufOnly: false, limit: 1 })).toHaveLength(1);
     expect(() => parseModelScopeSearchResults({ success: false })).toThrow(ModelScopeError);
   });
 
@@ -326,14 +352,18 @@ describe("ModelScope helpers", () => {
 });
 
 describe("ModelScope provider against a mock server", () => {
-  test("search sends a browser User-Agent and filters GGUF", async () => {
+  test("search sends the query to the site search endpoint and filters GGUF", async () => {
     const results = await searchModelScopeModels("qwen gguf", { ggufOnly: true, limit: 10 });
     expect(results.map((model) => model.id)).toEqual(["Qwen/Qwen3-8B-GGUF", "org/another-gguf"]);
+    expect(searchLog[0]!.method).toBe("PUT");
     expect(searchLog[0]!.userAgent).toContain("Mozilla/5.0");
-    const sent = new URL(searchLog[0]!.url);
-    expect(sent.searchParams.get("Name")).toBe("qwen gguf");
-    expect(sent.searchParams.get("PageSize")).toBe("10");
-    expect(sent.searchParams.get("PageNumber")).toBe("1");
+    expect(searchLog[0]!.name).toBe("qwen gguf");
+    expect(searchLog[0]!.pageSize).toBe(10);
+
+    const all = await searchModelScopeModels("qwen", { ggufOnly: false, limit: 10 });
+    expect(all.map((model) => model.id)).toEqual(["Qwen/Qwen3-8B-GGUF", "org/plain-model", "org/another-gguf"]);
+    expect(searchLog[1]!.name).toBe("qwen");
+
     await expect(searchModelScopeModels("")).rejects.toMatchObject({ status: 400 });
     await expect(searchModelScopeModels("explode")).rejects.toMatchObject({ status: 502 });
   });

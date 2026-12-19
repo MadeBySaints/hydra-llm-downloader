@@ -239,14 +239,46 @@ export interface ModelScopeModelInfo {
   hasGguf: boolean;
 }
 
-/** Parse GET /openapi/v1/models -> { success, data: { models: [...] } }. */
+function firstTaskName(value: unknown): string | null {
+  if (!Array.isArray(value)) return null;
+  for (const item of value) {
+    if (typeof item === "string" && item.trim()) return item.trim();
+    const record = asRecord(item);
+    const name = record && (typeof record.Name === "string" ? record.Name : typeof record.name === "string" ? record.name : null);
+    if (name && name.trim()) return name.trim();
+  }
+  return null;
+}
+
+function timestampOrIso(value: unknown): string | null {
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+    return new Date(value * 1000).toISOString();
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    if (/^\d{9,13}$/.test(trimmed)) {
+      const seconds = Number(trimmed) > 1e11 ? Number(trimmed) / 1000 : Number(trimmed);
+      return new Date(seconds * 1000).toISOString();
+    }
+    return trimmed;
+  }
+  return null;
+}
+
+/**
+ * Parse the ModelScope site search answer (PUT /api/v1/dolphin/models):
+ * { Code, Data: { Model: { Models: [{ Path, Name, Downloads, Stars, Tags, Tasks, LastUpdatedTime }], TotalCount } } }.
+ */
 export function parseModelScopeSearchResults(
   raw: unknown,
   options: { ggufOnly?: boolean; limit?: number } = {},
 ): ModelScopeSearchResult[] {
   const root = asRecord(raw);
-  const data = root ? asRecord(root.data) : null;
-  if (!root || !data || !Array.isArray(data.models)) {
+  const data = root ? asRecord(root.Data ?? root.data) : null;
+  const model = data ? asRecord(data.Model ?? data.model) : null;
+  const list = model ? (model.Models ?? model.models) : null;
+  if (!root || !model || !Array.isArray(list)) {
     throw new ModelScopeError("modelscope.cn sent an unexpected answer.", 502);
   }
   const ggufOnly = options.ggufOnly === true;
@@ -254,11 +286,20 @@ export function parseModelScopeSearchResults(
   const results: ModelScopeSearchResult[] = [];
   const seen = new Set<string>();
 
-  for (const item of data.models) {
+  for (const item of list) {
     if (results.length >= limit) break;
     const record = asRecord(item);
     if (!record) continue;
-    const rawId = typeof record.id === "string" ? record.id : typeof record.model_id === "string" ? record.model_id : "";
+    const path = typeof record.Path === "string" ? record.Path : "";
+    const name = typeof record.Name === "string" ? record.Name : "";
+    const rawId =
+      path && name
+        ? `${path}/${name}`
+        : typeof record.id === "string"
+          ? record.id
+          : typeof record.model_id === "string"
+            ? record.model_id
+            : "";
     let id: string;
     try {
       id = validateModelScopeRepo(rawId);
@@ -267,7 +308,6 @@ export function parseModelScopeSearchResults(
     }
     if (seen.has(id)) continue;
     const tags = stringList(record.tags ?? record.Tags);
-    const tasks = stringList(record.tasks ?? record.Tasks, 1);
     if (ggufOnly) {
       const looksGguf = id.toLowerCase().includes("gguf") || tags.some((tag) => tag.toLowerCase().replace(/[-_]/g, "") === "gguf");
       if (!looksGguf) continue;
@@ -277,18 +317,14 @@ export function parseModelScopeSearchResults(
       id,
       author: id.split("/")[0]!,
       downloads: positiveNumber(record.downloads ?? record.Downloads) ?? 0,
-      likes: positiveNumber(record.likes ?? record.Likes) ?? 0,
+      likes: positiveNumber(record.likes ?? record.Likes ?? record.Stars ?? record.stars) ?? 0,
       gated: normalizeGated(record.gated ?? record.Gated),
       tags: tags.slice(0, 8),
-      lastModified:
-        typeof record.last_modified === "string"
-          ? record.last_modified
-          : typeof record.lastModified === "string"
-            ? record.lastModified
-            : typeof record.lastUpdatedTime === "string"
-              ? record.lastUpdatedTime
-              : null,
-      pipelineTag: typeof record.pipeline_tag === "string" ? record.pipeline_tag : (tasks[0] ?? null),
+      lastModified: timestampOrIso(
+        record.lastModified ?? record.last_modified ?? record.LastUpdatedTime ?? record.lastUpdatedTime,
+      ),
+      pipelineTag:
+        typeof record.pipeline_tag === "string" ? record.pipeline_tag : firstTaskName(record.Tasks ?? record.tasks),
     });
   }
   return results;
@@ -374,7 +410,12 @@ function mapUpstreamStatus(status: number): ModelScopeError {
   return new ModelScopeError(`modelscope.cn returned HTTP ${status}.`, 502);
 }
 
-async function msGetJson(pathAndQuery: string, options: ModelScopeRequestOptions = {}): Promise<unknown> {
+async function msRequestJson(
+  method: "GET" | "PUT",
+  pathAndQuery: string,
+  body: unknown,
+  options: ModelScopeRequestOptions = {},
+): Promise<unknown> {
   const fetchFn = options.fetchImpl ?? fetch;
   const base = (options.baseUrl ?? modelscopeBaseUrl()).replace(/\/+$/, "");
   const token = options.token !== undefined ? options.token : getModelScopeToken();
@@ -385,12 +426,14 @@ async function msGetJson(pathAndQuery: string, options: ModelScopeRequestOptions
     let response: Response;
     try {
       response = await fetchFn(`${base}${pathAndQuery}`, {
-        method: "GET",
+        method,
         headers: {
           Accept: "application/json",
           "User-Agent": MODELSCOPE_USER_AGENT,
+          ...(body !== undefined ? { "Content-Type": "application/json", Referer: `${base}/models` } : {}),
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
         signal: controller.signal,
         redirect: "follow",
       });
@@ -421,7 +464,11 @@ export interface ModelScopeSearchOptions extends ModelScopeRequestOptions {
   limit?: number;
 }
 
-/** Search models on modelscope.cn. When ggufOnly is set, non-GGUF results are filtered out. */
+/**
+ * Search models on modelscope.cn. Uses the site search endpoint
+ * (PUT /api/v1/dolphin/models), because the openapi list endpoint ignores the
+ * query. When ggufOnly is set, non-GGUF results are filtered out client-side.
+ */
 export async function searchModelScopeModels(queryInput: unknown, options: ModelScopeSearchOptions = {}): Promise<ModelScopeSearchResult[]> {
   if (typeof queryInput !== "string" || !queryInput.trim()) {
     throw new ModelScopeError('Enter a search term, for example "qwen gguf".', 400);
@@ -437,12 +484,19 @@ export async function searchModelScopeModels(queryInput: unknown, options: Model
     limit = Math.floor(options.limit);
   }
 
-  const params = new URLSearchParams({
-    PageSize: String(limit),
-    PageNumber: "1",
-    Name: query,
-  });
-  const raw = await msGetJson(`/openapi/v1/models?${params.toString()}`, options);
+  const raw = await msRequestJson(
+    "PUT",
+    "/api/v1/dolphin/models",
+    {
+      PageSize: limit,
+      PageNumber: 1,
+      SortBy: "Default",
+      Target: "",
+      SingleCriterion: [],
+      Name: query,
+    },
+    options,
+  );
   return parseModelScopeSearchResults(raw, { ggufOnly: options.ggufOnly, limit });
 }
 
@@ -454,15 +508,17 @@ export async function getModelScopeModelInfo(
 ): Promise<ModelScopeModelInfo> {
   const repo = validateModelScopeRepo(repoInput);
   const revision = validateModelScopeRevision(revisionInput);
-  const rawFiles = await msGetJson(
+  const rawFiles = await msRequestJson(
+    "GET",
     `/api/v1/models/${encodeRepo(repo)}/repo/files?Revision=${encodeURIComponent(revision)}&Recursive=true`,
+    undefined,
     options,
   );
   const info = parseModelScopeFiles(repo, revision, rawFiles);
 
   // The details endpoint adds licence and gated state; ignore failures here.
   try {
-    const rawDetails = await msGetJson(`/api/v1/models/${encodeRepo(repo)}`, options);
+    const rawDetails = await msRequestJson("GET", `/api/v1/models/${encodeRepo(repo)}`, undefined, options);
     const details = parseModelScopeDetails(rawDetails);
     if (details.license) info.license = details.license;
     if (details.gated) info.gated = details.gated;
