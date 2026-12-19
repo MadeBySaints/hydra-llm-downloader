@@ -1,0 +1,22 @@
+# dependencies
+node_modules/
+
+# agent worktrees
+.worktrees/
+
+# local runtime data (models, config, logs)
+hydra-data/
+*.part
+
+# local environment
+.env
+.env.local
+
+# build output
+dist/
+coverage/
+
+# editor / OS noise
+.DS_Store
+Thumbs.db
+*.log
