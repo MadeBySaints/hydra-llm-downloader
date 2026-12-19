@@ -1,7 +1,7 @@
 import { getConfig, type AppConfig } from "../core/config.ts";
 import { isInDocker } from "../core/mounts.ts";
 import { ollamaBaseUrl, unreachableHint } from "../providers/ollama.ts";
-import { isChatProvider, type ChatProvider } from "./store.ts";
+import { isChatProvider, type ChatProvider, type ChatSettings } from "./store.ts";
 
 /**
  * Chat backends: Ollama (native /api/chat) and any OpenAI-compatible local
@@ -200,16 +200,48 @@ export async function listChatBackends(
   };
 }
 
+// ---------------------------------------------------------------------------
+// Chat streaming (with optional model settings and workspace tools)
+// ---------------------------------------------------------------------------
+
 export interface ChatTurn {
   role: "user" | "assistant";
   content: string;
 }
+
+export interface ChatToolCall {
+  id: string;
+  name: string;
+  /** JSON string with the tool arguments. */
+  arguments: string;
+}
+
+export interface ChatToolSpec {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+}
+
+export type BackendTurn =
+  | { role: "system" | "user"; content: string }
+  | { role: "assistant"; content: string; toolCalls?: ChatToolCall[] }
+  | { role: "tool"; content: string; toolCallId: string; toolName: string };
+
+export type ChatRoundEvent =
+  | { type: "delta"; content: string }
+  | { type: "tool_calls"; calls: ChatToolCall[] }
+  | { type: "done"; finishReason: string | null };
 
 export interface OpenChatStreamOptions {
   config?: AppConfig;
   fetchImpl?: typeof fetch;
   signal?: AbortSignal;
   timeoutMs?: number;
+}
+
+export interface ChatRoundOptions extends OpenChatStreamOptions {
+  settings?: Partial<ChatSettings>;
+  tools?: ChatToolSpec[];
 }
 
 async function* readLines(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
@@ -238,6 +270,27 @@ async function* readLines(body: ReadableStream<Uint8Array>): AsyncGenerator<stri
       // ignore
     }
   }
+}
+
+/** Read Server-Sent Events and yield each complete `data:` payload. */
+async function* readSseData(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
+  let dataLines: string[] = [];
+  for await (const line of readLines(body)) {
+    if (line === "") {
+      if (dataLines.length) {
+        yield dataLines.join("\n");
+        dataLines = [];
+      }
+      continue;
+    }
+    if (line.startsWith(":")) continue;
+    if (line.startsWith("data:")) {
+      let value = line.slice(5);
+      if (value.startsWith(" ")) value = value.slice(1);
+      dataLines.push(value);
+    }
+  }
+  if (dataLines.length) yield dataLines.join("\n");
 }
 
 async function upstreamErrorDetail(response: Response): Promise<string> {
@@ -309,31 +362,122 @@ function releaseResponseSignal(response: Response): void {
   responseSignalKeepAlive.delete(response);
 }
 
+function parseArgumentsObject(raw: string): Record<string, unknown> {
+  try {
+    const parsed = JSON.parse(raw);
+    const record = asRecord(parsed);
+    if (record) return record;
+  } catch {
+    // fall through
+  }
+  return {};
+}
+
+function ollamaMessages(turns: BackendTurn[]): Array<Record<string, unknown>> {
+  return turns.map((turn) => {
+    if (turn.role === "tool") return { role: "tool", content: turn.content, tool_name: turn.toolName };
+    if (turn.role === "assistant") {
+      const message: Record<string, unknown> = { role: "assistant", content: turn.content };
+      if (turn.toolCalls && turn.toolCalls.length > 0) {
+        message.tool_calls = turn.toolCalls.map((call) => ({
+          function: { name: call.name, arguments: parseArgumentsObject(call.arguments) },
+        }));
+      }
+      return message;
+    }
+    return { role: turn.role, content: turn.content };
+  });
+}
+
+function openAiMessages(turns: BackendTurn[]): Array<Record<string, unknown>> {
+  return turns.map((turn) => {
+    if (turn.role === "tool") return { role: "tool", tool_call_id: turn.toolCallId, content: turn.content };
+    if (turn.role === "assistant") {
+      if (turn.toolCalls && turn.toolCalls.length > 0) {
+        return {
+          role: "assistant",
+          content: turn.content || null,
+          tool_calls: turn.toolCalls.map((call) => ({
+            id: call.id,
+            type: "function",
+            function: { name: call.name, arguments: call.arguments || "{}" },
+          })),
+        };
+      }
+      return { role: "assistant", content: turn.content };
+    }
+    return { role: turn.role, content: turn.content };
+  });
+}
+
+function toolDefinitions(tools: ChatToolSpec[] | undefined): Array<Record<string, unknown>> | null {
+  if (!tools || tools.length === 0) return null;
+  return tools.map((tool) => ({
+    type: "function",
+    function: { name: tool.name, description: tool.description, parameters: tool.parameters },
+  }));
+}
+
+/** Ollama generation options from chat settings. */
+export function ollamaOptionsFromSettings(settings: Partial<ChatSettings> | undefined): Record<string, number> {
+  const options: Record<string, number> = {};
+  if (!settings) return options;
+  if (typeof settings.temperature === "number") options.temperature = settings.temperature;
+  if (typeof settings.topP === "number") options.top_p = settings.topP;
+  if (typeof settings.topK === "number" && settings.topK > 0) options.top_k = settings.topK;
+  if (typeof settings.maxTokens === "number" && settings.maxTokens > 0) options.num_predict = settings.maxTokens;
+  if (typeof settings.contextSize === "number" && settings.contextSize > 0) options.num_ctx = settings.contextSize;
+  if (typeof settings.seed === "number") options.seed = settings.seed;
+  return options;
+}
+
+/** Standard OpenAI request fields from chat settings. Context size is not an OpenAI field. */
+export function openAiParamsFromSettings(settings: Partial<ChatSettings> | undefined): Record<string, number> {
+  const params: Record<string, number> = {};
+  if (!settings) return params;
+  if (typeof settings.temperature === "number") params.temperature = settings.temperature;
+  if (typeof settings.topP === "number") params.top_p = settings.topP;
+  if (typeof settings.maxTokens === "number" && settings.maxTokens > 0) params.max_tokens = settings.maxTokens;
+  if (typeof settings.seed === "number") params.seed = settings.seed;
+  return params;
+}
+
 /**
- * Open a streaming chat reply. Connection and HTTP errors throw ChatBackendError
- * before any text is yielded. The returned async iterable yields text deltas.
+ * Open one streaming chat round. Text deltas and tool calls are yielded as
+ * events, then a final `done` event with the finish reason. Connection and
+ * HTTP errors throw ChatBackendError before any event is yielded.
  */
-export async function openChatStream(
+export async function streamChatRound(
   providerInput: unknown,
   modelInput: unknown,
-  messages: ChatTurn[],
-  options: OpenChatStreamOptions = {},
-): Promise<AsyncIterable<string>> {
+  turns: BackendTurn[],
+  options: ChatRoundOptions = {},
+): Promise<AsyncIterable<ChatRoundEvent>> {
   if (!isChatProvider(providerInput)) throw new ChatBackendError('provider must be "ollama" or "llamacpp".', 400);
   const provider = providerInput;
   if (typeof modelInput !== "string" || !modelInput.trim()) throw new ChatBackendError("Pick a model first.", 400);
   const model = modelInput.trim();
   const config = options.config ?? getConfig();
   const fetchFn = options.fetchImpl ?? fetch;
+  const toolDefs = toolDefinitions(options.tools);
 
   if (provider === "ollama") {
     const base = ollamaBaseUrl(config);
+    const body: Record<string, unknown> = {
+      model,
+      messages: ollamaMessages(turns),
+      stream: true,
+    };
+    const generationOptions = ollamaOptionsFromSettings(options.settings);
+    if (Object.keys(generationOptions).length > 0) body.options = generationOptions;
+    if (toolDefs) body.tools = toolDefs;
+
     const response = await connect(
       `${base}/api/chat`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/x-ndjson" },
-        body: JSON.stringify({ model, messages, stream: true }),
+        body: JSON.stringify(body),
       },
       fetchFn,
       options,
@@ -350,14 +494,16 @@ export async function openChatStream(
       }
       throw new ChatBackendError(`Ollama answered HTTP ${response.status}.${detail ? ` ${detail}` : ""}`, 502);
     }
-    const body = response.body;
-    if (!body) {
+    const stream = response.body;
+    if (!stream) {
       releaseResponseSignal(response);
       throw new ChatBackendError("Ollama sent an empty response.", 502);
     }
     return (async function* () {
+      let finishReason: string | null = null;
+      let callCounter = 0;
       try {
-        for await (const line of readLines(body)) {
+        for await (const line of readLines(stream)) {
           const text = line.trim();
           if (!text) continue;
           let parsed: Record<string, unknown> | null = null;
@@ -371,10 +517,32 @@ export async function openChatStream(
             throw new ChatBackendError(`Ollama error: ${parsed.error.trim()}`, 502);
           }
           const message = asRecord(parsed.message);
-          const content = message && typeof message.content === "string" ? message.content : "";
-          if (content) yield content;
-          if (parsed.done === true) break;
+          if (message) {
+            const content = typeof message.content === "string" ? message.content : "";
+            if (content) yield { type: "delta", content };
+            if (Array.isArray(message.tool_calls) && message.tool_calls.length > 0) {
+              const calls: ChatToolCall[] = [];
+              for (const rawCall of message.tool_calls) {
+                const callRecord = asRecord(rawCall);
+                const fn = callRecord ? asRecord(callRecord.function) : null;
+                const name = fn && typeof fn.name === "string" ? fn.name : "";
+                if (!name) continue;
+                let args = "{}";
+                if (fn && typeof fn.arguments === "string") args = fn.arguments;
+                else if (fn && fn.arguments && typeof fn.arguments === "object") args = JSON.stringify(fn.arguments);
+                const id =
+                  callRecord && typeof callRecord.id === "string" && callRecord.id ? callRecord.id : `call_${callCounter++}`;
+                calls.push({ id, name, arguments: args });
+              }
+              if (calls.length > 0) yield { type: "tool_calls", calls };
+            }
+          }
+          if (parsed.done === true) {
+            if (typeof parsed.done_reason === "string" && parsed.done_reason) finishReason = parsed.done_reason;
+            break;
+          }
         }
+        yield { type: "done", finishReason };
       } finally {
         releaseResponseSignal(response);
       }
@@ -382,12 +550,20 @@ export async function openChatStream(
   }
 
   const base = resolveLlamacppUrl(config);
+  const body: Record<string, unknown> = {
+    model,
+    messages: openAiMessages(turns),
+    stream: true,
+    ...openAiParamsFromSettings(options.settings),
+  };
+  if (toolDefs) body.tools = toolDefs;
+
   const response = await connect(
     openAiEndpoint(base, "chat/completions"),
     {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-      body: JSON.stringify({ model, messages, stream: true }),
+      body: JSON.stringify(body),
     },
     fetchFn,
     options,
@@ -401,22 +577,38 @@ export async function openChatStream(
     }
     throw new ChatBackendError(`The chat server at ${base} answered HTTP ${response.status}.${detail ? ` ${detail}` : ""}`, 502);
   }
-  const body = response.body;
-  if (!body) {
+  const stream = response.body;
+  if (!stream) {
     releaseResponseSignal(response);
     throw new ChatBackendError(`The chat server at ${base} sent an empty response.`, 502);
   }
   return (async function* () {
+    let finishReason: string | null = null;
+    const pendingCalls = new Map<number, ChatToolCall>();
+    let nextIndex = 0;
+
+    const addCall = (rawCall: unknown, fallbackIndex: number): void => {
+      const callRecord = asRecord(rawCall);
+      if (!callRecord) return;
+      const fn = asRecord(callRecord.function);
+      let index = fallbackIndex;
+      if (typeof callRecord.index === "number" && Number.isInteger(callRecord.index) && callRecord.index >= 0) index = callRecord.index;
+      nextIndex = Math.max(nextIndex, index + 1);
+      const existing = pendingCalls.get(index) ?? { id: `call_${index}`, name: "", arguments: "" };
+      if (typeof callRecord.id === "string" && callRecord.id) existing.id = callRecord.id;
+      if (fn && typeof fn.name === "string" && fn.name) existing.name += fn.name;
+      if (fn && typeof fn.arguments === "string") existing.arguments += fn.arguments;
+      pendingCalls.set(index, existing);
+    };
+
     try {
-      for await (const line of readLines(body)) {
-        const text = line.trim();
-        if (!text || !text.startsWith("data:")) continue;
-        const payload = text.slice(5).trim();
-        if (!payload) continue;
-        if (payload === "[DONE]") break;
+      for await (const payload of readSseData(stream)) {
+        const trimmed = payload.trim();
+        if (!trimmed) continue;
+        if (trimmed === "[DONE]") break;
         let parsed: Record<string, unknown> | null = null;
         try {
-          parsed = asRecord(JSON.parse(payload));
+          parsed = asRecord(JSON.parse(trimmed));
         } catch {
           continue;
         }
@@ -427,13 +619,53 @@ export async function openChatStream(
         }
         const choices = Array.isArray(parsed.choices) ? parsed.choices : [];
         const choice = asRecord(choices[0]);
-        const delta = choice ? asRecord(choice.delta) : null;
-        const message = choice ? asRecord(choice.message) : null;
-        const content = typeof delta?.content === "string" ? delta.content : typeof message?.content === "string" ? message.content : "";
-        if (content) yield content;
+        if (!choice) continue;
+        if (typeof choice.finish_reason === "string" && choice.finish_reason) finishReason = choice.finish_reason;
+
+        const delta = asRecord(choice.delta);
+        const content = typeof delta?.content === "string" ? delta.content : "";
+        if (content) yield { type: "delta", content };
+        if (delta && Array.isArray(delta.tool_calls)) {
+          for (const rawCall of delta.tool_calls) addCall(rawCall, nextIndex);
+        }
+        // Some servers send a complete message with tool calls instead of deltas.
+        const message = asRecord(choice.message);
+        if (message) {
+          const messageContent = typeof message.content === "string" ? message.content : "";
+          if (messageContent) yield { type: "delta", content: messageContent };
+          if (Array.isArray(message.tool_calls)) {
+            for (const rawCall of message.tool_calls) addCall(rawCall, nextIndex);
+          }
+        }
       }
+
+      const calls = [...pendingCalls.entries()]
+        .sort((a, b) => a[0] - b[0])
+        .map(([, call]) => call)
+        .filter((call) => call.name.length > 0);
+      if (calls.length > 0) yield { type: "tool_calls", calls };
+      yield { type: "done", finishReason };
     } finally {
       releaseResponseSignal(response);
+    }
+  })();
+}
+
+/**
+ * Compatibility wrapper: open a streaming chat reply and yield only text
+ * deltas. Tool calls are ignored. The HTTP errors are thrown before iteration.
+ */
+export async function openChatStream(
+  providerInput: unknown,
+  modelInput: unknown,
+  messages: ChatTurn[],
+  options: OpenChatStreamOptions = {},
+): Promise<AsyncIterable<string>> {
+  const turns: BackendTurn[] = messages.map((message) => ({ role: message.role, content: message.content }));
+  const events = await streamChatRound(providerInput, modelInput, turns, options);
+  return (async function* () {
+    for await (const event of events) {
+      if (event.type === "delta") yield event.content;
     }
   })();
 }

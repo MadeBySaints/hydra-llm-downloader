@@ -39,6 +39,48 @@ export async function mount(root, hydra) {
       </div>`).join("");
   }
 
+  function diskOwner(volume) {
+    const volumes = (system.disks || []).slice().sort((a, b) => String(b.path).length - String(a.path).length);
+    const dir = String(system.dataDir || "").replace(/\\/g, "/");
+    const norm = (value) => String(value || "").replace(/\\/g, "/").replace(/\/+$/, "") || "/";
+    const target = norm(dir);
+    const best = volumes.find((candidate) => {
+      const root = norm(candidate.path);
+      if (root === "/") return target.startsWith("/");
+      return target === root || target.startsWith(`${root}/`);
+    });
+    return Boolean(best && norm(best.path) === norm(volume.path));
+  }
+
+  function renderDisks() {
+    const disks = Array.isArray(system.disks) ? system.disks : [];
+    const rows = disks.map((volume) => {
+      const total = Number(volume.totalGB) || 0;
+      const free = Number(volume.freeGB) || 0;
+      const used = Number.isFinite(Number(volume.usedGB)) ? Number(volume.usedGB) : Math.max(0, total - free);
+      const usedPercent = total > 0 ? Math.min(100, Math.max(0, Math.round((used / total) * 100))) : 0;
+      const holdsData = diskOwner(volume);
+      return `
+        <div class="disk-row">
+          <div class="disk-row-head">
+            <span class="disk-label">${escapeHtml(volume.label || volume.path)}</span>
+            ${holdsData ? `<span class="badge badge-info">holds data folder</span>` : ""}
+            <span class="disk-free">${escapeHtml(formatGB(free))} free of ${escapeHtml(formatGB(total))}</span>
+          </div>
+          <div class="disk-bar" role="progressbar" aria-label="Space used on ${escapeHtml(volume.label || volume.path)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${usedPercent}"><span style="width:${usedPercent}%"></span></div>
+          <div class="disk-meta muted small"><code>${escapeHtml(volume.path)}</code> · ${escapeHtml(formatGB(used))} used (${usedPercent}%) · ${escapeHtml(formatGB(free))} free</div>
+        </div>`;
+    }).join("");
+    return `
+      <section class="card stat-card stat-card-wide">
+        <header class="card-head">
+          <h3 class="stat-label">Disks and volumes</h3>
+          <span class="badge badge-ok">measured</span>
+        </header>
+        ${disks.length ? `<div class="disk-list">${rows}</div>` : `<p class="stat-meta">No disks were visible to the app. In Docker, mount a folder to see its disk here.</p>`}
+      </section>`;
+  }
+
   function renderStats() {
     const cpu = system.cpu;
     const ram = system.ram;
@@ -93,6 +135,8 @@ export async function mount(root, hydra) {
           <div class="stat-value stat-value-small">${system.inDocker ? "Docker container" : "Local process"}</div>
           <p class="stat-meta">Sees: ${escapeHtml(system.os)} / ${escapeHtml(system.arch)}<br>Host OS: ${hostOS}</p>
         </section>
+
+        ${renderDisks()}
       </div>`;
   }
 

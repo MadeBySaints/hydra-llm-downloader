@@ -8,6 +8,8 @@
 # local data and secrets
 hydra-data
 hydra-data-*
+hydrallmstudio-data
+hydrallmstudio-data-*
 *.part
 *.log
 .env

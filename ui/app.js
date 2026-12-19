@@ -1,7 +1,7 @@
 import { mount as mountFolders } from "./folders.js";
 import { mount as mountSystem } from "./system.js";
 
-const PANEL_IDS = ["chat", "models", "downloads", "folders", "install", "system"];
+const PANEL_IDS = ["chat", "models", "library", "downloads", "folders", "install", "system", "backup"];
 
 // Optional modules are added by later milestones. A module that is missing is
 // skipped silently. Each module exports mount(rootElement, hydra).
@@ -9,6 +9,8 @@ const OPTIONAL_MODULES = [
   { name: "chat", rootId: "chat-root" },
   { name: "install", rootId: "install-root" },
   { name: "models", rootId: "models-root" },
+  { name: "library", rootId: "library-root" },
+  { name: "backup", rootId: "backup-root" },
   { name: "downloads", rootId: "downloads-root" },
   { name: "ollama", rootId: "ollama-root" },
   { name: "suggestions", rootId: "suggestions-root" },
@@ -73,10 +75,13 @@ function formatMBps(value) {
 // ---------------------------------------------------------------------------
 
 async function api(path, options = {}) {
+  const method = options.method || "GET";
   const headers = { Accept: "application/json", ...(options.headers || {}) };
-  const init = { method: options.method || "GET", headers };
-  if (options.body !== undefined) {
+  if (method !== "GET" && method !== "HEAD" && !headers["Content-Type"]) {
     headers["Content-Type"] = "application/json";
+  }
+  const init = { method, headers };
+  if (options.body !== undefined) {
     init.body = typeof options.body === "string" ? options.body : JSON.stringify(options.body);
   }
   if (options.signal) init.signal = options.signal;
@@ -85,7 +90,7 @@ async function api(path, options = {}) {
   try {
     response = await fetch(path, init);
   } catch {
-    throw new Error("Could not reach the Hydra server. Is it still running?");
+    throw new Error("Could not reach the HydraLLMStudio server. Is it still running?");
   }
 
   const text = await response.text();

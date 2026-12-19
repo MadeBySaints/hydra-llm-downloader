@@ -23,6 +23,7 @@ function system(overrides: Partial<SystemInfo> = {}): SystemInfo {
     ram: { totalGB: 16, cgroupLimited: false, source: "host" },
     gpus: [],
     disk: { path: "C:/data", freeGB: 100, totalGB: 500 },
+    disks: [{ path: "C:/", label: "C:", freeGB: 100, totalGB: 500, usedGB: 400 }],
     overridesApplied: [],
     ...overrides,
   };

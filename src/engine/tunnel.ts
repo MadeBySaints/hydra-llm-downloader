@@ -202,7 +202,7 @@ export async function startTunnel(options: TunnelOptions): Promise<TunnelServer>
         if (ended) return;
         connected = true;
         clearTimeout(connectTimer);
-        client.write("HTTP/1.1 200 Connection Established\r\nProxy-Agent: hydra-llm-downloader\r\n\r\n");
+        client.write("HTTP/1.1 200 Connection Established\r\nProxy-Agent: hydrallmstudio/0.2\r\n\r\n");
         if (rest.length > 0) upstream.write(rest);
         client.pipe(upstream);
         client.resume();

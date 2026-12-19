@@ -1,15 +1,17 @@
 {
-  "name": "hydra-llm-downloader",
-  "version": "0.1.0",
+  "name": "hydrallmstudio",
+  "version": "0.2.0",
   "private": true,
-  "description": "Local app (optional Docker) to download local LLMs with bandwidth limits, per-provider folders and harness checks.",
+  "description": "HydraLLMStudio: local app (optional Docker) to download local LLMs, browse model libraries, chat with per-chat settings and workspaces, and back up your data.",
   "license": "MIT",
   "type": "module",
   "scripts": {
     "start": "bun src/server.ts",
     "dev": "bun --watch src/server.ts",
     "test": "bun test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:exe": "bun scripts/build-exe.ts",
+    "build:installer": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build-installer.ps1"
   },
   "devDependencies": {
     "@types/bun": "^1.5.0",

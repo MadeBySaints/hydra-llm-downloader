@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { isAbsolute, resolve } from "node:path";
 
 export const PROVIDER_IDS = ["huggingface", "ollama", "llamacpp", "modelscope"] as const;
@@ -93,10 +94,47 @@ export function normalizeFolderPath(input: string): string {
   return out;
 }
 
+/** True when the running file is the packaged HydraLLMStudio exe/binary. */
+export function isPackagedExecutable(execPath: string = process.execPath): boolean {
+  const base = String(execPath || "").replace(/\\/g, "/").split("/").pop()?.toLowerCase() ?? "";
+  return base === "hydrallmstudio.exe" || base === "hydrallmstudio";
+}
+
+function cleanAbsolute(label: string): string {
+  let out = toPosixPath(label.trim()).replace(/\/+$/, "");
+  if (out === "") out = "/";
+  if (/^[A-Za-z]:$/.test(out)) out += "/";
+  return out;
+}
+
+/**
+ * Per-user data folder for the packaged app, so the install folder stays
+ * read-only and updates do not touch user data.
+ */
+export function userDataDir(
+  options: { platform?: NodeJS.Platform; env?: Record<string, string | undefined>; home?: string } = {},
+): string {
+  const platform = options.platform ?? process.platform;
+  const env = options.env ?? process.env;
+  const home = options.home ?? homedir();
+  if (platform === "win32") {
+    const local = env.LOCALAPPDATA?.trim();
+    const base = local ? cleanAbsolute(local) : joinPosix(cleanAbsolute(home), "AppData/Local");
+    return joinPosix(base, "HydraLLMStudio");
+  }
+  if (platform === "darwin") {
+    return joinPosix(cleanAbsolute(home), "Library/Application Support/HydraLLMStudio");
+  }
+  const xdg = env.XDG_DATA_HOME?.trim();
+  const base = xdg ? cleanAbsolute(xdg) : joinPosix(cleanAbsolute(home), ".local/share");
+  return joinPosix(base, "hydrallmstudio");
+}
+
 export function getDataDir(): string {
   const raw = process.env.HYDRA_DATA_DIR?.trim();
-  const dir = raw && raw.length > 0 ? raw : "./hydra-data";
-  return toPosixPath(resolve(dir));
+  if (raw && raw.length > 0) return toPosixPath(resolve(raw));
+  if (isPackagedExecutable()) return userDataDir();
+  return toPosixPath(resolve("./hydrallmstudio-data"));
 }
 
 export function getConfigPath(): string {
@@ -374,7 +412,7 @@ export function resetConfigCache(): void {
 
 function ensureDataDir(): string {
   const dir = getDataDir();
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
   return dir;
 }
 
@@ -419,7 +457,7 @@ function persist(config: AppConfig): void {
   const path = joinPosix(dataDir, "config.json");
   const tmp = `${path}.tmp-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
   try {
-    writeFileSync(tmp, `${JSON.stringify(config, null, 2)}\n`, "utf8");
+    writeFileSync(tmp, `${JSON.stringify(config, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
     renameSync(tmp, path);
   } catch (error) {
     try {
@@ -436,6 +474,14 @@ export function updateConfig(patch: unknown): AppConfig {
   const next = applyConfigPatch(getConfig(), patch);
   persist(next);
   return next;
+}
+
+/** Replace the saved config with another config object (backup restore). Secrets sanitize to defaults. */
+export function replaceConfig(raw: unknown): AppConfig {
+  const dataDir = ensureDataDir();
+  const config = sanitizeStoredConfig(raw, dataDir);
+  persist(config);
+  return config;
 }
 
 export function setProviderFolder(provider: string, folderPath: string): AppConfig {

@@ -6,6 +6,7 @@ node_modules/
 
 # local runtime data (models, config, logs)
 hydra-data/
+hydrallmstudio-data/
 *.part
 
 # local environment

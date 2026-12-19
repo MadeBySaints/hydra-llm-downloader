@@ -1,4 +1,5 @@
 import type { Route } from "./base.ts";
+import { backupRoutes } from "./backups.ts";
 import { chatRoutes } from "./chat.ts";
 import { configRoutes } from "./config.ts";
 import { downloadRoutes } from "./downloads.ts";
@@ -7,6 +8,8 @@ import { harnessRoutes } from "./harness.ts";
 import { healthRoutes } from "./health.ts";
 import { huggingFaceRoutes } from "./huggingface.ts";
 import { installRoutes } from "./install.ts";
+import { libraryRoutes } from "./library.ts";
+import { llamaServerRoutes } from "./llama-server.ts";
 import { lookupRoutes } from "./lookups.ts";
 import { modelScopeRoutes } from "./modelscope.ts";
 import { ollamaRoutes } from "./ollama.ts";
@@ -30,4 +33,7 @@ export const routes: Route[] = [
   ...ollamaRoutes,
   ...chatRoutes,
   ...installRoutes,
+  ...libraryRoutes,
+  ...llamaServerRoutes,
+  ...backupRoutes,
 ];

@@ -1,10 +1,10 @@
-name: hydra-llm-downloader
+name: hydrallmstudio
 
 services:
   hydra:
     build:
       context: .
-    image: hydra-llm-downloader:local
+    image: hydrallmstudio:local
     # No fixed container_name: several compose projects can run side by side.
     ports:
       # Local only. Never publish this port to the internet; the app has no login.
@@ -13,7 +13,7 @@ services:
       # Inside the container the app always uses /data for config and default folders.
       HYDRA_DATA_DIR: /data
       # Real host path(s) shown in the UI and in copy-paste commands.
-      HYDRA_MOUNTS: "${HYDRA_MOUNTS:-/data=${HYDRA_DATA_DIR:-./hydra-data}}"
+      HYDRA_MOUNTS: "${HYDRA_MOUNTS:-/data=${HYDRA_DATA_DIR:-./hydrallmstudio-data}}"
       HYDRA_HOST_OS: "${HYDRA_HOST_OS:-}"
       # Where the app reaches Ollama. The bundled profile service is http://ollama:11434.
       # To use an Ollama on your host instead, set HYDRA_OLLAMA_URL=http://host.docker.internal:11434
@@ -28,7 +28,7 @@ services:
       HYDRA_HF_LOOKUPS_PER_MIN: "${HYDRA_HF_LOOKUPS_PER_MIN:-30}"
       HYDRA_MODELSCOPE_LOOKUPS_PER_MIN: "${HYDRA_MODELSCOPE_LOOKUPS_PER_MIN:-20}"
     volumes:
-      - "${HYDRA_DATA_DIR:-./hydra-data}:/data"
+      - "${HYDRA_DATA_DIR:-./hydrallmstudio-data}:/data"
     read_only: true
     tmpfs:
       - /tmp
@@ -59,7 +59,7 @@ services:
       HTTPS_PROXY: http://hydra:8888
       NO_PROXY: localhost,127.0.0.1,hydra,ollama
     volumes:
-      - "${HYDRA_DATA_DIR:-./hydra-data}:/data"
+      - "${HYDRA_DATA_DIR:-./hydrallmstudio-data}:/data"
     expose:
       - "11434"
     depends_on:
