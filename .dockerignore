@@ -1,0 +1,28 @@
+# version control and agents
+.git
+.gitignore
+.gitattributes
+.worktrees
+.github
+
+# local data and secrets
+hydra-data
+hydra-data-*
+*.part
+*.log
+.env
+.env.*
+!.env.example
+
+# docs and tests are not needed in the image
+docs
+tests
+PLAN.md
+README.md
+SECURITY.md
+CONTRIBUTING.md
+
+# dependencies and build output
+node_modules
+coverage
+dist

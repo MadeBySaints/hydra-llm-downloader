@@ -1,0 +1,53 @@
+export class HttpError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status = 400) {
+    super(message);
+    this.name = "HttpError";
+    this.status = status;
+  }
+}
+
+export interface RouteContext {
+  req: Request;
+  url: URL;
+  params: Record<string, string>;
+}
+
+export type RouteHandler = (context: RouteContext) => Response | Promise<Response>;
+
+export interface Route {
+  method: string;
+  /** Path template, for example "/api/folders/:provider". */
+  path: string;
+  handler: RouteHandler;
+}
+
+export function json(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+export function errorJson(message: string, status = 400): Response {
+  return json({ error: message }, status);
+}
+
+export async function readJsonBody(req: Request): Promise<unknown> {
+  let text: string;
+  try {
+    text = await req.text();
+  } catch {
+    throw new HttpError("Could not read the request body.", 400);
+  }
+  if (!text.trim()) throw new HttpError("Request body is empty.", 400);
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new HttpError("Request body must be valid JSON.", 400);
+  }
+}
