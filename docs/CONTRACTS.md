@@ -488,3 +488,68 @@ Errors are `{ error }` with status 400, 404, 502, 503 or 504.
 - `GET /api/suggestions` runs `probeSystem()` (so manual overrides in `systemOverrides` apply) and returns the `recommendModels` result. 500 `{ error }` only when the probe fails.
 - `ui/suggestions.js` mounts into `#suggestions-root` above the Models panel: memory and disk summary, the top 4 suggestions (with Show all), rating badges, fit lines and a **Download** button that queues the model files through `POST /api/huggingface/downloads` and switches to `#downloads`. It reloads when config changes (for example after System overrides are saved) and has a Refresh button.
 - `ui/models.js` now has a provider switch (Hugging Face | ModelScope) in the Models header. Search, model files, downloads and the token form use `/api/huggingface/*` or `/api/modelscope/*` and `/api/providers/<provider>/token` according to the selected provider. Switching providers resets search results and detail. CSS is at the end of `ui/styles.css` under the M4 header (`.hf-provider-*`, `.sg-*` classes).
+
+## 13. M5 additions: model browser and lookup rate limiting
+
+### Lookup gate (`src/providers/lookup.ts`)
+
+- Every outbound metadata lookup (search/browse, model details and file lists) goes through one shared `LookupGate` per provider: `huggingface` and `modelscope`. File downloads do not use the gate; they keep the bandwidth limiter.
+- Token bucket: `limitPerMinute` with a `burst` capacity. Defaults: Hugging Face 30/min, burst 10; ModelScope 20/min, burst 8. Override with `HYDRA_HF_LOOKUPS_PER_MIN` and `HYDRA_MODELSCOPE_LOOKUPS_PER_MIN` (whole number >= 1; `burst = min(limit, default burst)`). The env is read on first use; invalid values fall back to the default.
+- When no token is free, a lookup waits in FIFO order. If the estimated wait is over 15 s, the gate rejects with `LookupBusyError` (HTTP 429). A lookup slot is used once per gate call, also when one model info lookup makes two upstream requests (files plus details or tree fallback).
+- Cache: successful answers live in memory for 5 minutes (search/browse pages) or 10 minutes (model info), up to 300 entries per provider (least recently used entries leave first). Cache keys include the provider base URL, a 12-character SHA-256 tag of the auth token (never the token itself) and all query parameters, so adding or removing a token misses old entries. Cached answers return at once and use no slot. Errors are never cached.
+- Single-flight: concurrent lookups for the same key share one upstream call.
+- Unit tests that pass a custom `fetchImpl` bypass the gate.
+
+### Browse and search routes
+
+`GET /api/huggingface/search?q=&gguf=1&limit=20&sort=downloads&cursor=`
+
+- `q` may be empty or missing: Hydra then browses popular models and sends no `search` parameter to Hugging Face.
+- `sort`: `downloads` (default), `likes`, `trending` (HF `trendingScore`), `recent` (HF `lastModified`). Other values: 400.
+- `limit`: 1..50, default 20. `cursor`: opaque token from `nextCursor` of the previous page, at most 2000 characters, no control characters; sent upstream as the `cursor` parameter.
+- Returns `{ models: [...], nextCursor: string | null }`. `nextCursor` comes from the `Link: <...>; rel="next"` response header of Hugging Face.
+
+`GET /api/modelscope/search?q=&gguf=1&limit=20&page=1`
+
+- `q` may be empty or missing: Hydra then browses models (`Name: ""`).
+- `limit`: 1..50, default 20. `page`: 1..1000, default 1 (sent as `PageNumber`). Sort order is ModelScope's default (`SortBy: "Default"`); there is no sort parameter.
+- The GGUF filter runs after the lookup, so a page can contain fewer than `limit` models. `hasMore` is `page * limit < total` when `TotalCount` is present, else whether a full raw page came back.
+- Returns `{ models: [...], page, pageSize, total: number | null, hasMore }`. `total` is ModelScope's `TotalCount`.
+
+### Rate limit error
+
+When a lookup cannot get a slot in time, both search routes, both model routes and the download routes answer:
+
+- HTTP 429, header `Retry-After: <seconds>`, body `{ "error": "Lookup limit for <provider> reached to avoid spamming the service. Try again in <n> s.", "retryAfterSeconds": <n> }`.
+
+### `GET /api/lookups`
+
+Returns the current gate state for each provider:
+
+```json
+{
+  "providers": {
+    "huggingface": {
+      "label": "Hugging Face",
+      "limitPerMinute": 30,
+      "burst": 10,
+      "available": 9,
+      "queued": 0,
+      "nextSlotInSeconds": 0,
+      "cachedLookups": 4,
+      "upstreamLookups": 2,
+      "cacheEntries": 2,
+      "searchCacheMinutes": 5,
+      "modelCacheMinutes": 10,
+      "limitEnvVar": "HYDRA_HF_LOOKUPS_PER_MIN"
+    },
+    "modelscope": {}
+  }
+}
+```
+
+### UI (`ui/models.js`)
+
+- The Models panel browses automatically: one page of popular models for the active provider (empty query = browse). Typing a query and pressing Search searches instead. The sort select (Most downloads, Trending, Most likes, Recently updated) applies to Hugging Face; it is disabled for ModelScope, which has only its default order.
+- **Load more** appends the next page (HF cursor, ModelScope `page + 1`) and skips duplicate ids. **GGUF only** is sent as `gguf=1`; for ModelScope a note explains that filtering happens after the lookup, and the UI asks for 50 raw items per page so enough GGUF models remain.
+- A lookup note under the search row shows the active provider's limit, free slots now and cache minutes from `/api/lookups`; it refreshes after every lookup. 429 errors appear as a notice with the server message, which includes the wait time. CSS is at the end of `ui/styles.css` under the M5 header (`.hf-sort-select`, `.hf-lookup-note`, `.hf-more`, `.hf-end-note`).

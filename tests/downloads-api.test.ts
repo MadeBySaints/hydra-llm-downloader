@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { createApp } from "../src/app.ts";
 import { resetConfigCache } from "../src/core/config.ts";
 import { resetDownloadManagerForTests } from "../src/engine/queue.ts";
+import { resetLookupGatesForTests } from "../src/providers/lookup.ts";
 
 const TOKEN = "hf_super-secret-token-1234";
 
@@ -286,6 +287,10 @@ afterAll(() => {
   if (tempDir) rmSync(tempDir, { recursive: true, force: true });
 });
 
+beforeEach(() => {
+  resetLookupGatesForTests();
+});
+
 describe("Hugging Face routes", () => {
   test("search validates input and passes the filters to huggingface", async () => {
     const result = await getJson("/api/huggingface/search?q=demo&gguf=1&limit=5");
@@ -301,8 +306,14 @@ describe("Hugging Face routes", () => {
     expect(noFilter.status).toBe(200);
     expect(lastSearchUrl).not.toContain("filter=gguf");
 
-    expect((await getJson("/api/huggingface/search?q=")).status).toBe(400);
-    expect((await getJson("/api/huggingface/search")).status).toBe(400);
+    // An empty query browses popular models: no search parameter goes upstream.
+    const browse = await getJson("/api/huggingface/search?q=");
+    expect(browse.status).toBe(200);
+    expect(lastSearchUrl).not.toContain("search=");
+    expect(lastSearchUrl).toContain("sort=downloads");
+    const browseNoQuery = await getJson("/api/huggingface/search");
+    expect(browseNoQuery.status).toBe(200);
+    expect(lastSearchUrl).not.toContain("search=");
     expect((await getJson("/api/huggingface/search?q=demo&limit=999")).status).toBe(400);
     expect((await getJson("/api/huggingface/search?q=demo&limit=abc")).status).toBe(400);
   });

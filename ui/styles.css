@@ -2115,3 +2115,33 @@ textarea:disabled {
     flex: 1 1 0;
   }
 }
+
+/* ==========================================================================
+   M5: Model browser: sort control, lookup limit note, load more
+   ========================================================================== */
+
+.hf-sort-select {
+  flex: 0 1 auto;
+  min-width: 150px;
+}
+
+.hf-sort-select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.hf-lookup-note {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.hf-more {
+  display: flex;
+  justify-content: center;
+  padding: 4px 0 2px;
+}
+
+.hf-end-note {
+  text-align: center;
+  margin: 2px 0 0;
+}

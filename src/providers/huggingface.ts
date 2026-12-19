@@ -1,4 +1,5 @@
 import { getConfig, type AppConfig } from "../core/config.ts";
+import { MODEL_CACHE_TTL_MS, SEARCH_CACHE_TTL_MS, getLookupGate, tokenKeyPart } from "./lookup.ts";
 
 export const HF_DEFAULT_BASE = "https://huggingface.co";
 export const HF_USER_AGENT = "hydra-llm-downloader/0.1";
@@ -446,7 +447,10 @@ function mapUpstreamStatus(status: number): HuggingFaceError {
   return new HuggingFaceError(`huggingface.co returned HTTP ${status}.`, 502);
 }
 
-async function hfGetJson(pathAndQuery: string, options: HfRequestOptions = {}): Promise<unknown> {
+async function hfGetJsonFull(
+  pathAndQuery: string,
+  options: HfRequestOptions = {},
+): Promise<{ data: unknown; link: string | null }> {
   const fetchFn = options.fetchImpl ?? fetch;
   const base = (options.baseUrl ?? hfBaseUrl()).replace(/\/+$/, "");
   const token = options.token !== undefined ? options.token : getHfToken();
@@ -478,8 +482,9 @@ async function hfGetJson(pathAndQuery: string, options: HfRequestOptions = {}): 
       throw mapUpstreamStatus(response.status);
     }
 
+    const link = response.headers.get("link");
     try {
-      return await response.json();
+      return { data: await response.json(), link };
     } catch {
       throw new HuggingFaceError("huggingface.co sent an unexpected answer.", 502);
     }
@@ -488,17 +493,63 @@ async function hfGetJson(pathAndQuery: string, options: HfRequestOptions = {}): 
   }
 }
 
+async function hfGetJson(pathAndQuery: string, options: HfRequestOptions = {}): Promise<unknown> {
+  return (await hfGetJsonFull(pathAndQuery, options)).data;
+}
+
+export type HfModelSort = "downloads" | "likes" | "trending" | "recent";
+
+export const HF_SORT_PARAMS: Record<HfModelSort, string> = {
+  downloads: "downloads",
+  likes: "likes",
+  trending: "trendingScore",
+  recent: "lastModified",
+};
+
 export interface SearchModelsOptions extends HfRequestOptions {
   ggufOnly?: boolean;
   limit?: number;
+  /** Sort order. Defaults to "downloads". */
+  sort?: HfModelSort;
+  /** Opaque cursor from a previous page's nextCursor. */
+  cursor?: string;
+  /** Allow an empty query to browse popular models. */
+  browse?: boolean;
 }
 
-/** Search models on huggingface.co, most downloaded first. */
-export async function searchModels(queryInput: unknown, options: SearchModelsOptions = {}): Promise<HfSearchResult[]> {
-  if (typeof queryInput !== "string" || !queryInput.trim()) {
+export interface HfSearchPage {
+  models: HfSearchResult[];
+  nextCursor: string | null;
+}
+
+/** Read the next-page cursor from a Hugging Face Link header. */
+export function parseNextCursor(linkHeader: string | null): string | null {
+  if (!linkHeader) return null;
+  const match = /<([^>]+)>;\s*rel="next"/i.exec(linkHeader);
+  if (!match) return null;
+  try {
+    const url = new URL(match[1]!, HF_DEFAULT_BASE);
+    const cursor = url.searchParams.get("cursor");
+    if (!cursor || cursor.length > 2000) return null;
+    return cursor;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Search or browse models on huggingface.co. One page of results plus the
+ * cursor for the next page. Goes through the shared lookup gate (rate limit,
+ * cache, single-flight) unless a custom fetchImpl is passed by a unit test.
+ */
+export async function searchModelsPage(queryInput: unknown, options: SearchModelsOptions = {}): Promise<HfSearchPage> {
+  if (typeof queryInput !== "string") {
     throw new HuggingFaceError("Enter a search term, for example \"qwen gguf\".", 400);
   }
   const query = queryInput.trim();
+  if (!query && options.browse !== true) {
+    throw new HuggingFaceError("Enter a search term, for example \"qwen gguf\".", 400);
+  }
   if (query.length > 200) throw new HuggingFaceError("Search term is too long (200 characters max).", 400);
 
   let limit = 20;
@@ -509,32 +560,67 @@ export async function searchModels(queryInput: unknown, options: SearchModelsOpt
     limit = Math.floor(options.limit);
   }
 
-  const params = new URLSearchParams({
-    search: query,
-    limit: String(limit),
-    sort: "downloads",
-    direction: "-1",
-  });
-  if (options.ggufOnly) params.set("filter", "gguf");
+  const sort = options.sort ?? "downloads";
+  if (!(sort in HF_SORT_PARAMS)) {
+    throw new HuggingFaceError("sort must be downloads, likes, trending or recent.", 400);
+  }
 
-  const raw = await hfGetJson(`/api/models?${params.toString()}`, options);
-  return parseSearchResults(raw);
+  let cursor: string | null = null;
+  if (options.cursor !== undefined && options.cursor !== null && options.cursor !== "") {
+    if (typeof options.cursor !== "string" || options.cursor.length > 2000 || /[\u0000-\u001f\u007f]/.test(options.cursor)) {
+      throw new HuggingFaceError("Invalid cursor.", 400);
+    }
+    cursor = options.cursor;
+  }
+
+  const params = new URLSearchParams();
+  if (query) params.set("search", query);
+  params.set("limit", String(limit));
+  params.set("sort", HF_SORT_PARAMS[sort]);
+  params.set("direction", "-1");
+  if (options.ggufOnly) params.set("filter", "gguf");
+  if (cursor) params.set("cursor", cursor);
+
+  const work = async (): Promise<HfSearchPage> => {
+    const { data, link } = await hfGetJsonFull(`/api/models?${params.toString()}`, options);
+    return { models: parseSearchResults(data), nextCursor: parseNextCursor(link) };
+  };
+  if (options.fetchImpl) return work();
+
+  const token = options.token !== undefined ? options.token : getHfToken();
+  const base = (options.baseUrl ?? hfBaseUrl()).replace(/\/+$/, "");
+  const key = `hf:search:${base}:${tokenKeyPart(token)}:${query}|${options.ggufOnly === true ? 1 : 0}|${limit}|${sort}|${cursor ?? ""}`;
+  return getLookupGate("huggingface").run(key, work, SEARCH_CACHE_TTL_MS);
+}
+
+/** Search models on huggingface.co. Returns one page of results. */
+export async function searchModels(queryInput: unknown, options: SearchModelsOptions = {}): Promise<HfSearchResult[]> {
+  return (await searchModelsPage(queryInput, options)).models;
 }
 
 /** Model details and file list (sizes, SHA-256 for LFS files, GGUF info). */
 export async function getModelInfo(repoInput: unknown, revisionInput?: unknown, options: HfRequestOptions = {}): Promise<HfModelInfo> {
   const repo = validateRepo(repoInput);
   const revision = validateRevision(revisionInput);
-  const raw = await hfGetJson(`/api/models/${encodeRepo(repo)}?blobs=true`, options);
-  const info = parseModelInfo(repo, revision, raw);
 
-  if (info.files.length === 0 || info.files.some((file) => file.size <= 0)) {
-    try {
-      const tree = await hfGetJson(`/api/models/${encodeRepo(repo)}/tree/${encodePath(revision)}?recursive=true`, options);
-      mergeTreeIntoInfo(info, tree);
-    } catch (error) {
-      if (info.files.length === 0) throw error;
+  const work = async (): Promise<HfModelInfo> => {
+    const raw = await hfGetJson(`/api/models/${encodeRepo(repo)}?blobs=true`, options);
+    const info = parseModelInfo(repo, revision, raw);
+
+    if (info.files.length === 0 || info.files.some((file) => file.size <= 0)) {
+      try {
+        const tree = await hfGetJson(`/api/models/${encodeRepo(repo)}/tree/${encodePath(revision)}?recursive=true`, options);
+        mergeTreeIntoInfo(info, tree);
+      } catch (error) {
+        if (info.files.length === 0) throw error;
+      }
     }
-  }
-  return info;
+    return info;
+  };
+  if (options.fetchImpl) return work();
+
+  const token = options.token !== undefined ? options.token : getHfToken();
+  const base = (options.baseUrl ?? hfBaseUrl()).replace(/\/+$/, "");
+  const key = `hf:model:${base}:${tokenKeyPart(token)}:${repo}|${revision}`;
+  return getLookupGate("huggingface").run(key, work, MODEL_CACHE_TTL_MS);
 }

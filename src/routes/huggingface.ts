@@ -9,18 +9,39 @@ import {
   maskToken,
   modelDirectory,
   sanitizeRepoFilePath,
-  searchModels,
+  searchModelsPage,
   targetPathForFile,
   validateRepo,
   validateRevision,
+  type HfModelSort,
 } from "../providers/huggingface.ts";
+import { LookupBusyError } from "../providers/lookup.ts";
 import { HttpError, json, readJsonBody, type Route } from "./base.ts";
 
 const MAX_FILES_PER_REQUEST = 100;
 
 function toHttpError(error: unknown): never {
   if (error instanceof HuggingFaceError) throw new HttpError(error.message, error.status);
+  if (error instanceof LookupBusyError) {
+    throw new HttpError(error.message, 429, { "Retry-After": String(error.retryAfterSeconds) }, { retryAfterSeconds: error.retryAfterSeconds });
+  }
   throw error;
+}
+
+const HF_SORT_VALUES: HfModelSort[] = ["downloads", "likes", "trending", "recent"];
+
+function parseSort(raw: string | null): HfModelSort | undefined {
+  if (raw === null || raw === "") return undefined;
+  if (!(HF_SORT_VALUES as string[]).includes(raw)) {
+    throw new HttpError("sort must be downloads, likes, trending or recent.", 400);
+  }
+  return raw as HfModelSort;
+}
+
+function parseCursor(raw: string | null): string | undefined {
+  if (raw === null || raw === "") return undefined;
+  if (raw.length > 2000 || /[\u0000-\u001f\u007f]/.test(raw)) throw new HttpError("Invalid cursor.", 400);
+  return raw;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -114,9 +135,12 @@ export const huggingFaceRoutes: Route[] = [
       const ggufParam = url.searchParams.get("gguf");
       const ggufOnly = ggufParam === "1" || ggufParam === "true";
       const limit = parseLimit(url.searchParams.get("limit"));
+      const sort = parseSort(url.searchParams.get("sort"));
+      const cursor = parseCursor(url.searchParams.get("cursor"));
       try {
-        const models = await searchModels(query, { ggufOnly, limit });
-        return json({ models });
+        // An empty query browses popular models instead of searching.
+        const page = await searchModelsPage(query, { ggufOnly, limit, sort, cursor, browse: true });
+        return json({ models: page.models, nextCursor: page.nextCursor });
       } catch (error) {
         toHttpError(error);
       }

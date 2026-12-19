@@ -1,10 +1,14 @@
 export class HttpError extends Error {
   readonly status: number;
+  readonly headers: Record<string, string>;
+  readonly extra: Record<string, unknown>;
 
-  constructor(message: string, status = 400) {
+  constructor(message: string, status = 400, headers: Record<string, string> = {}, extra: Record<string, unknown> = {}) {
     super(message);
     this.name = "HttpError";
     this.status = status;
+    this.headers = headers;
+    this.extra = extra;
   }
 }
 
@@ -33,8 +37,20 @@ export function json(data: unknown, status = 200): Response {
   });
 }
 
-export function errorJson(message: string, status = 400): Response {
-  return json({ error: message }, status);
+export function errorJson(
+  message: string,
+  status = 400,
+  headers: Record<string, string> = {},
+  extra: Record<string, unknown> = {},
+): Response {
+  return new Response(JSON.stringify({ error: message, ...extra }), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      ...headers,
+    },
+  });
 }
 
 export const MAX_BODY_BYTES = 1024 * 1024;

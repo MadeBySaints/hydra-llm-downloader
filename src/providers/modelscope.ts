@@ -1,4 +1,5 @@
 import { getConfig, type AppConfig } from "../core/config.ts";
+import { MODEL_CACHE_TTL_MS, SEARCH_CACHE_TTL_MS, getLookupGate, tokenKeyPart } from "./lookup.ts";
 import {
   compareHfFiles,
   isGguf,
@@ -270,10 +271,16 @@ function timestampOrIso(value: unknown): string | null {
  * Parse the ModelScope site search answer (PUT /api/v1/dolphin/models):
  * { Code, Data: { Model: { Models: [{ Path, Name, Downloads, Stars, Tags, Tasks, LastUpdatedTime }], TotalCount } } }.
  */
-export function parseModelScopeSearchResults(
+export interface ModelScopeSearchPage {
+  models: ModelScopeSearchResult[];
+  totalCount: number | null;
+  rawCount: number;
+}
+
+export function parseModelScopeSearchPage(
   raw: unknown,
   options: { ggufOnly?: boolean; limit?: number } = {},
-): ModelScopeSearchResult[] {
+): ModelScopeSearchPage {
   const root = asRecord(raw);
   const data = root ? asRecord(root.Data ?? root.data) : null;
   const model = data ? asRecord(data.Model ?? data.model) : null;
@@ -285,6 +292,9 @@ export function parseModelScopeSearchResults(
   const limit = typeof options.limit === "number" && options.limit > 0 ? Math.floor(options.limit) : 20;
   const results: ModelScopeSearchResult[] = [];
   const seen = new Set<string>();
+  const rawTotal = model.TotalCount ?? model.totalCount ?? model.Total ?? model.total;
+  const totalCount =
+    typeof rawTotal === "number" && Number.isFinite(rawTotal) && rawTotal >= 0 ? Math.floor(rawTotal) : null;
 
   for (const item of list) {
     if (results.length >= limit) break;
@@ -327,7 +337,14 @@ export function parseModelScopeSearchResults(
         typeof record.pipeline_tag === "string" ? record.pipeline_tag : firstTaskName(record.Tasks ?? record.tasks),
     });
   }
-  return results;
+  return { models: results, totalCount, rawCount: list.length };
+}
+
+export function parseModelScopeSearchResults(
+  raw: unknown,
+  options: { ggufOnly?: boolean; limit?: number } = {},
+): ModelScopeSearchResult[] {
+  return parseModelScopeSearchPage(raw, options).models;
 }
 
 export interface ModelScopeDetails {
@@ -462,18 +479,39 @@ async function msRequestJson(
 export interface ModelScopeSearchOptions extends ModelScopeRequestOptions {
   ggufOnly?: boolean;
   limit?: number;
+  /** 1-based result page. Defaults to 1. */
+  page?: number;
+  /** Allow an empty query to browse models. */
+  browse?: boolean;
 }
 
+export interface ModelScopeSearchPageResult {
+  models: ModelScopeSearchResult[];
+  page: number;
+  pageSize: number;
+  total: number | null;
+  hasMore: boolean;
+}
+
+export const MODELSCOPE_MAX_PAGE = 1000;
+
 /**
- * Search models on modelscope.cn. Uses the site search endpoint
- * (PUT /api/v1/dolphin/models), because the openapi list endpoint ignores the
- * query. When ggufOnly is set, non-GGUF results are filtered out client-side.
+ * Search or browse models on modelscope.cn, one page at a time. Uses the site
+ * search endpoint (PUT /api/v1/dolphin/models), because the openapi list
+ * endpoint ignores the query. When ggufOnly is set, non-GGUF results are
+ * filtered out after the lookup, so a page can show fewer models.
  */
-export async function searchModelScopeModels(queryInput: unknown, options: ModelScopeSearchOptions = {}): Promise<ModelScopeSearchResult[]> {
-  if (typeof queryInput !== "string" || !queryInput.trim()) {
+export async function searchModelScopeModelsPage(
+  queryInput: unknown,
+  options: ModelScopeSearchOptions = {},
+): Promise<ModelScopeSearchPageResult> {
+  if (typeof queryInput !== "string") {
     throw new ModelScopeError('Enter a search term, for example "qwen gguf".', 400);
   }
   const query = queryInput.trim();
+  if (!query && options.browse !== true) {
+    throw new ModelScopeError('Enter a search term, for example "qwen gguf".', 400);
+  }
   if (query.length > 200) throw new ModelScopeError("Search term is too long (200 characters max).", 400);
 
   let limit = 20;
@@ -484,20 +522,43 @@ export async function searchModelScopeModels(queryInput: unknown, options: Model
     limit = Math.floor(options.limit);
   }
 
-  const raw = await msRequestJson(
-    "PUT",
-    "/api/v1/dolphin/models",
-    {
-      PageSize: limit,
-      PageNumber: 1,
-      SortBy: "Default",
-      Target: "",
-      SingleCriterion: [],
-      Name: query,
-    },
-    options,
-  );
-  return parseModelScopeSearchResults(raw, { ggufOnly: options.ggufOnly, limit });
+  let page = 1;
+  if (options.page !== undefined) {
+    if (!Number.isFinite(options.page) || !Number.isInteger(options.page) || options.page < 1 || options.page > MODELSCOPE_MAX_PAGE) {
+      throw new ModelScopeError(`page must be a whole number from 1 to ${MODELSCOPE_MAX_PAGE}.`, 400);
+    }
+    page = options.page;
+  }
+
+  const work = async (): Promise<ModelScopeSearchPageResult> => {
+    const raw = await msRequestJson(
+      "PUT",
+      "/api/v1/dolphin/models",
+      {
+        PageSize: limit,
+        PageNumber: page,
+        SortBy: "Default",
+        Target: "",
+        SingleCriterion: [],
+        Name: query,
+      },
+      options,
+    );
+    const parsed = parseModelScopeSearchPage(raw, { ggufOnly: options.ggufOnly, limit });
+    const hasMore = parsed.totalCount !== null ? page * limit < parsed.totalCount : parsed.rawCount >= limit;
+    return { models: parsed.models, page, pageSize: limit, total: parsed.totalCount, hasMore };
+  };
+  if (options.fetchImpl) return work();
+
+  const token = options.token !== undefined ? options.token : getModelScopeToken();
+  const base = (options.baseUrl ?? modelscopeBaseUrl()).replace(/\/+$/, "");
+  const key = `ms:search:${base}:${tokenKeyPart(token)}:${query}|${options.ggufOnly === true ? 1 : 0}|${limit}|${page}`;
+  return getLookupGate("modelscope").run(key, work, SEARCH_CACHE_TTL_MS);
+}
+
+/** Search or browse models on modelscope.cn. Returns one page of models. */
+export async function searchModelScopeModels(queryInput: unknown, options: ModelScopeSearchOptions = {}): Promise<ModelScopeSearchResult[]> {
+  return (await searchModelScopeModelsPage(queryInput, options)).models;
 }
 
 /** Model details and file list (sizes and SHA-256 when ModelScope lists them). */
@@ -508,22 +569,31 @@ export async function getModelScopeModelInfo(
 ): Promise<ModelScopeModelInfo> {
   const repo = validateModelScopeRepo(repoInput);
   const revision = validateModelScopeRevision(revisionInput);
-  const rawFiles = await msRequestJson(
-    "GET",
-    `/api/v1/models/${encodeRepo(repo)}/repo/files?Revision=${encodeURIComponent(revision)}&Recursive=true`,
-    undefined,
-    options,
-  );
-  const info = parseModelScopeFiles(repo, revision, rawFiles);
 
-  // The details endpoint adds licence and gated state; ignore failures here.
-  try {
-    const rawDetails = await msRequestJson("GET", `/api/v1/models/${encodeRepo(repo)}`, undefined, options);
-    const details = parseModelScopeDetails(rawDetails);
-    if (details.license) info.license = details.license;
-    if (details.gated) info.gated = details.gated;
-  } catch {
-    // keep the file list even when details are unavailable
-  }
-  return info;
+  const work = async (): Promise<ModelScopeModelInfo> => {
+    const rawFiles = await msRequestJson(
+      "GET",
+      `/api/v1/models/${encodeRepo(repo)}/repo/files?Revision=${encodeURIComponent(revision)}&Recursive=true`,
+      undefined,
+      options,
+    );
+    const info = parseModelScopeFiles(repo, revision, rawFiles);
+
+    // The details endpoint adds licence and gated state; ignore failures here.
+    try {
+      const rawDetails = await msRequestJson("GET", `/api/v1/models/${encodeRepo(repo)}`, undefined, options);
+      const details = parseModelScopeDetails(rawDetails);
+      if (details.license) info.license = details.license;
+      if (details.gated) info.gated = details.gated;
+    } catch {
+      // keep the file list even when details are unavailable
+    }
+    return info;
+  };
+  if (options.fetchImpl) return work();
+
+  const token = options.token !== undefined ? options.token : getModelScopeToken();
+  const base = (options.baseUrl ?? modelscopeBaseUrl()).replace(/\/+$/, "");
+  const key = `ms:model:${base}:${tokenKeyPart(token)}:${repo}|${revision}`;
+  return getLookupGate("modelscope").run(key, work, MODEL_CACHE_TTL_MS);
 }

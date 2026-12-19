@@ -7,7 +7,7 @@ export async function mount(root, hydra) {
     huggingface: {
       label: "Hugging Face",
       site: "huggingface.co",
-      placeholder: "Search Hugging Face models, e.g. qwen3 gguf",
+      placeholder: "Search Hugging Face models, or leave empty to browse",
       tokenPlaceholder: "hf_...",
       tokenHint: "(only needed for gated models)",
       tokenSummary: "Only needed for gated models. Accept the model licence on huggingface.co first. The token is stored in your local Hydra config and is never shown again in full.",
@@ -23,7 +23,7 @@ export async function mount(root, hydra) {
     modelscope: {
       label: "ModelScope",
       site: "modelscope.cn",
-      placeholder: "Search ModelScope models, e.g. Qwen gguf",
+      placeholder: "Search ModelScope models, or leave empty to browse",
       tokenPlaceholder: "ModelScope access token",
       tokenHint: "(only needed for private models)",
       tokenSummary: "Only needed for private or restricted models. Create an access token in your ModelScope account settings first. The token is stored in your local Hydra config and is never shown again in full.",
@@ -45,11 +45,19 @@ export async function mount(root, hydra) {
     provider: "huggingface",
     query: "",
     ggufOnly: true,
+    sort: "downloads",
     results: null,
     searched: false,
     searchLoading: false,
+    loadingMore: false,
     searchError: "",
+    loadMoreError: "",
     searchSeq: 0,
+    nextCursor: null,
+    nextPage: 1,
+    hasMore: false,
+    total: null,
+    lookups: null,
     detailRepo: "",
     detail: null,
     detailLoading: false,
@@ -73,7 +81,7 @@ export async function mount(root, hydra) {
     <div class="panel-head">
       <div>
         <h2>Models</h2>
-        <p>Search Hugging Face or ModelScope for GGUF models, pick the files you want, and send them to the download queue.</p>
+        <p>Browse or search Hugging Face and ModelScope for GGUF models, pick the files you want, and send them to the download queue. Lookups are rate limited and cached so provider services are not spammed.</p>
       </div>
       <div class="hf-provider-switch" id="hf-provider-switch" role="tablist" aria-label="Model provider">
         <button type="button" class="hf-provider-btn is-active" role="tab" aria-selected="true" data-provider="huggingface">Hugging Face</button>
@@ -82,10 +90,17 @@ export async function mount(root, hydra) {
     </div>
     <section class="card hf-search-card">
       <form id="hf-search-form" class="hf-search-row" novalidate>
-        <input type="search" id="hf-query" name="q" placeholder="Search Hugging Face models, e.g. qwen3 gguf" autocomplete="off" spellcheck="false" maxlength="200" aria-label="Search models">
+        <input type="search" id="hf-query" name="q" placeholder="Search Hugging Face models, or leave empty to browse" autocomplete="off" spellcheck="false" maxlength="200" aria-label="Search models">
+        <select id="hf-sort" class="hf-sort-select" aria-label="Sort models">
+          <option value="downloads">Most downloads</option>
+          <option value="trending">Trending</option>
+          <option value="likes">Most likes</option>
+          <option value="recent">Recently updated</option>
+        </select>
         <label class="switch hf-gguf-toggle"><input type="checkbox" id="hf-gguf" ${state.ggufOnly ? "checked" : ""}><span>GGUF only</span></label>
-        <button type="submit" class="btn btn-primary" id="hf-search-btn">Search</button>
+        <button type="submit" class="btn btn-primary" id="hf-search-btn">Browse</button>
       </form>
+      <p class="muted small hf-lookup-note" id="hf-lookup-note"></p>
       <details class="hf-token-details" id="hf-token-details">
         <summary><span id="hf-token-label">Hugging Face token</span> <span class="muted small" id="hf-token-hint">(only needed for gated models)</span></summary>
         <div id="hf-token-area" class="hf-token-area"></div>
@@ -99,6 +114,8 @@ export async function mount(root, hydra) {
   const qInput = root.querySelector("#hf-query");
   const ggufInput = root.querySelector("#hf-gguf");
   const searchBtn = root.querySelector("#hf-search-btn");
+  const sortSelect = root.querySelector("#hf-sort");
+  const lookupNote = root.querySelector("#hf-lookup-note");
   const view = root.querySelector("#hf-view");
   const tokenDetails = root.querySelector("#hf-token-details");
   const tokenLabel = root.querySelector("#hf-token-label");
@@ -157,42 +174,70 @@ export async function mount(root, hydra) {
     qInput.setAttribute("aria-label", `Search ${info.label} models`);
     tokenLabel.textContent = `${info.label} token`;
     tokenHint.textContent = info.tokenHint;
+    const isModelScope = state.provider === "modelscope";
+    sortSelect.disabled = isModelScope;
+    sortSelect.value = isModelScope ? "downloads" : state.sort;
+    sortSelect.title = isModelScope ? "ModelScope lists models in its own default order." : "";
+    renderLookupNote();
+  }
+
+  function renderLookupNote() {
+    const info = providerInfo();
+    const entry = state.lookups && state.lookups[state.provider];
+    if (!entry) {
+      lookupNote.textContent = `Model lookups to ${info.site} are rate limited and cached to avoid spamming the service.`;
+      return;
+    }
+    lookupNote.textContent = `Lookups to ${info.site}: up to ${entry.limitPerMinute} per minute (${entry.available} ready now) · cached lists ${entry.searchCacheMinutes} min, file lists ${entry.modelCacheMinutes} min · cached lookups skip the limit.`;
+  }
+
+  async function refreshLookups() {
+    try {
+      const data = await api("/api/lookups");
+      state.lookups = data && data.providers ? data.providers : null;
+    } catch {
+      // The rate limit note is optional; searches still work without it.
+    }
+    renderLookupNote();
   }
 
   // -------------------------------------------------------------------------
   // Views
   // -------------------------------------------------------------------------
 
-  function renderInitial() {
-    const info = providerInfo();
-    return `
-      <div class="empty-state">
-        <h2>Find a model</h2>
-        <p>Search for a model name above. Turn on <strong>GGUF only</strong> to see ready-to-run files for llama.cpp, LM Studio and Ollama.</p>
-        <p class="muted small">Use <a href="#downloads">Downloads</a> to set bandwidth limits and priority. Files are saved into your <a href="#folders">${escapeHtml(info.label)} folder</a>.</p>
-      </div>`;
-  }
-
   function renderResults() {
     const info = providerInfo();
-    if (state.searchLoading) {
-      return `<div class="card hf-loading-card"><p class="loading">Searching ${escapeHtml(info.site)} for “${escapeHtml(state.query)}”…</p></div>`;
+    const query = state.query;
+    if (state.searchLoading && !state.loadingMore) {
+      const line = query ? `Searching ${escapeHtml(info.site)} for “${escapeHtml(query)}”…` : `Loading models from ${escapeHtml(info.site)}…`;
+      return `<div class="card hf-loading-card"><p class="loading">${line}</p></div>`;
     }
-    if (state.searchError) {
+    if (state.searchError && (!state.results || state.results.length === 0)) {
       return `
         <div class="notice notice-error" role="alert">
-          <strong>Search failed.</strong> ${escapeHtml(state.searchError)}
+          <strong>${query ? "Search" : "Browse"} failed.</strong> ${escapeHtml(state.searchError)}
           <div class="notice-actions"><button type="button" class="btn btn-small" data-action="retry-search">Try again</button></div>
         </div>`;
     }
     if (!state.results || state.results.length === 0) {
+      if (state.hasMore) {
+        return `
+          <div class="notice notice-info">
+            <strong>No matching models on this page.</strong> ${info.label} filters results after the lookup. Press Load more to check the next page.
+          </div>
+          <div class="hf-more"><button type="button" class="btn" data-action="load-more" ${state.loadingMore ? "disabled" : ""}>${state.loadingMore ? "Loading more…" : "Load more"}</button></div>`;
+      }
+      const emptyLine = query
+        ? `Nothing matched “${escapeHtml(query)}” on ${escapeHtml(info.label)}${state.ggufOnly ? " with the GGUF filter" : ""}. Try a shorter search or turn off “GGUF only”.`
+        : `No models came back from ${escapeHtml(info.label)}${state.ggufOnly ? " with the GGUF filter" : ""}. Press Browse again or turn off “GGUF only”.`;
       return `
         <div class="empty-state">
           <h2>No models found</h2>
-          <p>Nothing matched “${escapeHtml(state.query)}” on ${escapeHtml(info.label)}${state.ggufOnly ? " with the GGUF filter" : ""}. Try a shorter search or turn off “GGUF only”.</p>
+          <p>${emptyLine}</p>
         </div>`;
     }
-    const cards = state.results.map((model) => {
+    const list = state.results;
+    const cards = list.map((model) => {
       const gated = gatedLabel(model.gated);
       const tags = (model.tags || []).slice(0, 4).map((tag) => `<span class="badge badge-muted">${escapeHtml(tag)}</span>`).join(" ");
       return `
@@ -204,17 +249,32 @@ export async function mount(root, hydra) {
           <p class="muted small hf-result-meta">
             ${formatNumber(model.downloads)} downloads · ${formatNumber(model.likes)} likes${model.lastModified ? ` · updated ${escapeHtml(String(model.lastModified).slice(0, 10))}` : ""}
           </p>
-          <div class="hf-result-tags">${tags}</div>
+          <div class="hf-result-tags">${model.pipelineTag ? `<span class="badge badge-info">${escapeHtml(model.pipelineTag)}</span> ` : ""}${tags}</div>
           <footer class="card-actions">
             <button type="button" class="btn btn-primary btn-small" data-action="view-files" data-repo="${escapeHtml(model.id)}">View files</button>
           </footer>
         </article>`;
     }).join("");
+    const scope = query
+      ? `${list.length} ${list.length === 1 ? "model" : "models"} for “${escapeHtml(query)}” on ${escapeHtml(info.label)}`
+      : `Popular models on ${escapeHtml(info.label)}${state.total !== null ? ` (${list.length} shown of ${formatNumber(state.total)})` : ""}`;
+    const filterNote = state.provider === "modelscope" && state.ggufOnly
+      ? `<p class="muted small">ModelScope's GGUF filter runs after the list load, so a page can show fewer models.</p>`
+      : "";
+    const moreError = state.loadMoreError
+      ? `<div class="notice notice-error" role="alert"><strong>Could not load more.</strong> ${escapeHtml(state.loadMoreError)}</div>`
+      : "";
+    const moreBlock = state.hasMore
+      ? `<div class="hf-more"><button type="button" class="btn" data-action="load-more" ${state.loadingMore ? "disabled" : ""}>${state.loadingMore ? "Loading more…" : "Load more"}</button></div>`
+      : `<p class="muted small hf-end-note">End of results.</p>`;
     return `
       <div class="hf-results-head">
-        <p class="muted small">${state.results.length} ${state.results.length === 1 ? "model" : "models"} for “${escapeHtml(state.query)}” on ${escapeHtml(info.label)}</p>
+        <p class="muted small hf-result-count">${scope}</p>
       </div>
-      <div class="hf-results-grid">${cards}</div>`;
+      ${filterNote}
+      ${moreError}
+      <div class="hf-results-grid">${cards}</div>
+      ${moreBlock}`;
   }
 
   function renderDetail() {
@@ -316,16 +376,12 @@ export async function mount(root, hydra) {
 
   function renderView() {
     searchBtn.disabled = state.searchLoading;
-    searchBtn.textContent = state.searchLoading ? "Searching…" : "Search";
+    searchBtn.textContent = state.searchLoading ? "Loading…" : qInput.value.trim() ? "Search" : "Browse";
     if (state.detailRepo) {
       view.innerHTML = renderDetail();
       return;
     }
-    if (state.searchLoading || state.searchError || state.results || state.searched) {
-      view.innerHTML = renderResults();
-      return;
-    }
-    view.innerHTML = renderInitial();
+    view.innerHTML = renderResults();
   }
 
   // -------------------------------------------------------------------------
@@ -420,7 +476,13 @@ export async function mount(root, hydra) {
     state.results = null;
     state.searched = false;
     state.searchLoading = false;
+    state.loadingMore = false;
     state.searchError = "";
+    state.loadMoreError = "";
+    state.nextCursor = null;
+    state.nextPage = 1;
+    state.hasMore = false;
+    state.total = null;
     state.detailRepo = "";
     state.detail = null;
     state.detailLoading = false;
@@ -429,46 +491,92 @@ export async function mount(root, hydra) {
     state.priority = false;
     state.submitting = false;
     updateChrome();
-    renderView();
     renderToken();
     loadToken();
+    loadModels();
   }
 
-  async function runSearch() {
+  /** Load one page of models. An empty query browses popular models; append loads the next page. */
+  async function loadModels({ append = false } = {}) {
     const provider = state.provider;
     const info = PROVIDERS[provider];
+    if (!append) {
+      const query = qInput.value.trim();
+      state.query = query;
+      state.detailSeq++;
+      state.detailRepo = "";
+      state.detail = null;
+      state.detailError = "";
+      state.selected = new Set();
+    } else {
+      if (state.loadingMore || state.searchLoading) return;
+      if (provider === "huggingface" && !state.nextCursor) return;
+      if (provider === "modelscope" && !state.hasMore) return;
+    }
     const seq = ++state.searchSeq;
-    const query = qInput.value.trim();
-    state.query = query;
-    state.detailSeq++;
-    state.detailRepo = "";
-    state.detail = null;
-    state.detailError = "";
-    state.selected = new Set();
-    if (!query) {
-      state.searchError = 'Enter a search term, for example "qwen gguf".';
+    const query = state.query;
+    if (append) {
+      state.loadingMore = true;
+    } else {
+      state.searchLoading = true;
+      state.loadingMore = false;
       state.results = null;
       state.searched = false;
-      renderView();
-      return;
+      state.nextCursor = null;
+      state.nextPage = 1;
+      state.hasMore = false;
+      state.total = null;
     }
-    state.searchLoading = true;
     state.searchError = "";
+    state.loadMoreError = "";
     renderView();
     try {
-      const params = new URLSearchParams({ q: query, gguf: state.ggufOnly ? "1" : "0", limit: "20" });
-      const data = await api(`${info.searchPath}?${params.toString()}`);
+      let data;
+      if (provider === "huggingface") {
+        const params = new URLSearchParams({ q: query, gguf: state.ggufOnly ? "1" : "0", limit: "20", sort: state.sort });
+        if (append && state.nextCursor) params.set("cursor", state.nextCursor);
+        data = await api(`${info.searchPath}?${params.toString()}`);
+      } else {
+        // ModelScope filters GGUF after the lookup, so ask for a larger raw page.
+        const params = new URLSearchParams({ q: query, gguf: state.ggufOnly ? "1" : "0", limit: "50" });
+        if (append) params.set("page", String(state.nextPage));
+        data = await api(`${info.searchPath}?${params.toString()}`);
+      }
       if (seq !== state.searchSeq || provider !== state.provider) return;
-      state.results = Array.isArray(data.models) ? data.models : [];
+      const models = Array.isArray(data.models) ? data.models : [];
+      if (append) {
+        const existing = state.results || [];
+        const seen = new Set(existing.map((model) => model.id));
+        state.results = existing.concat(models.filter((model) => !seen.has(model.id)));
+      } else {
+        state.results = models;
+      }
       state.searched = true;
+      if (provider === "huggingface") {
+        state.nextCursor = typeof data.nextCursor === "string" && data.nextCursor ? data.nextCursor : null;
+        state.hasMore = Boolean(state.nextCursor);
+        state.total = null;
+      } else {
+        const page = Number(data.page) || (append ? state.nextPage : 1);
+        state.nextPage = page + 1;
+        state.hasMore = Boolean(data.hasMore);
+        state.total = typeof data.total === "number" ? data.total : null;
+      }
     } catch (error) {
       if (seq !== state.searchSeq || provider !== state.provider) return;
-      state.searchError = error.message || "Search failed.";
-      state.results = null;
+      const message = error.message || "Lookup failed.";
+      if (append) state.loadMoreError = message;
+      else {
+        state.searchError = message;
+        state.results = null;
+        state.hasMore = false;
+      }
     } finally {
       if (seq === state.searchSeq && provider === state.provider) {
         state.searchLoading = false;
+        state.loadingMore = false;
         renderView();
+        refreshLookups();
       }
     }
   }
@@ -510,6 +618,7 @@ export async function mount(root, hydra) {
       if (seq === state.detailSeq && provider === state.provider) {
         state.detailLoading = false;
         renderView();
+        refreshLookups();
       }
     }
   }
@@ -554,11 +663,21 @@ export async function mount(root, hydra) {
 
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    runSearch();
+    loadModels();
+  });
+
+  qInput.addEventListener("input", () => {
+    searchBtn.textContent = qInput.value.trim() ? "Search" : "Browse";
   });
 
   ggufInput.addEventListener("change", () => {
     state.ggufOnly = ggufInput.checked;
+  });
+
+  sortSelect.addEventListener("change", () => {
+    if (state.provider !== "huggingface") return;
+    state.sort = sortSelect.value || "downloads";
+    if (!state.detailRepo) loadModels();
   });
 
   tokenDetails.addEventListener("toggle", () => {
@@ -590,7 +709,8 @@ export async function mount(root, hydra) {
       state.detailError = "";
       state.selected = new Set();
       renderView();
-    } else if (action === "retry-search") runSearch();
+    } else if (action === "retry-search") loadModels();
+    else if (action === "load-more") loadModels({ append: true });
     else if (action === "retry-detail") openDetail(state.detailRepo);
     else if (action === "select-all") {
       state.selected = new Set((state.detail?.files || []).map((file) => file.path));
@@ -625,4 +745,6 @@ export async function mount(root, hydra) {
   renderView();
   renderToken();
   loadToken();
+  refreshLookups();
+  loadModels();
 }

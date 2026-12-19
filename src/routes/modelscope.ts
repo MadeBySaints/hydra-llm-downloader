@@ -10,17 +10,30 @@ import {
   modelScopeDirectory,
   modelScopeTargetPathForFile,
   sanitizeModelScopeFilePath,
-  searchModelScopeModels,
+  searchModelScopeModelsPage,
   validateModelScopeRepo,
   validateModelScopeRevision,
 } from "../providers/modelscope.ts";
+import { LookupBusyError } from "../providers/lookup.ts";
 import { HttpError, json, readJsonBody, type Route } from "./base.ts";
 
 const MAX_FILES_PER_REQUEST = 100;
 
 function toHttpError(error: unknown): never {
   if (error instanceof ModelScopeError) throw new HttpError(error.message, error.status);
+  if (error instanceof LookupBusyError) {
+    throw new HttpError(error.message, 429, { "Retry-After": String(error.retryAfterSeconds) }, { retryAfterSeconds: error.retryAfterSeconds });
+  }
   throw error;
+}
+
+function parsePage(raw: string | null): number | undefined {
+  if (raw === null || raw === "") return undefined;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || !Number.isInteger(value) || value < 1 || value > 1000) {
+    throw new HttpError("page must be a whole number from 1 to 1000.", 400);
+  }
+  return value;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -114,9 +127,11 @@ export const modelScopeRoutes: Route[] = [
       const ggufParam = url.searchParams.get("gguf");
       const ggufOnly = ggufParam === "1" || ggufParam === "true";
       const limit = parseLimit(url.searchParams.get("limit"));
+      const page = parsePage(url.searchParams.get("page"));
       try {
-        const models = await searchModelScopeModels(query, { ggufOnly, limit });
-        return json({ models });
+        // An empty query browses models instead of searching.
+        const result = await searchModelScopeModelsPage(query, { ggufOnly, limit, page, browse: true });
+        return json(result);
       } catch (error) {
         toHttpError(error);
       }
