@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writ
 import { getConfig, getDataDir, joinPosix, type Limits } from "../core/config.ts";
 import { headersForJob } from "../providers/huggingface.ts";
 import { downloadFile, partPathFor, type DownloadProgress } from "./file.ts";
-import { DownloadAbortedError, PriorityRateLimiter, TokenBucket, jobRatePerSec, totalRatePerSec } from "./limiter.ts";
+import { DownloadAbortedError, PriorityRateLimiter, TokenBucket, getSharedRateLimiter, jobRatePerSec, totalRatePerSec } from "./limiter.ts";
 import { updateModelSidecar } from "./sidecar.ts";
 
 export type JobStatus = "queued" | "running" | "paused" | "done" | "error" | "cancelled";
@@ -198,7 +198,8 @@ export class DownloadManager {
     this.fetchImpl = options.fetchImpl;
     this.persistEnabled = options.persist ?? true;
     this.clock = options.clock ?? (() => Date.now());
-    this.limiter = new PriorityRateLimiter(() => totalRatePerSec(getConfig().limits));
+    // Shared with the Ollama throttling tunnel so all traffic obeys one total limit.
+    this.limiter = getSharedRateLimiter();
     this.headersProvider = (job) => headersForJob(job.provider);
   }
 

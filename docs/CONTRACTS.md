@@ -339,3 +339,58 @@ Inputs (`input[type=text|number|password|search]`, `select`, `textarea`) are sty
 - `ui/models.js` mounts into `#models-root`: search form, GGUF toggle, collapsible token form, result cards, model detail with file checkboxes, selection toolbar, priority checkbox and Download button. Starting a download sets `location.hash = "#downloads"`.
 - `ui/downloads.js` mounts into `#downloads-root`: limits form (No limit switch, Total MB/s, Per-download MB/s, Priority MB/s, Parallel 1-10), queue summary, job cards with progress, live speed, badges and actions. It polls `GET /api/downloads` every 500 ms only while a job is queued/running and refreshes when the tab is shown. Saving the limits form sends only changed fields; editing Per-download alone lets the server apply the 2x priority rule.
 - CSS for both modules is at the end of `ui/styles.css` under the "M1" header (`.hf-*` and `.dl-*` classes).
+
+## 10. M2 additions: Ollama provider, pulls API and throttling tunnel
+
+### Environment variables
+
+| Variable | Read by | Meaning |
+|---|---|---|
+| `HYDRA_OLLAMA_URL` | provider, harness | Ollama base URL. Default: `http://ollama:11434` in Docker, `http://127.0.0.1:11434` locally. Config key `providerOptions.ollama.url` is used when the env var is not set |
+| `HYDRA_TUNNEL_PORT` | server | When set, the server starts the local HTTP CONNECT throttling tunnel on this port (compose sets `8888`). Empty or invalid = tunnel off |
+| `HYDRA_TUNNEL_HOST` | tunnel | Tunnel listen address. Default: `0.0.0.0` in Docker, `127.0.0.1` locally |
+
+### Provider (`src/providers/ollama.ts`)
+
+- Base URL: official Ollama API only (`/api/version`, `/api/tags`, `/api/pull`, `/api/delete`). `HYDRA_OLLAMA_URL` overrides the base URL for tests and for an Ollama on the host (`http://host.docker.internal:11434`).
+- Exports: `ollamaBaseUrl`, `normalizeOllamaUrl`, `validateModelName`, `getOllamaStatus`, `listOllamaModels`, `deleteOllamaModel`, `parseTagsResponse`, `parsePullLine`, `pullOllamaModel`, `unreachableHint`, `OllamaError` (with `status`), `OLLAMA_LOCAL_URL`, `OLLAMA_DOCKER_URL`.
+- `OllamaError.status` maps to our API: 400 bad input, 404 model not found, 502 upstream problem, 503 unreachable, 504 timeout.
+- Model names must match `name`, `name:tag`, `namespace/name` or `namespace/name:tag`; no paths, URLs or whitespace.
+- `pullOllamaModel` sends `POST /api/pull` with `{ model, stream: true }`, reads NDJSON progress events, and resolves only after a `status: "success"` event. An `error` event becomes `OllamaError` (404 when it says not found, else 502). Connect timeout is 8 s; the stream itself has no timeout and can be stopped with `signal`.
+
+### Pull tracker (`src/engine/ollama-pulls.ts`)
+
+- `OllamaPullTracker` keeps pulls in memory (Ollama owns the download and its layers). `start(model)` returns `{ pull, reused }`; a second start for the same running model returns the existing pull. `get(id)`, `snapshot()` -> `{ pulls, activeCount, totalSpeedBps }`, `abort(id)` (stops waiting; Ollama may continue in the background), `shutdown()`.
+- Pull shape: `{ id, model, status: "running"|"done"|"error"|"aborted", bytesDone, bytesTotal, speedBps, percent, statusText, error, startedAt, updatedAt, finishedAt }`. Bytes are summed across layer digests. Speed uses a 2.5 s sample window.
+- `getOllamaPullTracker()` and `resetOllamaPullTrackerForTests()`.
+
+### Ollama routes (`src/routes/ollama.ts`)
+
+| Method | Path | Body | Returns |
+|---|---|---|---|
+| GET | `/api/ollama/status` | - | `{ reachable, url, version, inDocker, hint }` (never an error for network problems) |
+| GET | `/api/ollama/models` | - | `{ models: [{ name, sizeBytes, modifiedAt, digest, details: { family, parameterSize, quantizationLevel } }] }` sorted by name |
+| DELETE | `/api/ollama/models` | `{ name }` | `{ ok: true, name }`; 404 when the model does not exist; 400 on unknown fields or bad names |
+| GET | `/api/ollama/pulls` | - | `{ pulls, activeCount, totalSpeedBps }` |
+| POST | `/api/ollama/pulls` | `{ model }` | `{ pull, reused }`; 400 on bad model names or unknown fields; starts the pull in the background |
+| POST | `/api/ollama/pulls/:id/abort` | - | `{ pull }`; 404 unknown pull |
+
+Errors are `{ error }` with status 400, 404, 502, 503 or 504.
+
+### Shared limiter and throttling tunnel
+
+- `src/engine/limiter.ts` adds `getSharedRateLimiter()` and `resetSharedRateLimiterForTests()`. The singleton `PriorityRateLimiter` reads `getConfig().limits` on every wait, so limit changes apply to running downloads and tunnel traffic. `DownloadManager` uses this shared limiter; its total budget covers queued jobs and Ollama tunnel traffic.
+- `src/engine/tunnel.ts`: `parseConnectTarget(requestLine)`, `parseTunnelPort(raw)`, `startTunnel({ port, host?, limiter? })` -> `{ host, port, close() }`, `startTunnelFromEnv()`. The tunnel is a minimal HTTP CONNECT proxy. It rejects non-CONNECT requests with 405, bad targets with 400, oversized handshakes with 431. Bytes from the upstream server to the client pass through `limiter.acquire(bytes, false, signal)` in 64 KB pieces as normal-class (non-priority) traffic. Upload bytes are relayed without limit. It only listens when started; compose never publishes its port.
+- `src/server.ts` calls `startTunnelFromEnv()` after `Bun.serve` and closes the tunnel on shutdown.
+
+### Compose profile `ollama`
+
+- `docker compose --profile ollama up -d --build` starts an `ollama/ollama` service on the compose network only (`expose: 11434`, no published ports).
+- `OLLAMA_MODELS=/data/ollama` stores models in the shared data volume (`/data/ollama` on the host: `${HYDRA_DATA_DIR:-./hydra-data}/ollama`).
+- `HTTPS_PROXY=http://hydra:8888`, `NO_PROXY=localhost,127.0.0.1,hydra,ollama`: Ollama pulls pass through the app's tunnel, so the total limit applies to them.
+- The `hydra` service sets `HYDRA_OLLAMA_URL` (default `http://ollama:11434`) and `HYDRA_TUNNEL_PORT=8888`.
+- Without the profile, the Downloads tab shows that Ollama is not reachable and how to start it (or set `HYDRA_OLLAMA_URL` for an Ollama on the host).
+
+### UI module added in M2
+
+- `ui/ollama.js` mounts into `#ollama-root` at the top of the Downloads panel: connection status badge and notice, a pull form, active and finished pulls with progress bar, speed and abort/pull-again actions, and the installed model list with delete. It polls `GET /api/ollama/pulls` every 600 ms only while a pull is running. CSS is at the end of `ui/styles.css` under the M2 header (`.ol-*` classes).

@@ -8,6 +8,7 @@ const PANEL_IDS = ["models", "downloads", "folders", "system"];
 const OPTIONAL_MODULES = [
   { name: "models", rootId: "models-root" },
   { name: "downloads", rootId: "downloads-root" },
+  { name: "ollama", rootId: "ollama-root" },
   { name: "suggestions", rootId: "suggestions-root" },
   { name: "harness", rootId: "harness-root" },
 ];
