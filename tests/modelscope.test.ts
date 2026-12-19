@@ -7,6 +7,7 @@ import { createApp } from "../src/app.ts";
 import { resetConfigCache } from "../src/core/config.ts";
 import { partPathFor } from "../src/engine/file.ts";
 import { resetDownloadManagerForTests } from "../src/engine/queue.ts";
+import { resetLookupGatesForTests } from "../src/providers/lookup.ts";
 import {
   ModelScopeError,
   buildModelScopeResolveUrl,
@@ -235,6 +236,7 @@ beforeEach(() => {
   delete process.env.HYDRA_MOUNTS;
   resetConfigCache();
   resetDownloadManagerForTests();
+  resetLookupGatesForTests();
   resolveLog.length = 0;
   searchLog.length = 0;
 });
@@ -391,8 +393,16 @@ describe("ModelScope API routes and downloads", () => {
     expect(search.status).toBe(200);
     expect(search.body.models.map((model: any) => model.id)).toEqual(["Qwen/Qwen3-8B-GGUF", "org/another-gguf"]);
 
-    expect((await getJson("/api/modelscope/search?q=")).status).toBe(400);
+    const browse = await getJson("/api/modelscope/search?q=&gguf=1");
+    expect(browse.status).toBe(200);
+    expect(browse.body.models.map((model: any) => model.id)).toEqual(["Qwen/Qwen3-8B-GGUF", "org/another-gguf"]);
+    expect(browse.body.page).toBe(1);
+    expect(browse.body.pageSize).toBe(20);
+    expect(browse.body.total).toBe(4);
+    expect(browse.body.hasMore).toBe(false);
     expect((await getJson("/api/modelscope/search?q=qwen&limit=0")).status).toBe(400);
+    expect((await getJson("/api/modelscope/model?repo=org/demo&revision=bad%20rev")).status).toBe(400);
+    expect((await getJson("/api/modelscope/search?q=qwen&page=0")).status).toBe(400);
     expect((await getJson("/api/modelscope/search?q=explode")).status).toBe(502);
 
     const model = await getJson("/api/modelscope/model?repo=org/demo");

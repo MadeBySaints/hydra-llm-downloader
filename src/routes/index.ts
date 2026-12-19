@@ -5,6 +5,7 @@ import { folderRoutes } from "./folders.ts";
 import { harnessRoutes } from "./harness.ts";
 import { healthRoutes } from "./health.ts";
 import { huggingFaceRoutes } from "./huggingface.ts";
+import { lookupRoutes } from "./lookups.ts";
 import { modelScopeRoutes } from "./modelscope.ts";
 import { ollamaRoutes } from "./ollama.ts";
 import { suggestionRoutes } from "./suggestions.ts";
@@ -19,6 +20,7 @@ export const routes: Route[] = [
   ...systemRoutes,
   ...folderRoutes,
   ...huggingFaceRoutes,
+  ...lookupRoutes,
   ...modelScopeRoutes,
   ...suggestionRoutes,
   ...downloadRoutes,

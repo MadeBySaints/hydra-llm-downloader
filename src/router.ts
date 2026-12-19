@@ -38,7 +38,7 @@ export async function handleRoute(routes: Route[], req: Request, url: URL): Prom
     try {
       return await route.handler({ req, url, params });
     } catch (error) {
-      if (error instanceof HttpError) return errorJson(error.message, error.status);
+      if (error instanceof HttpError) return errorJson(error.message, error.status, error.headers, error.extra);
       if (error instanceof ConfigError) return errorJson(error.message, error.status);
       console.error(`[api] ${req.method} ${url.pathname} failed:`, error);
       return errorJson("Internal server error.", 500);
