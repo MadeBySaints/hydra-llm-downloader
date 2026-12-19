@@ -1555,3 +1555,182 @@ textarea:disabled {
     flex: 1 1 auto;
   }
 }
+
+/* ==========================================================================
+   M2: Ollama (top of the Downloads panel)
+   ========================================================================== */
+
+.ol-head {
+  margin-bottom: 0;
+}
+
+.ol-conn {
+  margin-bottom: 16px;
+}
+
+.ol-conn .notice {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+}
+
+.ol-conn .ol-conn-hint {
+  flex: 1 1 100%;
+  color: var(--text-soft);
+}
+
+.ol-conn-ok {
+  background: var(--surface-2);
+}
+
+.ol-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  margin-bottom: 20px;
+}
+
+.ol-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ol-card .card-head {
+  margin-bottom: 0;
+}
+
+.ol-pull-form {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ol-pull-form input {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.ol-pulls,
+.ol-models {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ol-empty {
+  margin: 0;
+}
+
+.ol-error {
+  margin: 0;
+}
+
+.ol-pull {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ol-pull-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ol-pull-model {
+  font-family: var(--mono);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.ol-pull-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--text-soft);
+  font-size: 12.5px;
+}
+
+.ol-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.ol-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.25s ease;
+}
+
+.ol-pull-status {
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.ol-model {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  flex-wrap: wrap;
+}
+
+.ol-model-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ol-model-name {
+  font-family: var(--mono);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.ol-model-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ol-model-actions {
+  display: flex;
+  gap: 6px;
+}
+
+@media (max-width: 900px) {
+  .ol-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ol-bar > span {
+    transition: none;
+  }
+}

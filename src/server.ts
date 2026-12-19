@@ -1,5 +1,6 @@
 import { createApp } from "./app.ts";
 import { APP_NAME, VERSION } from "./core/version.ts";
+import { startTunnelFromEnv } from "./engine/tunnel.ts";
 
 function parsePort(raw: string | undefined): number {
   const parsed = Number(raw ?? "8080");
@@ -19,7 +20,19 @@ const server = Bun.serve({
 
 console.log(`${APP_NAME} v${VERSION} listening on http://${hostname}:${server.port}`);
 
+// Optional local tunnel for Ollama pulls (compose sets HYDRA_TUNNEL_PORT=8888).
+// It is not started unless that variable is set and its port is never published.
+const tunnel = await startTunnelFromEnv();
+if (tunnel) {
+  console.log(`[tunnel] Ollama throttling tunnel listening on ${tunnel.host}:${tunnel.port}`);
+}
+
 function shutdown(): void {
+  try {
+    tunnel?.close();
+  } catch {
+    // ignore
+  }
   try {
     server.stop(true);
   } catch {

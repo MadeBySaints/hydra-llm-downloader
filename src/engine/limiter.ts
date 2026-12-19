@@ -1,4 +1,4 @@
-import type { Limits } from "../core/config.ts";
+import { getConfig, type Limits } from "../core/config.ts";
 
 /** Bandwidth limits use decimal megabytes (1 MB = 1,000,000 bytes), as shown in the UI. */
 export const MB = 1_000_000;
@@ -293,4 +293,23 @@ export class PriorityRateLimiter {
     this.last = null;
     this.tokens = 0;
   }
+}
+
+let sharedLimiter: PriorityRateLimiter | null = null;
+
+/**
+ * Process-wide total bandwidth limiter shared by download jobs and the
+ * Ollama throttling tunnel, so every download path draws from one budget.
+ */
+export function getSharedRateLimiter(): PriorityRateLimiter {
+  if (!sharedLimiter) {
+    sharedLimiter = new PriorityRateLimiter(() => totalRatePerSec(getConfig().limits));
+  }
+  return sharedLimiter;
+}
+
+/** Drop the shared limiter (tests). */
+export function resetSharedRateLimiterForTests(): void {
+  sharedLimiter?.reset();
+  sharedLimiter = null;
 }

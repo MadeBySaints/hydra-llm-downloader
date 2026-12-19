@@ -2,7 +2,7 @@
 
 A local, Docker-first app to download LLMs, limit bandwidth, pick a model folder per provider, and make sure your model harnesses (Ollama, llama.cpp, LM Studio, and others) can find the files.
 
-> **Status: M0 + M1.** The Docker setup, config store, folder picker, system panel, download engine (parallel jobs, bandwidth limits, priority, resume, SHA-256) and Hugging Face search/download work today. Ollama, harness checks and model suggestions arrive in the next milestones. See [PLAN.md](PLAN.md).
+> **Status: M0 + M1 + M2.** The Docker setup, config store, folder picker, system panel, download engine (parallel jobs, bandwidth limits, priority, resume, SHA-256), Hugging Face search/download and Ollama pulls work today. Harness checks and model suggestions arrive in the next milestones. See [PLAN.md](PLAN.md).
 
 ## Features
 
@@ -15,13 +15,14 @@ Working now:
 - **Download engine.** Parallel downloads (1–10), a total MB/s limit, a per-download MB/s limit, and priority downloads that start first and get their own rate (2× the per-download rate by default, also editable). *No limit* switch when you want full speed. Changes apply to running downloads within a moment.
 - **Safe, resumable downloads.** Files are written as `<name>.part`, continued with HTTP Range, checked against the provider's SHA-256 before they get their final name, and retried on short network errors. Pause, resume, cancel, retry and remove. Queue state survives restarts (running jobs come back paused).
 - **Hugging Face.** Search models, filter to GGUF, inspect files with size and quant labels, pick one file or a whole repo, see the licence, and download gated models with a saved token. Files go to `<Hugging Face folder>/<org>/<name>/...` with a `hydra-model.json` sidecar (repo, revision, licence, SHA-256).
+- **Ollama pulls.** The Downloads tab shows the Ollama connection, pulls models by name (for example `qwen3:8b`) through the Ollama API with live progress, lists installed models and deletes them. Compose includes an optional Ollama service (`--profile ollama`) that stores models in `/data/ollama` and sends its pulls through Hydra's local tunnel, so the total bandwidth limit also applies to Ollama.
 - **Live queue.** Progress, speed, total throughput, pause/resume and priority controls in the Downloads tab.
 
 Planned:
 
 | Milestone | What it adds |
 |---|---|
-| M2 | Ollama provider through its API, an optional Ollama service in Compose, and a local throttling tunnel so limits also apply to Ollama pulls. |
+| M2 | Done: Ollama provider through its API, an optional Ollama service in Compose, and a local throttling tunnel so limits also apply to Ollama pulls. |
 | M3 | Harness checks: is a model visible to Ollama, llama.cpp, LM Studio and others? Copy-paste fixes for your host (env vars, `llama-cli -m`, `ollama create`, folder junctions). |
 | M4 | ModelScope provider, read-only scans of existing model folders, and model suggestions that fit your hardware. |
 
@@ -34,10 +35,16 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
+To include the bundled Ollama server (pulls obey the total bandwidth limit):
+
+```bash
+docker compose --profile ollama up -d --build
+```
+
 Open <http://127.0.0.1:8080>.
 
 - **Models** tab: search Hugging Face, open a model, pick the files and press Download.
-- **Downloads** tab: watch the queue and set bandwidth limits, priority and parallel downloads.
+- **Downloads** tab: pull Ollama models, watch the queue and set bandwidth limits, priority and parallel downloads.
 - **Folders** tab: set the download folder for each provider.
 - **System** tab: check what the container can see, and enter your real GPU / RAM if it cannot.
 
@@ -87,6 +94,10 @@ To use extra mounts, add them to the `volumes:` list in `compose.yaml` and to `H
 3. Press **Download selected**. The app switches to **Downloads**, where you can watch speed and progress and pause, resume, cancel or retry.
 4. Set limits in **Downloads → Bandwidth and parallelism**: Total MB/s, Per download MB/s, Priority MB/s (defaults to 2× per-download until you change it) and Parallel downloads (1–10). Limit changes apply to running downloads.
 
+### Ollama
+
+The top of the **Downloads** tab shows whether Ollama is reachable. With `docker compose --profile ollama up -d --build`, the app talks to the bundled service at `http://ollama:11434`. Enter a model name such as `qwen3:8b` and press **Pull model**. Ollama stores the model in `/data/ollama` (host: `hydra-data/ollama`). The bundled service sends its download traffic through the app's tunnel, so the total MB/s limit applies. To use an Ollama on your host instead, set `HYDRA_OLLAMA_URL=http://host.docker.internal:11434` in `.env` and start that Ollama with `OLLAMA_HOST=0.0.0.0:11434`; host Ollama pulls do not pass through the tunnel.
+
 Gated models need a Hugging Face token. Accept the model licence on huggingface.co, then save a token under the search box in **Models**. The token is kept in your local `config.json`; API responses never return it in clear text.
 
 ## Configuration
@@ -98,6 +109,8 @@ Gated models need a Hugging Face token. Accept the model licence on huggingface.
 | `HYDRA_HOST_OS` | empty | Host OS name shown in the System panel, for example `Windows 11` |
 | `HYDRA_MOUNTS` | compose default | Host path mapping shown in the UI and used in host commands |
 | `HYDRA_HF_BASE_URL` | `https://huggingface.co` | Hugging Face base URL. Test/dev override only (the test suite points it at a local mock server) |
+| `HYDRA_OLLAMA_URL` | `http://ollama:11434` (Compose) | Ollama address the app uses. Set `http://host.docker.internal:11434` to use an Ollama on your host |
+| `HYDRA_TUNNEL_PORT` | `8888` (Compose) | Local tunnel port for Ollama pulls. Not published to the host |
 | `HYDRA_DATA_DIR` (app) | `./hydra-data` | Data folder inside the app. Compose sets it to `/data` |
 | `HOST` / `PORT` (app) | `127.0.0.1` / `8080` | Listen address. Compose sets `HOST=0.0.0.0` inside the container |
 
@@ -154,6 +167,12 @@ All API routes are JSON under `/api`. Errors look like `{ "error": "message" }`.
 | PATCH | `/api/downloads/:id` | `{ priority? }` or `{ action: "pause" \| "resume" \| "retry" }` |
 | DELETE | `/api/downloads/:id` | Cancel an active job or remove a finished one |
 | POST | `/api/downloads/clear` | Remove done, failed and cancelled jobs |
+| GET | `/api/ollama/status` | Is Ollama reachable, URL and version |
+| GET | `/api/ollama/models` | Models installed in Ollama |
+| DELETE | `/api/ollama/models` | Delete an Ollama model (`{ "name": "qwen3:8b" }`) |
+| GET | `/api/ollama/pulls` | Active and recent Ollama pulls with progress and speed |
+| POST | `/api/ollama/pulls` | Start a pull (`{ "model": "qwen3:8b" }`) |
+| POST | `/api/ollama/pulls/:id/abort` | Stop waiting for a pull |
 
 `GET /api/config` and `PATCH /api/config` redact stored secrets (a saved token shows as `"set"`). See [docs/CONTRACTS.md](docs/CONTRACTS.md) for request and response shapes and for the UI extension contract.
 
@@ -170,9 +189,11 @@ src/engine/limiter.ts    token buckets: total, per-download and priority rates
 src/engine/file.ts       resumable download (.part, Range, SHA-256, retries)
 src/engine/queue.ts      job queue: priority, parallel slots, pause/resume, state
 src/engine/sidecar.ts    hydra-model.json metadata next to downloaded models
-src/providers/           huggingface.ts (official API and download URLs)
-src/routes/              API route modules (health, config, system, folders, huggingface, downloads)
-ui/                      browser UI: plain ES modules, models.js, downloads.js, folders.js, system.js
+src/engine/ollama-pulls.ts  in-memory Ollama pull tracker (progress, speed, abort)
+src/engine/tunnel.ts     local CONNECT tunnel so Ollama pulls obey the total limit
+src/providers/           huggingface.ts, ollama.ts (official APIs and download URLs)
+src/routes/              API route modules (health, config, system, folders, huggingface, downloads, ollama)
+ui/                      browser UI: plain ES modules, models.js, downloads.js, ollama.js, folders.js, system.js
 tests/                   bun:test unit and API tests
 Dockerfile, compose.yaml container image and local stack
 ```

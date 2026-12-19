@@ -15,6 +15,12 @@ services:
       # Real host path(s) shown in the UI and in copy-paste commands.
       HYDRA_MOUNTS: "${HYDRA_MOUNTS:-/data=${HYDRA_DATA_DIR:-./hydra-data}}"
       HYDRA_HOST_OS: "${HYDRA_HOST_OS:-}"
+      # Where the app reaches Ollama. The bundled profile service is http://ollama:11434.
+      # To use an Ollama on your host instead, set HYDRA_OLLAMA_URL=http://host.docker.internal:11434
+      # (and start that Ollama with OLLAMA_HOST=0.0.0.0:11434).
+      HYDRA_OLLAMA_URL: "${HYDRA_OLLAMA_URL:-http://ollama:11434}"
+      # Local CONNECT tunnel (never published to the host) so Ollama pulls obey the total limit.
+      HYDRA_TUNNEL_PORT: "8888"
     volumes:
       - "${HYDRA_DATA_DIR:-./hydra-data}:/data"
     read_only: true
@@ -34,3 +40,22 @@ services:
     restart: unless-stopped
     extra_hosts:
       - "host.docker.internal:host-gateway"
+
+  # Optional Ollama server: docker compose --profile ollama up -d --build
+  # It shares the data folder (models go to /data/ollama) and sends its pulls through
+  # the app's throttling tunnel, so Hydra's total bandwidth limit also applies to Ollama.
+  # Its port is only reachable on the compose network, never published to the host.
+  ollama:
+    image: ollama/ollama
+    profiles: ["ollama"]
+    environment:
+      OLLAMA_MODELS: /data/ollama
+      HTTPS_PROXY: http://hydra:8888
+      NO_PROXY: localhost,127.0.0.1,hydra,ollama
+    volumes:
+      - "${HYDRA_DATA_DIR:-./hydra-data}:/data"
+    expose:
+      - "11434"
+    depends_on:
+      - hydra
+    restart: unless-stopped
