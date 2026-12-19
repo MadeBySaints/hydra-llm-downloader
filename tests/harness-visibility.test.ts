@@ -5,6 +5,7 @@ import {
   dirnameHost,
   hostOsToKey,
   isPathInsideHostFolder,
+  getOllamaStatus,
   parseOllamaTags,
   quotePosix,
   quotePowerShell,
@@ -54,6 +55,10 @@ describe("harness helper functions", () => {
     expect(hostOsToKey("macOS 15")).toBe("macos");
     expect(hostOsToKey("Darwin")).toBe("macos");
     expect(hostOsToKey("Ubuntu 24.04 Linux")).toBe("linux");
+    expect(hostOsToKey("Ubuntu 24.04")).toBe("linux");
+    expect(hostOsToKey("Debian 12")).toBe("linux");
+    expect(hostOsToKey("Fedora 41")).toBe("linux");
+    expect(hostOsToKey("Arch Linux")).toBe("linux");
     expect(hostOsToKey("")).toBeNull();
     expect(hostOsToKey("Unknown")).toBeNull();
   });
@@ -76,6 +81,38 @@ describe("harness helper functions", () => {
     expect(isPathInsideHostFolder("C:\\Users\\me\\.lmstudio\\models\\x\\a.gguf", "C:/Users/me/.lmstudio/models")).toBe(true);
     expect(isPathInsideHostFolder("C:/Users/me/.lmstudio/models2/a.gguf", "C:/Users/me/.lmstudio/models")).toBe(false);
     expect(isPathInsideHostFolder("C:/any/a.gguf", "")).toBe(false);
+  });
+
+  test("getOllamaStatus reads /api/tags and never throws", async () => {
+    const Json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+    const reachable = await getOllamaStatus({
+      url: "http://ollama.test",
+      fetchImpl: (async (input: string | URL | Request) => {
+        expect(String(input)).toBe("http://ollama.test/api/tags");
+        return Json({ models: [{ name: "hydra-demo-q4-k-m:latest" }, { model: "other:1b" }] });
+      }) as typeof fetch,
+    });
+    expect(reachable).toEqual({
+      reachable: true,
+      url: "http://ollama.test",
+      models: ["hydra-demo-q4-k-m:latest", "other:1b"],
+    });
+
+    const refused = await getOllamaStatus({
+      url: "http://ollama.test",
+      fetchImpl: (async () => Json({ error: "nope" }, 500)) as unknown as typeof fetch,
+    });
+    expect(refused.reachable).toBe(false);
+    expect(refused.error).toContain("HTTP 500");
+
+    const down = await getOllamaStatus({
+      url: "http://ollama.test",
+      fetchImpl: (async () => {
+        throw new Error("connect ECONNREFUSED");
+      }) as unknown as typeof fetch,
+    });
+    expect(down.reachable).toBe(false);
+    expect(down.error).toContain("ECONNREFUSED");
   });
 
   test("parseOllamaTags reads names and model fields", () => {

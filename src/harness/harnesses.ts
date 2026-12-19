@@ -219,13 +219,36 @@ export function suggestOllamaName(model: Pick<ScannedModel, "name" | "file" | "q
   return slug.length > "hydra-".length ? slug : `hydra-model${quant ? `-${slugify(quant)}` : ""}`;
 }
 
+/** Common Linux distribution names used in HYDRA_HOST_OS (lowercase substrings). */
+const LINUX_HINTS = [
+  "linux",
+  "ubuntu",
+  "debian",
+  "fedora",
+  "mint",
+  "arch",
+  "manjaro",
+  "centos",
+  "rhel",
+  "red hat",
+  "rocky",
+  "alma",
+  "suse",
+  "nixos",
+  "kali",
+  "elementary",
+  "pop!_os",
+  "pop os",
+  "wsl",
+];
+
 export function hostOsToKey(value: string): HostOSKey | null {
   const text = String(value ?? "").trim().toLowerCase();
   if (!text) return null;
   // Check macOS first: "darwin" contains "win".
   if (text.includes("mac") || text.includes("darwin") || text.includes("os x")) return "macos";
   if (text.includes("win")) return "windows";
-  if (text.includes("linux")) return "linux";
+  if (LINUX_HINTS.some((hint) => text.includes(hint))) return "linux";
   return null;
 }
 
