@@ -276,6 +276,7 @@ describe("downloadFile", () => {
   test("passes every chunk through consume()", async () => {
     let consumed = 0;
     let chunks = 0;
+    let largest = 0;
     const result = await downloadFile(
       baseOptions("ok", {
         expectedSha256: payloadSha,
@@ -283,11 +284,100 @@ describe("downloadFile", () => {
         consume: async (bytes) => {
           consumed += bytes;
           chunks++;
+          largest = Math.max(largest, bytes);
         },
       }),
     );
     expect(result.verified).toBe(true);
     expect(consumed).toBe(payload.length);
-    expect(chunks).toBe(payload.length / (16 * 1024)); // large network reads are split into bounded pieces
+    // Large network reads are split into bounded pieces. The read boundaries
+    // themselves depend on the network, so assert the bound rather than a
+    // fixed count.
+    expect(largest).toBeLessThanOrEqual(16 * 1024);
+    expect(chunks).toBeGreaterThanOrEqual(payload.length / (16 * 1024));
+  });
+
+  test("retries a mid-stream connection drop and resumes from the part file with Range", async () => {
+    const firstPiece = 64 * 1024;
+    const ranges: Array<string | null> = [];
+    let calls = 0;
+    const fakeFetch = (async (_input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+      calls++;
+      const range = new Headers(init?.headers).get("range");
+      ranges.push(range);
+      if (calls === 1) {
+        let sent = false;
+        const stream = new ReadableStream<Uint8Array>({
+          pull(controller) {
+            if (!sent) {
+              sent = true;
+              controller.enqueue(new Uint8Array(payload.subarray(0, firstPiece)));
+              return;
+            }
+            controller.error(new Error("socket reset"));
+          },
+        });
+        return new Response(stream, { status: 200, headers: { "content-length": String(payload.length) } });
+      }
+      const match = /^bytes=(\d+)-$/.exec(range ?? "");
+      const start = match ? Number(match[1]) : 0;
+      const slice = payload.subarray(start);
+      return new Response(slice, {
+        status: start > 0 ? 206 : 200,
+        headers: start > 0
+          ? { "content-range": `bytes ${start}-${payload.length - 1}/${payload.length}`, "content-length": String(slice.length) }
+          : { "content-length": String(slice.length) },
+      });
+    }) as unknown as typeof fetch;
+
+    const result = await downloadFile(
+      baseOptions("stream-drop", {
+        expectedSha256: payloadSha,
+        expectedSize: payload.length,
+        fetchImpl: fakeFetch,
+        retryDelayMs: () => 1,
+      }),
+    );
+
+    expect(calls).toBe(2);
+    expect(ranges[0]).toBeNull();
+    expect(ranges[1]).toBe(`bytes=${firstPiece}-`);
+    expect(result.verified).toBe(true);
+    expect(result.skipped).toBe(false);
+    expect(readFileSync(target("stream-drop.gguf")).equals(payload)).toBe(true);
+  });
+
+  test("gives up after retries when the connection keeps dropping", async () => {
+    let calls = 0;
+    const fakeFetch = (async (): Promise<Response> => {
+      calls++;
+      const stream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          controller.error(new Error("socket reset"));
+        },
+      });
+      return new Response(stream, { status: 200, headers: { "content-length": String(payload.length) } });
+    }) as unknown as typeof fetch;
+
+    let error: unknown;
+    try {
+      await downloadFile(
+        baseOptions("stream-dead", {
+          expectedSha256: payloadSha,
+          expectedSize: payload.length,
+          fetchImpl: fakeFetch,
+          retryDelayMs: () => 1,
+          maxRetries: 2,
+        }),
+      );
+    } catch (caught) {
+      error = caught;
+    }
+
+    expect(calls).toBe(3);
+    expect(error).toBeInstanceOf(DownloadHttpError);
+    expect((error as DownloadHttpError).retryable).toBe(true);
+    expect((error as Error).message).toContain("Connection lost while downloading");
+    expect((error as Error).message).toContain("socket reset");
   });
 });

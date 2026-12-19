@@ -261,7 +261,17 @@ export async function downloadFile(options: DownloadFileOptions): Promise<Downlo
         try {
           while (true) {
             if (signal.aborted) throw new DownloadAbortedError();
-            const { done, value } = await reader.read();
+            let chunk: Awaited<ReturnType<typeof reader.read>>;
+            try {
+              chunk = await reader.read();
+            } catch (error) {
+              if (signal.aborted || error instanceof DownloadAbortedError) throw new DownloadAbortedError();
+              // A read error is a transport problem (for example a socket
+              // reset after the headers arrived). Keep the .part file and let
+              // the outer retry loop resume with a Range request.
+              throw new DownloadHttpError(0, `Connection lost while downloading: ${messageOf(error)}`, true);
+            }
+            const { done, value } = chunk;
             if (done) break;
             if (!value || value.byteLength === 0) continue;
             // The network reader can return big coalesced chunks. Feed the
