@@ -339,3 +339,49 @@ Inputs (`input[type=text|number|password|search]`, `select`, `textarea`) are sty
 - `ui/models.js` mounts into `#models-root`: search form, GGUF toggle, collapsible token form, result cards, model detail with file checkboxes, selection toolbar, priority checkbox and Download button. Starting a download sets `location.hash = "#downloads"`.
 - `ui/downloads.js` mounts into `#downloads-root`: limits form (No limit switch, Total MB/s, Per-download MB/s, Priority MB/s, Parallel 1-10), queue summary, job cards with progress, live speed, badges and actions. It polls `GET /api/downloads` every 500 ms only while a job is queued/running and refreshes when the tab is shown. Saving the limits form sends only changed fields; editing Per-download alone lets the server apply the 2x priority rule.
 - CSS for both modules is at the end of `ui/styles.css` under the "M1" header (`.hf-*` and `.dl-*` classes).
+
+## 11. M3 additions: harness visibility
+
+### Scan (`src/harness/scan.ts`)
+
+- `scanModels(options?)` does a read-only scan of the provider folders (`getConfig().folders` by default) and returns `ScannedModel[]`. Never throws on missing or unreadable folders. Skips symlinks, caps depth (`MAX_SCAN_DEPTH = 6`) and entries (`MAX_SCAN_FILES = 2000`).
+- `ScannedModel`: `{ key, name, file, provider, quant, sizeBytes, path, hostPath, persistent, isMmproj, sourceRepo, revision, license, sha256, verified, modifiedAt }`. `key` is `<provider>:<path>`.
+- Finds `*.gguf` files and merges the nearest `hydra-model.json` sidecar in the same or a parent folder (`repo`, `revision`, `model`, `license`, `files[{ path, size, sha256, verified }]`). Broken sidecars are ignored. Display name = sidecar `model`, else the file name without `.gguf`.
+- Order: provider order (`huggingface`, `ollama`, `llamacpp`, `modelscope`), main GGUF files before `mmproj`, then by name.
+- Options for tests: `folders`, `locationFor` (defaults to `describeFolder`), `maxDepth`, `maxFiles`. Exports `SIDECAR_NAME`, `MAX_SCAN_DEPTH`, `MAX_SCAN_FILES`.
+
+### Harness rules (`src/harness/harnesses.ts`)
+
+- `HARNESS_DEFINITIONS`: llama.cpp, Ollama, LM Studio, Jan, GPT4All, text-generation-webui, Transformers / vLLM. Each has `{ id, name, kind: "cli"|"runtime"|"app"|"library", envVar, defaultFolders: { windows, macos, linux }, notes }`.
+- `computeVisibility(model, context?)` returns one entry per harness: `{ harnessId, harnessName, state: "visible"|"action"|"unavailable", reason, commands: { windows, macos, linux } }`.
+  - Files that are not persistent on the host (no `hostPath`, or outside a mount in Docker) are `unavailable` for every harness.
+  - llama.cpp: `visible` for GGUF files with `llama-cli -m <host path>` and `llama-server -m <host path>`; `mmproj` files get `--mmproj` commands.
+  - Ollama: `visible` only when the live `/api/tags` check finds the suggested model name (`hydra-<slug>-<quant>`); else `action` with `ollama create` commands (Modelfile). `mmproj` is `unavailable`.
+  - LM Studio, Jan, GPT4All, text-generation-webui: `visible` when the host path is inside that app's models folder (known folder-name patterns or `context.harnessFolders[harnessId]`); else `action` with copy-paste link commands (PowerShell junction on Windows, `ln -s` on macOS and Linux) to point the app's models folder at the download folder.
+  - Transformers / vLLM: `visible` when the host path is inside the Hugging Face cache layout (`.cache/huggingface/hub/`); else `action` with `vllm serve <path>` and a Transformers `from_pretrained(..., gguf_file=...)` one-liner. `mmproj` is `unavailable`.
+- The live Ollama check is read-only: `getOllamaStatus({ url?, timeoutMs?, fetchImpl? })` calls `GET <url>/api/tags` (1.2 s timeout) and never throws. URL order: `HYDRA_OLLAMA_URL`, `providerOptions.ollama.url`, then `http://ollama:11434` in Docker or `http://127.0.0.1:11434` locally. It shares the env var and defaults with M2.
+- Host commands use the host OS from `HYDRA_HOST_OS` / `getHostOS()`. Paths are quoted for PowerShell (single quotes, `''` escape) or POSIX shell (single quotes, `'\''` escape).
+- Exported helpers for tests: `hostOsToKey`, `suggestOllamaName`, `slugify`, `quotePosix`, `quotePowerShell`, `dirnameHost`, `isPathInsideHostFolder`, `parseOllamaTags`, `resolveOllamaUrl`, `harnessDefinition`.
+- Visibility is based on file locations and folder names. Hydra does not read or change another app's index or settings, and never runs commands on the host.
+
+### Harness API (`src/routes/harness.ts`)
+
+`GET /api/harness`
+
+```json
+{
+  "inDocker": true,
+  "hostOS": "Windows 11",
+  "defaultOS": "windows",
+  "harnesses": [ { "id": "llamacpp", "name": "llama.cpp", "kind": "cli", "envVar": "LLAMA_CACHE", "defaultFolders": { "windows": "...", "macos": "...", "linux": "..." }, "notes": "..." } ],
+  "ollama": { "reachable": false, "url": "http://ollama:11434" },
+  "models": [ { "key": "...", "name": "...", "file": "...", "provider": "huggingface", "quant": "Q4_K_M", "sizeBytes": 0, "path": "/data/...", "hostPath": "C:/...", "persistent": true, "isMmproj": false, "sourceRepo": "org/name", "revision": "main", "license": "mit", "sha256": "...", "verified": true, "modifiedAt": "...", "visibility": [ { "harnessId": "llamacpp", "harnessName": "llama.cpp", "state": "visible", "reason": "...", "commands": { "windows": "...", "macos": "...", "linux": "..." } } ] } ]
+}
+```
+
+- `defaultOS` is `windows`, `macos`, `linux`, or `null` when the host OS is unknown.
+- 500 `{ error }` only when the scan itself fails unexpectedly.
+
+### UI module added in M3
+
+- `ui/harness.js` mounts into `#harness-root` in the Folders panel: Docker note, harness reference cards (env var, default host folder for the selected OS), downloaded model cards with app path, host path, and one visibility row per harness with state badge and reason. **Show commands** opens copy-paste commands with Windows / macOS / Linux tabs and a Copy button. Polls about every 4 s only while the Folders panel is visible and refreshes when the tab is opened. CSS is at the end of `ui/styles.css` under the M3 header (`.harness-*`, `.hm-*` classes).
