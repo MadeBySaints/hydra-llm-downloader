@@ -440,3 +440,48 @@ Errors are `{ error }` with status 400, 404, 502, 503 or 504.
 ### UI module added in M3
 
 - `ui/harness.js` mounts into `#harness-root` in the Folders panel: Docker note, harness reference cards (env var, default host folder for the selected OS), downloaded model cards with app path, host path, and one visibility row per harness with state badge and reason. **Show commands** opens copy-paste commands with Windows / macOS / Linux tabs and a Copy button. Polls about every 4 s only while the Folders panel is visible and refreshes when the tab is opened. CSS is at the end of `ui/styles.css` under the M3 header (`.harness-*`, `.hm-*` classes).
+
+## 12. M4 additions: ModelScope and suggestions
+
+### Environment variable
+
+| Variable | Read by | Meaning |
+|---|---|---|
+| `HYDRA_MODELSCOPE_BASE_URL` | provider | ModelScope base URL. Default `https://modelscope.cn`. Test/dev override only (the test suite points it at a local mock server) |
+
+### ModelScope provider (`src/providers/modelscope.ts`)
+
+- Official base: `https://modelscope.cn`. Requests send a browser `User-Agent` (ModelScope's web API rejects non-browser clients) and `Accept: application/json`; an optional token is sent as `Authorization: Bearer <token>`.
+- Exports: `modelscopeBaseUrl`, `validateModelScopeRepo`, `validateModelScopeRevision`, `sanitizeModelScopeFilePath`, `modelScopeDirectory`, `modelScopeTargetPathForFile`, `buildModelScopeResolveUrl`, `getModelScopeToken`, `maskModelScopeToken`, `modelScopeHeadersForJob`, `parseModelScopeSearchResults`, `parseModelScopeDetails`, `parseModelScopeFiles`, `searchModelScopeModels`, `getModelScopeModelInfo`, `ModelScopeError` (with `status`), `MODELSCOPE_DEFAULT_BASE`, `MODELSCOPE_USER_AGENT`.
+- Repos must have the form `owner/name`. Revisions default to `master` (ModelScope's default branch) and reject `..` / empty parts. File paths use the same `sanitizeRepoFilePath` rules as Hugging Face (via a ModelScope error wrapper).
+- Search: `PUT /api/v1/dolphin/models` with JSON body `{ PageSize: <limit>, PageNumber: 1, SortBy: "Default", Target: "", SingleCriterion: [], Name: <q> }` (the openapi list endpoint ignores the query). Answer: `{ Code, Data: { Model: { Models: [{ Path, Name, Downloads, Stars, Tags, Tasks, LastUpdatedTime }], TotalCount } } }`. id = `Path/Name`; likes come from `Stars`; `LastUpdatedTime` (unix seconds) becomes an ISO date; `pipelineTag` is the first `Tasks[].Name`. With `ggufOnly` results are filtered client-side: the id must contain `gguf` or a tag must be `gguf`. Junk ids and duplicates are skipped. 400 on empty q or limit outside 1..50.
+- Files: `GET /api/v1/models/{owner}/{name}/repo/files?Revision=<rev>&Recursive=true` -> `{ Code, Data: { Files: [{ Path, Size, Sha256, Type }] } }`. Entries with `Type` other than `blob` (for example `tree`), invalid paths and duplicates are skipped. Files sort main GGUF (by quant order), then `mmproj`, then other files; the shape matches the Hugging Face file shape `{ path, size, sha256, isGguf, isMmproj, quant }`. Details (`GET /api/v1/models/{owner}/{name}` -> `Data.License`, `Data.Gated`) are merged in best effort: `{ repo, revision, gated, license, files, totalGgufBytes, hasGguf }`.
+- Download URL: `<base>/<owner>/<name>/resolve/<revision>/<file path>` (each segment URI-encoded). ModelScope answers a Range request with **HTTP 200** and `Content-Range: bytes N-M/total`, sending only the rest of the file.
+- Engine support (`src/engine/file.ts`): on HTTP 200, when `Content-Range` starts at the current `.part` offset (> 0), the new bytes are appended to the existing part and `total` comes from `Content-Range`. Otherwise HTTP 200 still restarts the file from zero. This keeps resume and SHA-256 verification correct for ModelScope.
+- Job auth: `DownloadManager` builds headers at request time; for `provider: "modelscope"` it calls `modelScopeHeadersForJob()` (token from `providerOptions.modelscope.token`), otherwise the Hugging Face `headersForJob(provider)`. Tokens are never stored on jobs, logged, or returned in clear text.
+- Error status map: 400 bad input, 401/403 refused access (token hint), 404 not found, 429 rate limit, 502 upstream error or unexpected answer, 503 unreachable, 504 timeout.
+
+### ModelScope routes (`src/routes/modelscope.ts`)
+
+| Method | Path | Body | Returns |
+|---|---|---|---|
+| GET | `/api/modelscope/search?q=<text>&gguf=1&limit=20` | - | `{ models: [{ id, author, downloads, likes, gated, tags, lastModified, pipelineTag }] }` |
+| GET | `/api/modelscope/model?repo=owner/name&revision=master` | - | `{ repo, revision, gated, license, files, totalGgufBytes, hasGguf, targetFolder, targetFolderPersistent }` |
+| POST | `/api/modelscope/downloads` | `{ repo, revision?, files: string[], priority? }` | `{ jobs, warnings }`; 400 for bad repo / file / body; 401 / 404 for private or missing models |
+| GET | `/api/providers/modelscope/token` | - | `{ configured, masked }` (for example `ms_…9876`) |
+| PUT | `/api/providers/modelscope/token` | `{ token }` | same shape; token saved under `providerOptions.modelscope.token`; never returned in clear text |
+| DELETE | `/api/providers/modelscope/token` | - | `{ configured: false, masked: null }` |
+
+- `GET/PATCH /api/config` redacts the saved token to `"set"` through the existing `publicConfig` logic.
+- Destination: `<config.folders.modelscope>/<owner>/<name>/<file path>`. Completed jobs write the `hydra-model.json` sidecar with `provider: "modelscope"` (repo, revision, licence, gated, files with SHA-256 and verified flag). The server fetches model info itself, validates each file against the repo, and never trusts client URLs. Same target already queued/running/paused returns the existing job with a warning.
+- Token validation: string, trimmed, non-empty, at most 512 characters, no whitespace. Unknown fields in bodies are rejected with 400.
+
+### Suggestions (`src/system/recommend.ts`, `src/routes/suggestions.ts`)
+
+- `MODEL_CATALOG`: 11 curated GGUF models on Hugging Face with repo, GGUF file paths (including split parts), total bytes, parameter count, licence and a short summary. File names and sizes were checked against the Hugging Face API: SmolLM2 360M (Q8_0), Ministral 3 3B (Q4_K_M), Phi-4 mini (Q4_K_M), Llama 3.1 8B (Q4_K_M), DeepSeek R1 Distill Llama 8B (Q4_K_M), Gemma 4 12B (Q4_K_M), GPT-OSS 20B (MXFP4), Mistral Small 3.2 24B (Q4_K_M), Qwen3.8 27B (UD-Q4_K_M), Qwen4 35B A3B (UD-Q4_K_M, 2 parts), Llama 3.3 70B (Q4_K_M).
+- `usableMemory(system)`: VRAM of the first GPU with `backend !== "cpu"` and `vramGB > 0` (manual or measured), else total RAM. Returns `{ memoryGB, source: "gpu" | "ram", label }`.
+- `rateFit(sizeBytes, memoryGB, freeDiskGB)`: needed = `sizeBytes * 1.1 / GiB`; percent = needed / usable memory x 100 (0.1 rounding). `too-large` when percent > 100, memory is unknown (0), or free disk (when known, > 0) is below the needed GB; `great` <= 60%; `fits` <= 90%; `tight` <= 100%. Returns `{ rating, ratingLabel, percentOfMemory, memoryNeededGB, diskShort }`.
+- `recommendModels(system)` scores every catalog entry and sorts: great, fits, tight, too-large; within fitting ratings the largest first, within too-large the smallest first. Returns `{ system: { usableMemoryGB, memorySource, memoryLabel, ramGB, freeDiskGB, diskTotalGB, inDocker, hostOS, overridesApplied }, suggestions: [{ id, repo, name, quant, files, sizeBytes, sizeGB, paramsB, license, summary, memoryNeededGB, percentOfMemory, rating, ratingLabel, diskShort }] }`.
+- `GET /api/suggestions` runs `probeSystem()` (so manual overrides in `systemOverrides` apply) and returns the `recommendModels` result. 500 `{ error }` only when the probe fails.
+- `ui/suggestions.js` mounts into `#suggestions-root` above the Models panel: memory and disk summary, the top 4 suggestions (with Show all), rating badges, fit lines and a **Download** button that queues the model files through `POST /api/huggingface/downloads` and switches to `#downloads`. It reloads when config changes (for example after System overrides are saved) and has a Refresh button.
+- `ui/models.js` now has a provider switch (Hugging Face | ModelScope) in the Models header. Search, model files, downloads and the token form use `/api/huggingface/*` or `/api/modelscope/*` and `/api/providers/<provider>/token` according to the selected provider. Switching providers resets search results and detail. CSS is at the end of `ui/styles.css` under the M4 header (`.hf-provider-*`, `.sg-*` classes).

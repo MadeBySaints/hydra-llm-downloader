@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { getConfig, getDataDir, joinPosix, type Limits } from "../core/config.ts";
-import { headersForJob } from "../providers/huggingface.ts";
+import { headersForJob as hfHeadersForJob } from "../providers/huggingface.ts";
+import { modelScopeHeadersForJob } from "../providers/modelscope.ts";
 import { downloadFile, partPathFor, type DownloadProgress } from "./file.ts";
 import { DownloadAbortedError, PriorityRateLimiter, TokenBucket, getSharedRateLimiter, jobRatePerSec, totalRatePerSec } from "./limiter.ts";
 import { updateModelSidecar } from "./sidecar.ts";
@@ -200,7 +201,10 @@ export class DownloadManager {
     this.clock = options.clock ?? (() => Date.now());
     // Shared with the Ollama throttling tunnel so all traffic obeys one total limit.
     this.limiter = getSharedRateLimiter();
-    this.headersProvider = (job) => headersForJob(job.provider);
+    // Auth headers are built at request time. Hugging Face and ModelScope tokens
+    // come from providerOptions and are never stored on a job.
+    this.headersProvider = (job) =>
+      job.provider === "modelscope" ? modelScopeHeadersForJob() : hfHeadersForJob(job.provider);
   }
 
   // -------------------------------------------------------------------------

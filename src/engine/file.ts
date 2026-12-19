@@ -238,11 +238,23 @@ export async function downloadFile(options: DownloadFileOptions): Promise<Downlo
           total = (range?.total ?? expectedSize) ?? 0;
         }
       } else {
-        // HTTP 200: full body from the start. Truncate any old part.
-        append = false;
-        offset = 0;
+        // HTTP 200. Usually this is the full body from the start, so truncate
+        // any old part. But some servers (ModelScope) answer a Range request
+        // with HTTP 200 and "Content-Range: bytes N-M/total", sending only the
+        // rest of the file. In that case continue the existing part.
         const length = Number(response.headers.get("content-length"));
-        total = Number.isFinite(length) && length > 0 ? length : (expectedSize ?? 0);
+        const range = parseContentRange(response.headers.get("content-range"));
+        if (range && offset > 0 && range.start === offset) {
+          append = true;
+          total =
+            range.total ??
+            (Number.isFinite(length) && length > 0 ? offset + length : (expectedSize ?? 0));
+        } else {
+          append = false;
+          offset = 0;
+          if (range && range.start === 0 && range.total) total = range.total;
+          else total = Number.isFinite(length) && length > 0 ? length : (expectedSize ?? 0);
+        }
       }
       if (!total && expectedSize) total = expectedSize;
 

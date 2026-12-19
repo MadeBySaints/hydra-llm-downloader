@@ -1976,3 +1976,142 @@ textarea:disabled {
     line-height: normal;
   }
 }
+
+/* ==========================================================================
+   M4: Model suggestions and provider switch (Models panel)
+   ========================================================================== */
+
+.hf-provider-switch {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  align-self: flex-start;
+}
+
+.hf-provider-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-soft);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.hf-provider-btn:hover {
+  color: var(--text);
+}
+
+.hf-provider-btn.is-active {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.hf-provider-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.sg-section {
+  margin-bottom: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sg-head {
+  margin-bottom: 0;
+}
+
+.sg-head h2 {
+  font-size: 20px;
+}
+
+.sg-head p {
+  max-width: 84ch;
+}
+
+.sg-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  color: var(--text-soft);
+  font-size: 12.5px;
+}
+
+.sg-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.sg-card {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sg-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sg-card-head h3 {
+  font-size: 14.5px;
+}
+
+.sg-summary {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.sg-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.sg-fit {
+  margin: 0;
+  color: var(--text-soft);
+  font-weight: 600;
+}
+
+.sg-card-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 2px;
+}
+
+.sg-more {
+  display: flex;
+  justify-content: center;
+}
+
+.sg-loading {
+  padding: 16px 18px;
+}
+
+@media (max-width: 700px) {
+  .hf-provider-switch {
+    align-self: stretch;
+  }
+
+  .hf-provider-btn {
+    flex: 1 1 0;
+  }
+}
