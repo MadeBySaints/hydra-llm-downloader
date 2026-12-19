@@ -170,7 +170,11 @@ export async function mount(root, hydra) {
     if (state.models && Array.isArray(state.models.backends)) {
       for (const backend of state.models.backends) {
         for (const model of backend.models || []) {
-          available.push({ provider: backend.id, model: model.id });
+          available.push({
+            provider: backend.id,
+            model: model.id,
+            sizeBytes: typeof model.sizeBytes === "number" && model.sizeBytes > 0 ? model.sizeBytes : 0,
+          });
         }
       }
     }
@@ -183,7 +187,15 @@ export async function mount(root, hydra) {
     if (last && available.some((item) => item.provider === last.provider && item.model === last.model)) {
       return { provider: last.provider, model: last.model };
     }
-    if (available.length) return { provider: available[0].provider, model: available[0].model };
+    if (available.length) {
+      // Prefer a model that a running server already loaded, then the smallest
+      // model, so a new user does not start with a large model by accident.
+      const loaded = available.find((item) => item.provider === "llamacpp");
+      if (loaded) return { provider: loaded.provider, model: loaded.model };
+      const sized = available.filter((item) => item.sizeBytes > 0).sort((a, b) => a.sizeBytes - b.sizeBytes);
+      const pick = sized[0] || available[0];
+      return { provider: pick.provider, model: pick.model };
+    }
     // Keep the last choice visible even when its server is down.
     return last;
   }
@@ -372,7 +384,7 @@ export async function mount(root, hydra) {
           hints.push({ kind: "warn", text: `${backend.label}: ${backend.error || "Not reachable."}` });
         } else if (!backend.models || backend.models.length === 0) {
           const message = backend.id === "ollama"
-            ? `Ollama is running at ${backend.url}, but it has no models yet. Pull a model in Downloads.`
+            ? `Ollama is running at ${backend.url}, but it has no chat models yet. Pull a chat model in Downloads.`
             : `A chat server is running at ${backend.url}, but it lists no models. Start llama-server with a model, for example: llama-server -m model.gguf --port 8081`;
           hints.push({ kind: "warn", text: message });
         }

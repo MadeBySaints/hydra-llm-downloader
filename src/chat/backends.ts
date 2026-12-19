@@ -26,6 +26,15 @@ function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 }
 
+// Ollama lists embedding-only models next to chat models. Names are the best
+// signal /api/tags gives us, so leave out well-known embedding model names.
+const EMBEDDING_MODEL_PATTERN = /embed|(?:^|[\/:_-])(?:bge|gte|minilm)(?:[\/:_-]|$)/i;
+
+/** True for Ollama models that only make embeddings and cannot chat. */
+export function isEmbeddingModel(name: string): boolean {
+  return EMBEDDING_MODEL_PATTERN.test(name);
+}
+
 /** Accept only http(s) URLs without credentials, query or hash. Returns the URL without trailing slash. */
 export function normalizeOpenAiUrl(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
@@ -108,7 +117,7 @@ async function listOllamaBackend(config: AppConfig, fetchImpl: typeof fetch, tim
       const entry = asRecord(item);
       if (!entry) continue;
       const name = typeof entry.name === "string" ? entry.name : typeof entry.model === "string" ? entry.model : "";
-      if (!name.trim()) continue;
+      if (!name.trim() || isEmbeddingModel(name)) continue;
       const details = asRecord(entry.details);
       const parts: string[] = [];
       if (details && typeof details.parameter_size === "string" && details.parameter_size) parts.push(details.parameter_size);

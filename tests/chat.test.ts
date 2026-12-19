@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../src/app.ts";
-import { listChatBackends, normalizeOpenAiUrl, openAiEndpoint } from "../src/chat/backends.ts";
+import { isEmbeddingModel, listChatBackends, normalizeOpenAiUrl, openAiEndpoint } from "../src/chat/backends.ts";
 import { resetChatStoreForTests } from "../src/chat/store.ts";
 import { getConfig, resetConfigCache } from "../src/core/config.ts";
 
@@ -42,6 +42,9 @@ beforeAll(() => {
           models: [
             { name: "qwen3:8b", size: 1234, details: { parameter_size: "8.2B", quantization_level: "Q4_K_M" } },
             { name: "llama3.2:3b", size: 999 },
+            { name: "embeddinggemma:latest", size: 500 },
+            { name: "nomic-embed-text:latest", size: 400 },
+            { name: "bge-m3:latest", size: 450 },
           ],
         });
       }
@@ -205,6 +208,13 @@ describe("chat backend helpers", () => {
     expect(openAiEndpoint("http://127.0.0.1:1234/v1", "chat/completions")).toBe("http://127.0.0.1:1234/v1/chat/completions");
     expect(openAiEndpoint("http://127.0.0.1:8081", "models")).toBe("http://127.0.0.1:8081/v1/models");
     expect(openAiEndpoint("http://127.0.0.1:8081/custom/", "models")).toBe("http://127.0.0.1:8081/custom/v1/models");
+    expect(isEmbeddingModel("embeddinggemma:latest")).toBe(true);
+    expect(isEmbeddingModel("nomic-embed-text:latest")).toBe(true);
+    expect(isEmbeddingModel("library/bge-m3:latest")).toBe(true);
+    expect(isEmbeddingModel("mxbai-embed-large")).toBe(true);
+    expect(isEmbeddingModel("qwen3:8b")).toBe(false);
+    expect(isEmbeddingModel("llama3.2:3b")).toBe(false);
+    expect(isEmbeddingModel("gemma4:12b")).toBe(false);
   });
 
   test("lists models from Ollama and an OpenAI-compatible server", async () => {
@@ -216,6 +226,7 @@ describe("chat backend helpers", () => {
     const ollama = body.backends.find((item: any) => item.id === "ollama");
     expect(ollama.reachable).toBe(true);
     expect(ollama.error).toBeNull();
+    // Embedding-only models are left out of the chat picker.
     expect(ollama.models).toEqual([
       { id: "llama3.2:3b", label: "llama3.2:3b", sizeBytes: 999, meta: null },
       { id: "qwen3:8b", label: "qwen3:8b", sizeBytes: 1234, meta: "8.2B · Q4_K_M" },

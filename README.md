@@ -128,9 +128,9 @@ The check is read-only. Hydra looks at files and folder locations, and checks if
 
 Open the **Chat** tab (the default tab).
 
-1. Pick a model in the **Model** row. Models are grouped by backend: **Ollama** and **llama.cpp server** (also LM Studio, Jan and vLLM). Press **Refresh models** after you pull or load a new model.
+1. Pick a model in the **Model** row. Models are grouped by backend: **Ollama** and **llama.cpp server** (also LM Studio, Jan and vLLM). Embedding-only Ollama models (such as `embeddinggemma` or `nomic-embed-text`) are left out because they cannot chat. Press **Refresh models** after you pull or load a new model.
 2. Type a message and press **Enter** (or **Send**). **Shift+Enter** adds a new line. The reply streams into the chat. Press **Stop** to cancel; the text that arrived so far stays in the chat.
-3. Press **New chat** to start another conversation. Each chat keeps its own history and remembers the model it used last. When you open an old chat, Hydra picks that model again. Changing the model picker in a chat saves it for that chat right away.
+3. Press **New chat** to start another conversation. Each chat keeps its own history and remembers the model it used last. When you open an old chat, Hydra picks that model again. Changing the model picker in a chat saves it for that chat right away. A new chat starts with your most recent model; before you have one, Hydra picks a model already loaded in llama.cpp or the smallest Ollama chat model.
 
 Chats are saved on the server in `chats.json` in the data folder. You can rename a chat in its header and delete it from the header or the sidebar.
 
