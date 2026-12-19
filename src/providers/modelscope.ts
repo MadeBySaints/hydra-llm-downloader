@@ -413,6 +413,8 @@ export interface ModelScopeRequestOptions {
   token?: string | null;
   timeoutMs?: number;
   baseUrl?: string;
+  /** Skip the lookup cache read (explicit refresh). A lookup slot is still used. */
+  bypassCache?: boolean;
 }
 
 function mapUpstreamStatus(status: number): ModelScopeError {
@@ -552,7 +554,7 @@ export async function searchModelScopeModelsPage(
 
   const token = options.token !== undefined ? options.token : getModelScopeToken();
   const base = (options.baseUrl ?? modelscopeBaseUrl()).replace(/\/+$/, "");
-  const key = `ms:search:${base}:${tokenKeyPart(token)}:${query}|${options.ggufOnly === true ? 1 : 0}|${limit}|${page}`;
+  const key = JSON.stringify(["ms", "search", base, tokenKeyPart(token), query, options.ggufOnly === true, limit, page]);
   return getLookupGate("modelscope").run(key, work, SEARCH_CACHE_TTL_MS);
 }
 
@@ -594,6 +596,6 @@ export async function getModelScopeModelInfo(
 
   const token = options.token !== undefined ? options.token : getModelScopeToken();
   const base = (options.baseUrl ?? modelscopeBaseUrl()).replace(/\/+$/, "");
-  const key = `ms:model:${base}:${tokenKeyPart(token)}:${repo}|${revision}`;
-  return getLookupGate("modelscope").run(key, work, MODEL_CACHE_TTL_MS);
+  const key = JSON.stringify(["ms", "model", base, tokenKeyPart(token), repo, revision]);
+  return getLookupGate("modelscope").run(key, work, MODEL_CACHE_TTL_MS, { bypassCache: options.bypassCache === true });
 }

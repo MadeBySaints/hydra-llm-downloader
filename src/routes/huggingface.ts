@@ -152,8 +152,9 @@ export const huggingFaceRoutes: Route[] = [
     handler: async ({ url }) => {
       const repo = url.searchParams.get("repo") ?? "";
       const revision = url.searchParams.get("revision") ?? undefined;
+      const refresh = url.searchParams.get("refresh");
       try {
-        const info = await getModelInfo(repo, revision);
+        const info = await getModelInfo(repo, revision, { bypassCache: refresh === "1" || refresh === "true" });
         const folder = getConfig().folders.huggingface;
         const targetFolder = modelDirectory(folder, info.repo);
         const location = describeFolder(targetFolder);

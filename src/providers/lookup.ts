@@ -161,19 +161,21 @@ export class LookupGate {
   /**
    * Return a cached answer for `key`, join an in-flight lookup for the same
    * key, or wait for a slot and run `work`. Successful answers are cached for
-   * `ttlMs`; errors are never cached.
+   * `ttlMs`; errors are never cached. With `bypassCache` the cached answer is
+   * skipped (for an explicit refresh), but a lookup slot is still needed and
+   * a successful answer replaces the cached entry.
    */
-  async run<T>(key: string, work: () => Promise<T>, ttlMs: number): Promise<T> {
+  async run<T>(key: string, work: () => Promise<T>, ttlMs: number, options: { bypassCache?: boolean } = {}): Promise<T> {
     const now = Date.now();
     const cached = this.cache.get(key);
-    if (cached && cached.expiresAt > now) {
+    if (!options.bypassCache && cached && cached.expiresAt > now) {
       this.cachedLookups += 1;
       // Move the entry to the end so the least recently used entries leave first.
       this.cache.delete(key);
       this.cache.set(key, cached);
       return cached.value as T;
     }
-    if (cached) this.cache.delete(key);
+    if (cached && cached.expiresAt <= now) this.cache.delete(key);
 
     const pending = this.inFlight.get(key);
     if (pending) return pending as Promise<T>;
@@ -211,11 +213,6 @@ export class LookupGate {
       upstreamLookups: this.upstreamLookups,
       cacheEntries: this.cache.size,
     };
-  }
-
-  /** Drop cached answers. Does not touch tokens or queue. */
-  clearCache(): void {
-    this.cache.clear();
   }
 
   /** Test helper: stop timers, reject waiters, refill tokens and forget cache and counters. */

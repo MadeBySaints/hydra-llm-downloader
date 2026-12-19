@@ -318,6 +318,53 @@ describe("Lookup cache and rate limit", () => {
     expect(lookups.body.providers.modelscope.cachedLookups).toBe(1);
   });
 
+  test("refresh=1 skips the model cache, still needs a slot and updates the cache", async () => {
+    expect((await getJson("/api/huggingface/model?repo=org/demo-gguf")).status).toBe(200);
+    expect((await getJson("/api/huggingface/model?repo=org/demo-gguf")).status).toBe(200);
+    expect(hfModelCalls).toBe(1);
+    expect((await getJson("/api/huggingface/model?repo=org/demo-gguf&refresh=1")).status).toBe(200);
+    expect(hfModelCalls).toBe(2);
+    expect((await getJson("/api/huggingface/model?repo=org/demo-gguf")).status).toBe(200);
+    expect(hfModelCalls).toBe(2);
+    const hfLookups = (await getJson("/api/lookups")).body.providers.huggingface;
+    expect(hfLookups.upstreamLookups).toBe(2);
+    expect(hfLookups.cachedLookups).toBe(2);
+
+    expect((await getJson("/api/modelscope/model?repo=org/demo")).status).toBe(200);
+    expect((await getJson("/api/modelscope/model?repo=org/demo&refresh=true")).status).toBe(200);
+    expect(msFilesCalls).toBe(2);
+    expect(msDetailCalls).toBe(2);
+    expect((await getJson("/api/modelscope/model?repo=org/demo")).status).toBe(200);
+    expect(msFilesCalls).toBe(2);
+
+    // A refresh still needs a lookup slot: with one slot, it is refused with 429.
+    process.env.HYDRA_HF_LOOKUPS_PER_MIN = "1";
+    resetLookupGatesForTests();
+    expect((await getJson("/api/huggingface/model?repo=org/demo-gguf")).status).toBe(200);
+    const blocked = await getJson("/api/huggingface/model?repo=org/demo-gguf&refresh=1");
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get("retry-after")).not.toBeNull();
+    expect(hfModelCalls).toBe(3);
+    expect((await getJson("/api/huggingface/model?repo=org/demo-gguf")).status).toBe(200);
+    expect(hfModelCalls).toBe(3);
+  });
+
+  test("adding a token misses the model cache", async () => {
+    expect((await getJson("/api/huggingface/model?repo=org/demo-gguf")).status).toBe(200);
+    expect(hfModelCalls).toBe(1);
+    const saved = await fetch(`${appBase}/api/providers/huggingface/token`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: "hf_cache_test_token_1234" }),
+    });
+    expect(saved.status).toBe(200);
+    expect((await getJson("/api/huggingface/model?repo=org/demo-gguf")).status).toBe(200);
+    expect(hfModelCalls).toBe(2);
+    expect((await getJson("/api/huggingface/model?repo=org/demo-gguf")).status).toBe(200);
+    expect(hfModelCalls).toBe(2);
+    await fetch(`${appBase}/api/providers/huggingface/token`, { method: "DELETE" });
+  });
+
   test("returns 429 with Retry-After after the burst, but cached answers still work", async () => {
     process.env.HYDRA_HF_LOOKUPS_PER_MIN = "2";
     resetLookupGatesForTests();

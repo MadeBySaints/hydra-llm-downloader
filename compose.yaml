@@ -21,6 +21,9 @@ services:
       HYDRA_OLLAMA_URL: "${HYDRA_OLLAMA_URL:-http://ollama:11434}"
       # Local CONNECT tunnel (never published to the host) so Ollama pulls obey the total limit.
       HYDRA_TUNNEL_PORT: "8888"
+      # Model lookup rate limits per provider (requests per minute).
+      HYDRA_HF_LOOKUPS_PER_MIN: "${HYDRA_HF_LOOKUPS_PER_MIN:-30}"
+      HYDRA_MODELSCOPE_LOOKUPS_PER_MIN: "${HYDRA_MODELSCOPE_LOOKUPS_PER_MIN:-20}"
     volumes:
       - "${HYDRA_DATA_DIR:-./hydra-data}:/data"
     read_only: true

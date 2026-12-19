@@ -498,6 +498,8 @@ Errors are `{ error }` with status 400, 404, 502, 503 or 504.
 - When no token is free, a lookup waits in FIFO order. If the estimated wait is over 15 s, the gate rejects with `LookupBusyError` (HTTP 429). A lookup slot is used once per gate call, also when one model info lookup makes two upstream requests (files plus details or tree fallback).
 - Cache: successful answers live in memory for 5 minutes (search/browse pages) or 10 minutes (model info), up to 300 entries per provider (least recently used entries leave first). Cache keys include the provider base URL, a 12-character SHA-256 tag of the auth token (never the token itself) and all query parameters, so adding or removing a token misses old entries. Cached answers return at once and use no slot. Errors are never cached.
 - Single-flight: concurrent lookups for the same key share one upstream call.
+- `LookupGate.run(key, work, ttlMs, { bypassCache: true })` skips the cache read for an explicit refresh. It still needs a lookup slot (429 is possible), replaces the cached entry on success and leaves the old entry when the refresh fails.
+- Cache keys are JSON arrays (provider, kind, base URL, token tag and query parts), so no delimiter collision is possible. Compose passes `HYDRA_HF_LOOKUPS_PER_MIN` and `HYDRA_MODELSCOPE_LOOKUPS_PER_MIN` from `.env` with the defaults 30 and 20.
 - Unit tests that pass a custom `fetchImpl` bypass the gate.
 
 ### Browse and search routes
@@ -508,6 +510,7 @@ Errors are `{ error }` with status 400, 404, 502, 503 or 504.
 - `sort`: `downloads` (default), `likes`, `trending` (HF `trendingScore`), `recent` (HF `lastModified`). Other values: 400.
 - `limit`: 1..50, default 20. `cursor`: opaque token from `nextCursor` of the previous page, at most 2000 characters, no control characters; sent upstream as the `cursor` parameter.
 - Returns `{ models: [...], nextCursor: string | null }`. `nextCursor` comes from the `Link: <...>; rel="next"` response header of Hugging Face.
+- `GET /api/huggingface/model?repo=...&refresh=1` (or `refresh=true`) skips the model-info cache read and uses a lookup slot.
 
 `GET /api/modelscope/search?q=&gguf=1&limit=20&page=1`
 
@@ -515,6 +518,7 @@ Errors are `{ error }` with status 400, 404, 502, 503 or 504.
 - `limit`: 1..50, default 20. `page`: 1..1000, default 1 (sent as `PageNumber`). Sort order is ModelScope's default (`SortBy: "Default"`); there is no sort parameter.
 - The GGUF filter runs after the lookup, so a page can contain fewer than `limit` models. `hasMore` is `page * limit < total` when `TotalCount` is present, else whether a full raw page came back.
 - Returns `{ models: [...], page, pageSize, total: number | null, hasMore }`. `total` is ModelScope's `TotalCount`.
+- `GET /api/modelscope/model?repo=...&refresh=1` (or `refresh=true`) skips the model-info cache read and uses a lookup slot.
 
 ### Rate limit error
 
@@ -552,4 +556,5 @@ Returns the current gate state for each provider:
 
 - The Models panel browses automatically: one page of popular models for the active provider (empty query = browse). Typing a query and pressing Search searches instead. The sort select (Most downloads, Trending, Most likes, Recently updated) applies to Hugging Face; it is disabled for ModelScope, which has only its default order.
 - **Load more** appends the next page (HF cursor, ModelScope `page + 1`) and skips duplicate ids. **GGUF only** is sent as `gguf=1`; for ModelScope a note explains that filtering happens after the lookup, and the UI asks for 50 raw items per page so enough GGUF models remain.
+- **Refresh files** in the model detail view sends `refresh=1`, so it always asks the provider for fresh model info (one lookup slot) instead of showing the cached file list.
 - A lookup note under the search row shows the active provider's limit, free slots now and cache minutes from `/api/lookups`; it refreshes after every lookup. 429 errors appear as a notice with the server message, which includes the wait time. CSS is at the end of `ui/styles.css` under the M5 header (`.hf-sort-select`, `.hf-lookup-note`, `.hf-more`, `.hf-end-note`).

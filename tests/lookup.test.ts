@@ -87,6 +87,24 @@ describe("LookupGate", () => {
     expect(snapshot.cacheEntries).toBe(1);
   });
 
+  test("bypassCache runs the work again and still uses a lookup slot", async () => {
+    const gate = new LookupGate("huggingface", { limitPerMinute: 600, burst: 2, maxWaitMs: 1000 });
+    let calls = 0;
+    const work = async () => {
+      calls += 1;
+      return calls;
+    };
+    expect(await gate.run("key", work, 60_000)).toBe(1);
+    expect(await gate.run("key", work, 60_000)).toBe(1);
+    expect(await gate.run("key", work, 60_000, { bypassCache: true })).toBe(2);
+    expect(await gate.run("key", work, 60_000)).toBe(2);
+    expect(calls).toBe(2);
+    const snapshot = gate.snapshot();
+    expect(snapshot.available).toBe(0);
+    expect(snapshot.upstreamLookups).toBe(2);
+    expect(snapshot.cachedLookups).toBe(2);
+  });
+
   test("single-flight shares one upstream call for the same key", async () => {
     const gate = new LookupGate("modelscope", { limitPerMinute: 600, burst: 5, maxWaitMs: 1000 });
     let calls = 0;

@@ -150,6 +150,8 @@ Change hardware values in **System** (manual details) and the suggestions update
 | `HYDRA_DATA_DIR` (app) | `./hydra-data` | Data folder inside the app. Compose sets it to `/data` |
 | `HOST` / `PORT` (app) | `127.0.0.1` / `8080` | Listen address. Compose sets `HOST=0.0.0.0` inside the container |
 
+Compose passes `HYDRA_HF_LOOKUPS_PER_MIN` and `HYDRA_MODELSCOPE_LOOKUPS_PER_MIN` from `.env` (defaults 30 and 20).
+
 Provider folders, bandwidth limits, priority rate, parallel download count, saved tokens and manual hardware details are saved in `config.json` in the data folder.
 
 > **Windows tip:** in `.env`, use forward slashes (`C:/Users/you/hydra-data`) or double backslashes. An absolute `HYDRA_DATA_DIR` makes the host paths shown in the UI directly usable in a terminal.
@@ -196,11 +198,11 @@ All API routes are JSON under `/api`. Errors look like `{ "error": "message" }`.
 | POST | `/api/folders/:provider/reset` | Reset a provider folder to its default |
 | GET | `/api/fs/list?path=` | List subfolders for the folder picker |
 | GET | `/api/huggingface/search?q=&gguf=1&limit=20&sort=downloads&cursor=` | Browse (empty `q`) or search Hugging Face models; returns `models` and `nextCursor` |
-| GET | `/api/huggingface/model?repo=org/name` | Files, sizes, SHA-256, licence, target folder |
+| GET | `/api/huggingface/model?repo=org/name` | Files, sizes, SHA-256, licence, target folder. Add `refresh=1` to skip the lookup cache |
 | POST | `/api/huggingface/downloads` | Queue files: `{ repo, revision?, files: [], priority? }` |
 | GET / PUT / DELETE | `/api/providers/huggingface/token` | Check, save or remove a Hugging Face token (masked) |
 | GET | `/api/modelscope/search?q=&gguf=1&limit=20&page=1` | Browse (empty `q`) or search ModelScope models; returns `models`, `page`, `total`, `hasMore` |
-| GET | `/api/modelscope/model?repo=org/name` | Files, sizes, SHA-256, licence, target folder |
+| GET | `/api/modelscope/model?repo=org/name` | Files, sizes, SHA-256, licence, target folder. Add `refresh=1` to skip the lookup cache |
 | POST | `/api/modelscope/downloads` | Queue files: `{ repo, revision?, files: [], priority? }` |
 | GET / PUT / DELETE | `/api/providers/modelscope/token` | Check, save or remove a ModelScope token (masked) |
 | GET | `/api/lookups` | Model lookup rate limit state and cache counters per provider |

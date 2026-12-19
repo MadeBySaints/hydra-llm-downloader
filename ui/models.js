@@ -47,7 +47,6 @@ export async function mount(root, hydra) {
     ggufOnly: true,
     sort: "downloads",
     results: null,
-    searched: false,
     searchLoading: false,
     loadingMore: false,
     searchError: "",
@@ -474,7 +473,6 @@ export async function mount(root, hydra) {
     state.searchSeq++;
     state.detailSeq++;
     state.results = null;
-    state.searched = false;
     state.searchLoading = false;
     state.loadingMore = false;
     state.searchError = "";
@@ -521,7 +519,6 @@ export async function mount(root, hydra) {
       state.searchLoading = true;
       state.loadingMore = false;
       state.results = null;
-      state.searched = false;
       state.nextCursor = null;
       state.nextPage = 1;
       state.hasMore = false;
@@ -551,7 +548,6 @@ export async function mount(root, hydra) {
       } else {
         state.results = models;
       }
-      state.searched = true;
       if (provider === "huggingface") {
         state.nextCursor = typeof data.nextCursor === "string" && data.nextCursor ? data.nextCursor : null;
         state.hasMore = Boolean(state.nextCursor);
@@ -594,7 +590,7 @@ export async function mount(root, hydra) {
     state.selected = pick;
   }
 
-  async function openDetail(repo) {
+  async function openDetail(repo, { refresh = false } = {}) {
     const provider = state.provider;
     const info = PROVIDERS[provider];
     const seq = ++state.detailSeq;
@@ -607,6 +603,7 @@ export async function mount(root, hydra) {
     renderView();
     try {
       const params = new URLSearchParams({ repo });
+      if (refresh) params.set("refresh", "1");
       const detail = await api(`${info.modelPath}?${params.toString()}`);
       if (seq !== state.detailSeq || provider !== state.provider) return;
       state.detail = detail;
@@ -711,7 +708,7 @@ export async function mount(root, hydra) {
       renderView();
     } else if (action === "retry-search") loadModels();
     else if (action === "load-more") loadModels({ append: true });
-    else if (action === "retry-detail") openDetail(state.detailRepo);
+    else if (action === "retry-detail") openDetail(state.detailRepo, { refresh: true });
     else if (action === "select-all") {
       state.selected = new Set((state.detail?.files || []).map((file) => file.path));
       renderView();

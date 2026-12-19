@@ -143,8 +143,9 @@ export const modelScopeRoutes: Route[] = [
     handler: async ({ url }) => {
       const repo = url.searchParams.get("repo") ?? "";
       const revision = url.searchParams.get("revision") ?? undefined;
+      const refresh = url.searchParams.get("refresh");
       try {
-        const info = await getModelScopeModelInfo(repo, revision);
+        const info = await getModelScopeModelInfo(repo, revision, { bypassCache: refresh === "1" || refresh === "true" });
         const folder = getConfig().folders.modelscope;
         const targetFolder = modelScopeDirectory(folder, info.repo);
         const location = describeFolder(targetFolder);

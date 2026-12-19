@@ -433,6 +433,8 @@ export interface HfRequestOptions {
   token?: string | null;
   timeoutMs?: number;
   baseUrl?: string;
+  /** Skip the lookup cache read (explicit refresh). A lookup slot is still used. */
+  bypassCache?: boolean;
 }
 
 function mapUpstreamStatus(status: number): HuggingFaceError {
@@ -589,7 +591,7 @@ export async function searchModelsPage(queryInput: unknown, options: SearchModel
 
   const token = options.token !== undefined ? options.token : getHfToken();
   const base = (options.baseUrl ?? hfBaseUrl()).replace(/\/+$/, "");
-  const key = `hf:search:${base}:${tokenKeyPart(token)}:${query}|${options.ggufOnly === true ? 1 : 0}|${limit}|${sort}|${cursor ?? ""}`;
+  const key = JSON.stringify(["hf", "search", base, tokenKeyPart(token), query, options.ggufOnly === true, limit, sort, cursor]);
   return getLookupGate("huggingface").run(key, work, SEARCH_CACHE_TTL_MS);
 }
 
@@ -621,6 +623,6 @@ export async function getModelInfo(repoInput: unknown, revisionInput?: unknown, 
 
   const token = options.token !== undefined ? options.token : getHfToken();
   const base = (options.baseUrl ?? hfBaseUrl()).replace(/\/+$/, "");
-  const key = `hf:model:${base}:${tokenKeyPart(token)}:${repo}|${revision}`;
-  return getLookupGate("huggingface").run(key, work, MODEL_CACHE_TTL_MS);
+  const key = JSON.stringify(["hf", "model", base, tokenKeyPart(token), repo, revision]);
+  return getLookupGate("huggingface").run(key, work, MODEL_CACHE_TTL_MS, { bypassCache: options.bypassCache === true });
 }
