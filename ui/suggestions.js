@@ -3,6 +3,14 @@
 
 const ACTIVE_JOB_STATUSES = new Set(["queued", "running", "paused"]);
 
+const ICONS = {
+  refresh: `<svg class="mm-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg>`,
+  external: `<svg class="mm-icon" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.5 2.5h4v4M13.5 2.5 7.5 8.5M12 9.5v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3"/></svg>`,
+  chevron: `<svg class="mm-icon" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m4 6 4 4 4-4"/></svg>`,
+  alert: `<svg class="mm-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 2 14 13H2L8 2Z"/><path d="M8 6v3.5M8 11.3h.01"/></svg>`,
+  box: `<svg class="mm-icon" viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 1.8 14 5v6L8 14.2 2 11V5l6-3.2ZM2 5l6 3.2L14 5M8 8.2v6"/></svg>`,
+};
+
 export async function mount(root, hydra) {
   const { api, toast, escapeHtml, formatBytes, formatGB, formatMBps } = hydra;
 
@@ -121,7 +129,7 @@ export async function mount(root, hydra) {
     return `
       <div class="mm-progress-block">
         <div class="mm-progress-head">
-          <span class="badge ${badgeClass}">${escapeHtml(label)}</span>
+          <span class="badge ${badgeClass}"><span class="mm-dot" aria-hidden="true"></span>${escapeHtml(label)}</span>
           ${meta ? `<span class="muted small mm-progress-meta">${escapeHtml(meta)}</span>` : ""}
         </div>
         <div class="mm-progress ${indeterminate ? "is-indeterminate" : ""}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(percent ?? 0)}" aria-label="Download progress for ${escapeHtml(repo)}">
@@ -203,31 +211,54 @@ export async function mount(root, hydra) {
 
   function renderMeta() {
     const system = data.system;
+    const isGpu = system.memorySource === "gpu";
+    const memoryValue = `${formatGB(system.usableMemoryGB)} ${isGpu ? "VRAM" : "RAM"}`;
+    const fullLabel = String(system.memoryLabel || memoryValue);
+    const device = isGpu
+      ? fullLabel.replace(/\s*\([^)]*\)\s*$/, "").trim() || "GPU"
+      : "System memory";
     const manual = system.overridesApplied && system.overridesApplied.length > 0
-      ? `<span class="badge badge-manual">manual values</span>`
+      ? `<span class="badge badge-manual" title="Hardware values entered by hand in System.">manual values</span>`
       : "";
-    const sourceBadge = system.memorySource === "gpu"
-      ? `<span class="badge badge-info">GPU memory</span>`
-      : `<span class="badge badge-muted">Using system RAM</span>`;
     return `
       <div class="sg-meta">
-        ${sourceBadge}
-        <span>Usable memory: <strong>${escapeHtml(system.memoryLabel || formatGB(system.usableMemoryGB))}</strong></span>
-        <span>Free disk: <strong>${escapeHtml(formatGB(system.freeDiskGB))}</strong></span>
+        <span class="mm-metric" title="${escapeHtml(fullLabel)}">
+          <span class="mm-dot ${isGpu ? "mm-dot-info" : "mm-dot-muted"}" aria-hidden="true"></span>
+          <span class="mm-metric-label">Usable memory</span>
+          <strong>${escapeHtml(memoryValue)}</strong>
+          <span class="mm-metric-sub">${escapeHtml(device)}</span>
+        </span>
+        <span class="mm-metric">
+          <span class="mm-metric-label">Free disk</span>
+          <strong>${escapeHtml(formatGB(system.freeDiskGB))}</strong>
+          <span class="mm-metric-sub">on the data volume</span>
+        </span>
         ${manual}
+      </div>`;
+  }
+
+  function renderLegend() {
+    return `
+      <div class="sg-legend" aria-label="Fit scale">
+        <span class="sg-legend-item"><span class="mm-dot mm-dot-ok" aria-hidden="true"></span>Great ≤ 60%</span>
+        <span class="sg-legend-item"><span class="mm-dot mm-dot-info" aria-hidden="true"></span>Fits ≤ 90%</span>
+        <span class="sg-legend-item"><span class="mm-dot mm-dot-warn" aria-hidden="true"></span>Tight ≤ 100%</span>
+        <span class="sg-legend-item"><span class="mm-dot mm-dot-muted" aria-hidden="true"></span>Too large</span>
+        <span class="sg-legend-note" title="Needed memory is the model file size plus 10% headroom for context and overhead.">Needs = size × 1.1</span>
+        <a class="sg-legend-link" href="#system">Change hardware values</a>
       </div>`;
   }
 
   function renderCard(model) {
     const badge = RATING_BADGE[model.rating] || "badge-muted";
     const kind = memoryKind();
+    const usable = formatGB(data.system.usableMemoryGB);
     const percent = typeof model.percentOfMemory === "number"
-      ? `${model.percentOfMemory}% of ${formatGB(data.system.usableMemoryGB)} ${kind}`
+      ? `${model.percentOfMemory}% of ${usable} ${kind}`
       : "memory unknown";
-    const fitLine = model.diskShort
-      ? `Needs ~${formatBytes(model.memoryNeededGB * 1024 ** 3)} · not enough free disk`
-      : `Needs ~${formatBytes(model.memoryNeededGB * 1024 ** 3)} · ${percent}`;
-    const filesLine = model.files.length > 1 ? ` · ${model.files.length} files` : "";
+    const memorySub = model.diskShort ? `Not enough free disk · ${percent}` : percent;
+    const needed = formatBytes(model.memoryNeededGB * 1024 ** 3);
+    const filesBadge = model.files.length > 1 ? `<span class="badge badge-muted">${model.files.length} files</span>` : "";
     const busy = busyId === model.id;
     const active = jobsForRepo(model.repo).filter(isActiveJob);
     const disabled = busy || active.length > 0;
@@ -236,51 +267,89 @@ export async function mount(root, hydra) {
     return `
       <article class="card sg-card">
         <header class="sg-card-head">
-          <h3><a href="${escapeHtml(page)}" target="_blank" rel="noopener noreferrer" title="Open ${escapeHtml(model.repo)} on huggingface.co">${escapeHtml(model.name)}</a></h3>
-          <span class="badge ${badge}">${escapeHtml(model.ratingLabel)}</span>
+          <div class="sg-title-block">
+            <h3 class="sg-title"><a href="${escapeHtml(page)}" target="_blank" rel="noopener noreferrer" title="Open ${escapeHtml(model.repo)} on huggingface.co">${escapeHtml(model.name)}</a></h3>
+            <p class="sg-repo" title="${escapeHtml(model.repo)}">${escapeHtml(model.repo)}</p>
+          </div>
+          <span class="badge ${badge} sg-fit-badge"><span class="mm-dot" aria-hidden="true"></span>${escapeHtml(model.ratingLabel)}</span>
         </header>
-        <p class="sg-summary muted small">${escapeHtml(model.summary)}</p>
-        <p class="sg-line small">
-          <span class="badge badge-info">${escapeHtml(model.quant)}</span>
-          <span class="badge badge-muted">${escapeHtml(String(model.paramsB))}B params</span>
+        <p class="sg-summary">${escapeHtml(model.summary)}</p>
+        <dl class="mm-facts">
+          <div class="mm-fact">
+            <dt>Download</dt>
+            <dd>${escapeHtml(formatBytes(model.sizeBytes))}<span class="mm-fact-sub">${escapeHtml(model.quant)} · ${escapeHtml(String(model.paramsB))}B params</span></dd>
+          </div>
+          <div class="mm-fact">
+            <dt>Memory needed</dt>
+            <dd>${escapeHtml(needed)}<span class="mm-fact-sub ${model.diskShort ? "mm-fact-warn" : ""}">${escapeHtml(memorySub)}</span></dd>
+          </div>
+        </dl>
+        <div class="sg-tags">
           <span class="badge badge-muted">${escapeHtml(model.license)}</span>
-        </p>
-        <p class="sg-line muted small">${escapeHtml(formatBytes(model.sizeBytes))}${filesLine} · ${escapeHtml(model.repo)}</p>
-        <p class="sg-fit small">${escapeHtml(fitLine)}</p>
+          ${filesBadge}
+        </div>
         ${progressSlotHtml(model.repo)}
         <footer class="sg-card-actions">
-          <button type="button" class="btn btn-primary btn-small" data-sg-action="download" data-id="${escapeHtml(model.id)}" ${disabled ? "disabled" : ""}>${buttonLabel}</button>
-          <a class="btn btn-ghost btn-small mm-open-link" href="${escapeHtml(page)}" target="_blank" rel="noopener noreferrer">Open page ↗</a>
+          <button type="button" class="btn btn-primary btn-small" data-sg-action="download" data-id="${escapeHtml(model.id)}" ${disabled ? "disabled" : ""}>${escapeHtml(buttonLabel)}</button>
+          <a class="btn btn-ghost btn-small mm-open-link" href="${escapeHtml(page)}" target="_blank" rel="noopener noreferrer" title="Open ${escapeHtml(model.name)} on huggingface.co">Open page ${ICONS.external}</a>
         </footer>
       </article>`;
+  }
+
+  function skeletonCard() {
+    return `
+      <div class="card sg-card mm-skeleton-card" aria-hidden="true">
+        <div class="mm-skeleton-line w75"></div>
+        <div class="mm-skeleton-line w45 thin"></div>
+        <div class="mm-skeleton-line w90"></div>
+        <div class="mm-skeleton-grid"><span></span><span></span></div>
+        <div class="mm-skeleton-line w35 thin"></div>
+      </div>`;
+  }
+
+  function skeletonGrid() {
+    return `
+      <div class="sg-grid" aria-hidden="true">${Array.from({ length: DEFAULT_VISIBLE }, skeletonCard).join("")}</div>
+      <p class="mm-sr-only" role="status">Checking this machine for models that fit…</p>`;
   }
 
   function render() {
     let body;
     if (loading && !data) {
-      body = `<div class="card sg-loading"><p class="loading">Checking this machine for models that fit…</p></div>`;
+      body = skeletonGrid();
     } else if (error && !data) {
       body = `
-        <div class="notice notice-error" role="alert">
-          <strong>Could not load suggestions.</strong> ${escapeHtml(error)}
-          <div class="notice-actions"><button type="button" class="btn btn-small" data-sg-action="refresh">Try again</button></div>
+        <div class="notice notice-error mm-alert" role="alert">
+          <span class="mm-alert-icon">${ICONS.alert}</span>
+          <div class="mm-alert-body">
+            <strong>Could not load suggestions.</strong> ${escapeHtml(error)}
+            <div class="mm-alert-actions"><button type="button" class="btn btn-small" data-sg-action="refresh">Try again</button></div>
+          </div>
         </div>`;
     } else if (data) {
       const list = data.suggestions || [];
       const visible = showAll ? list : list.slice(0, DEFAULT_VISIBLE);
       const refreshError = error
-        ? `<div class="notice notice-error" role="alert"><strong>Refresh failed.</strong> ${escapeHtml(error)}</div>`
+        ? `<div class="notice notice-error mm-alert" role="alert"><span class="mm-alert-icon">${ICONS.alert}</span><div class="mm-alert-body"><strong>Refresh failed.</strong> ${escapeHtml(error)}</div></div>`
         : "";
-      const cards = visible.length
-        ? visible.map(renderCard).join("")
-        : `<p class="muted small">No suggestions available.</p>`;
+      const empty = list.length === 0
+        ? `<div class="empty-state mm-empty-state">
+            <div class="mm-empty-icon" aria-hidden="true">${ICONS.box}</div>
+            <div class="mm-empty-copy">
+              <h3 class="mm-empty-title">No suggestions right now</h3>
+              <p>Could not recommend models for this machine. Check your hardware values in <a href="#system">System</a> and refresh.</p>
+            </div>
+          </div>`
+        : "";
       const toggle = list.length > DEFAULT_VISIBLE
-        ? `<button type="button" class="btn btn-ghost btn-small" data-sg-action="toggle">${showAll ? "Show fewer" : `Show all ${list.length} models`}</button>`
+        ? `<button type="button" class="btn btn-small sg-more-btn" data-sg-action="toggle" aria-expanded="${showAll ? "true" : "false"}">${showAll ? "Show fewer" : `Show all ${list.length} models`}${ICONS.chevron}</button>`
         : "";
       body = `
         ${refreshError}
         ${renderMeta()}
-        <div class="sg-grid">${cards}</div>
+        ${renderLegend()}
+        ${empty}
+        ${visible.length ? `<div class="sg-grid">${visible.map(renderCard).join("")}</div>` : ""}
         ${toggle ? `<div class="sg-more">${toggle}</div>` : ""}`;
     } else {
       body = "";
@@ -289,11 +358,12 @@ export async function mount(root, hydra) {
     root.innerHTML = `
       <section class="sg-section" aria-label="Suggested models for this machine">
         <div class="panel-head sg-head">
-          <div>
+          <div class="sg-headline">
+            <span class="eyebrow">Start here</span>
             <h2>Suggested for your machine</h2>
-            <p>Models that fit your memory and disk. Fit uses file size × 1.1 against usable memory: Great ≤ 60%, Fits ≤ 90%, Tight ≤ 100%, Too large above that. Change hardware values in <a href="#system">System</a>.</p>
+            <p>Models ranked by how well they fit this PC's memory and disk.</p>
           </div>
-          <button type="button" class="btn" data-sg-action="refresh" ${loading ? "disabled" : ""}>${loading ? "Checking…" : "Refresh"}</button>
+          <button type="button" class="btn sg-refresh" data-sg-action="refresh" ${loading ? "disabled" : ""}>${loading ? `<span class="mm-spinner" aria-hidden="true"></span>Checking…` : `${ICONS.refresh}Refresh`}</button>
         </div>
         ${body}
       </section>`;

@@ -24,6 +24,15 @@ const PROVIDER_NOTES = {
   modelscope: "GGUF model files in your ModelScope folder.",
 };
 
+const ICONS = {
+  search: `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.4-3.4"/></svg>`,
+  folder: `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>`,
+  refresh: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.7-3.9L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14.7 3.9L20 15"/><path d="M20 20v-5h-5"/></svg>`,
+  scan: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2"/><path d="M17 4h2a1 1 0 0 1 1 1v2"/><path d="M20 17v2a1 1 0 0 1-1 1h-2"/><path d="M7 20H5a1 1 0 0 1-1-1v-2"/><circle cx="12" cy="12" r="3.2"/></svg>`,
+  box: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 7v10l8 4 8-4V7Z"/><path d="m4 7 8 4 8-4"/><path d="M12 11v10"/></svg>`,
+  external: `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>`,
+};
+
 const FEATURE_LABELS = {
   tools: "Tools",
   vision: "Vision",
@@ -47,16 +56,20 @@ export async function mount(root, hydra) {
   const { api, toast, escapeHtml, formatBytes, formatGB, formatNumber, formatMBps, registerPanel } = hydra;
 
   root.innerHTML = `
-    <div class="panel-head">
+    <div class="panel-head lib-head">
       <div>
+        <p class="eyebrow">Model storage</p>
         <h2>Library</h2>
-        <p>See every model on this computer, how much space it uses, and free space on each model disk. Detect models in the default provider folders, delete models you no longer need, and browse the online Ollama library to pull new models.</p>
+        <p>Every model on this computer, how much space it uses, and where it is stored.</p>
+      </div>
+      <div class="panel-actions">
+        <a class="btn btn-ghost btn-small lib-head-link" href="#folders">${ICONS.folder} Manage folders</a>
       </div>
     </div>
     <div class="lib-tabs-wrap">
       <div class="lib-tabs" id="lib-tabs" role="tablist" aria-label="Library view"></div>
     </div>
-    <div id="lib-content" class="lib-content"></div>
+    <div id="lib-content" class="lib-content" role="tabpanel" tabindex="-1" aria-label="Local models"></div>
   `;
 
   const els = {
@@ -89,6 +102,8 @@ export async function mount(root, hydra) {
     tags: null,
     tagsLoading: false,
     tagsError: "",
+    libraryLimit: 48,
+    tagLimit: 24,
     // Pulls (Ollama)
     pulling: new Set(),
     pulls: [],
@@ -190,8 +205,14 @@ export async function mount(root, hydra) {
       const active = state.tab === tab.id;
       const count = tabCount(tab.id);
       const countHtml = count !== null ? ` <span class="lib-tab-count">${count}</span>` : "";
-      return `<button type="button" class="lib-tab${active ? " is-active" : ""}" role="tab" aria-selected="${active ? "true" : "false"}" data-lib-tab="${tab.id}">${escapeHtml(tab.label)}${countHtml}</button>`;
+      return `<button type="button" class="lib-tab${active ? " is-active" : ""}" role="tab" id="lib-tab-${tab.id}" aria-controls="lib-content" aria-selected="${active ? "true" : "false"}" tabindex="${active ? "0" : "-1"}" data-lib-tab="${tab.id}">${escapeHtml(tab.label)}${countHtml}</button>`;
     }).join("");
+    els.content.setAttribute("aria-labelledby", `lib-tab-${state.tab}`);
+  }
+
+  function focusActiveTab() {
+    const active = els.tabs.querySelector(".lib-tab.is-active");
+    if (active instanceof HTMLElement) active.focus();
   }
 
   function switchTab(tabId) {
@@ -215,22 +236,36 @@ export async function mount(root, hydra) {
     const snapshot = state.snapshot;
     if (!snapshot) return "";
     return (snapshot.folders || []).map((folder) => {
-      const badges = [
-        folder.persistent ? "" : `<span class="badge badge-warn">temporary</span>`,
-        folder.exists ? "" : `<span class="badge badge-muted">no folder yet</span>`,
-      ].filter(Boolean).join(" ");
-      const free = folder.totalGB > 0
-        ? `${escapeHtml(formatGB(folder.freeGB))} free of ${escapeHtml(formatGB(folder.totalGB))} on this disk`
-        : "Disk space unknown";
+      const missing = folder.exists === false;
+      const states = [];
+      if (folder.persistent === false) {
+        states.push(`<span class="lib-state is-warn"><span class="lib-dot lib-dot-warn"></span>Temporary</span>`);
+      }
+      if (missing) {
+        states.push(`<span class="lib-state"><span class="lib-dot lib-dot-muted"></span>No folder yet</span>`);
+      }
+      const usedPct = folder.totalGB > 0
+        ? Math.min(100, Math.max(0, (1 - folder.freeGB / folder.totalGB) * 100))
+        : null;
+      const diskHtml = usedPct !== null
+        ? `<div class="lib-folder-disk">
+             <div class="lib-disk-bar" aria-hidden="true"><span style="width:${usedPct.toFixed(1)}%"></span></div>
+             <span class="lib-folder-free">${escapeHtml(formatGB(folder.freeGB))} free of ${escapeHtml(formatGB(folder.totalGB))} on this disk</span>
+           </div>`
+        : `<span class="lib-folder-free">Disk space unknown</span>`;
+      const path = folder.hostPath || folder.path || "";
       return `
-        <article class="card lib-folder-card">
-          <header class="card-head">
-            <h3>${escapeHtml(folder.label)}</h3>
-            <div class="lib-badges">${badges}</div>
+        <article class="card lib-folder-card${missing ? " is-missing" : ""}">
+          <header class="lib-folder-head">
+            <div class="lib-folder-title">
+              <span class="provider-dot provider-${escapeHtml(folder.provider)}" aria-hidden="true"></span>
+              <h3>${escapeHtml(folder.label)}</h3>
+            </div>
+            <div class="lib-state-row">${states.join("")}</div>
           </header>
-          <div class="lib-folder-stat">${escapeHtml(formatBytes(folder.totalBytes))} <span class="muted small">in ${plural(folder.fileCount, "file")}</span></div>
-          <p class="muted small">${escapeHtml(free)}</p>
-          <code class="path-value lib-card-path">${escapeHtml(folder.hostPath || folder.path)}</code>
+          <div class="lib-folder-total">${escapeHtml(formatBytes(folder.totalBytes || 0))} <span>${plural(folder.fileCount || 0, "file")}</span></div>
+          ${diskHtml}
+          <code class="lib-card-path" title="${escapeHtml(path)}">${escapeHtml(path)}</code>
         </article>`;
     }).join("");
   }
@@ -238,18 +273,33 @@ export async function mount(root, hydra) {
   function statsCard() {
     const totals = state.snapshot.totals || {};
     return `
-      <article class="card lib-stat-card">
-        <div class="muted small lib-overline">Model space used</div>
-        <div class="lib-stat-value">${escapeHtml(formatBytes(totals.totalBytes || 0))}</div>
-        <p class="muted small">${plural(totals.fileCount || 0, "GGUF file")} · ${plural(totals.ollamaCount || 0, "Ollama model")}</p>
-        <p class="muted small">GGUF files: ${escapeHtml(formatBytes(totals.fileBytes || 0))} · Ollama: ${escapeHtml(formatBytes(totals.ollamaBytes || 0))}</p>
-      </article>`;
+      <div class="card lib-summary-card">
+        <div class="lib-summary-main">
+          <span class="lib-overline">Model space used</span>
+          <div class="lib-stat-value">${escapeHtml(formatBytes(totals.totalBytes || 0))}</div>
+          <p class="muted small">Combined size of GGUF files and Ollama models on this computer.</p>
+        </div>
+        <div class="lib-summary-split">
+          <div class="lib-summary-stat">
+            <span class="lib-overline">GGUF files</span>
+            <strong>${escapeHtml(formatBytes(totals.fileBytes || 0))}</strong>
+            <span class="muted small">${plural(totals.fileCount || 0, "file")}</span>
+          </div>
+          <div class="lib-summary-stat">
+            <span class="lib-overline">Ollama models</span>
+            <strong>${escapeHtml(formatBytes(totals.ollamaBytes || 0))}</strong>
+            <span class="muted small">${plural(totals.ollamaCount || 0, "model")}</span>
+          </div>
+        </div>
+      </div>`;
   }
 
   function fileCard(file) {
     const busy = state.deleting.has(file.key);
     const displayName = file.name && file.name !== file.file ? file.name : file.file;
-    const subName = file.name && file.name !== file.file ? `<div class="muted small lib-card-subname"><code>${escapeHtml(file.file)}</code></div>` : "";
+    const subName = file.name && file.name !== file.file
+      ? `<div class="lib-card-subname muted small"><code title="${escapeHtml(file.file)}">${escapeHtml(file.file)}</code></div>`
+      : "";
     const badges = [
       `<span class="badge badge-info">${escapeHtml(providerLabel(file.provider))}</span>`,
       file.quant ? `<span class="badge badge-muted">${escapeHtml(file.quant)}</span>` : "",
@@ -258,9 +308,10 @@ export async function mount(root, hydra) {
       file.verified === true ? `<span class="badge badge-ok">SHA-256 checked</span>` : file.sha256 ? `<span class="badge badge-warn">not checked</span>` : "",
     ].filter(Boolean).join(" ");
     const source = file.sourceRepo
-      ? `<div class="muted small">From ${escapeHtml(file.sourceRepo)}${file.revision ? ` · ${escapeHtml(file.revision)}` : ""}</div>`
+      ? `<p class="lib-source muted small">From <span class="lib-source-repo">${escapeHtml(file.sourceRepo)}</span>${file.revision ? ` · ${escapeHtml(file.revision)}` : ""}</p>`
       : "";
     const modified = formatDate(file.modifiedAt);
+    const path = file.hostPath || file.path || "";
     return `
       <article class="card lib-file-card">
         <header class="lib-card-head">
@@ -272,10 +323,10 @@ export async function mount(root, hydra) {
         </header>
         <div class="lib-badges">${badges}</div>
         ${source}
-        <code class="path-value lib-card-path" title="${escapeHtml(file.hostPath || file.path)}">${escapeHtml(file.hostPath || file.path)}</code>
-        ${modified ? `<div class="muted small">${escapeHtml(modified)}</div>` : ""}
-        <footer class="card-actions lib-card-actions">
-          <button type="button" class="btn btn-ghost btn-small" data-lib-action="delete-file" data-key="${escapeHtml(file.key)}" data-size="${file.sizeBytes}" data-name="${escapeHtml(displayName)}" ${busy ? "disabled" : ""}>${busy ? "Deleting…" : "Delete"}</button>
+        <code class="lib-card-path" title="${escapeHtml(path)}">${escapeHtml(path)}</code>
+        <footer class="lib-card-foot">
+          <span class="muted small">${modified ? `Modified ${escapeHtml(modified)}` : ""}</span>
+          <button type="button" class="btn btn-ghost btn-small lib-delete-btn" data-lib-action="delete-file" data-key="${escapeHtml(file.key)}" data-size="${file.sizeBytes}" data-name="${escapeHtml(displayName)}" ${busy ? "disabled" : ""}>${busy ? "Deleting…" : "Delete"}</button>
         </footer>
       </article>`;
   }
@@ -285,29 +336,39 @@ export async function mount(root, hydra) {
     const busy = state.deleting.has(`ollama:${model.name}`);
     const modified = formatDate(model.modifiedAt);
     const badges = [
+      `<span class="badge badge-info">Ollama</span>`,
       details.parameterSize ? `<span class="badge badge-muted">${escapeHtml(details.parameterSize)}</span>` : "",
-      details.quantizationLevel ? `<span class="badge badge-info">${escapeHtml(details.quantizationLevel)}</span>` : "",
+      details.quantizationLevel ? `<span class="badge badge-muted">${escapeHtml(details.quantizationLevel)}</span>` : "",
       details.family ? `<span class="badge badge-muted">${escapeHtml(details.family)}</span>` : "",
     ].filter(Boolean).join(" ");
+    const digest = model.digest ? String(model.digest) : "";
     return `
       <article class="card lib-ollama-model-card">
         <header class="lib-card-head">
           <div class="lib-card-title">
             <h4>${escapeHtml(model.name)}</h4>
-            ${model.digest ? `<div class="muted small"><code>${escapeHtml(String(model.digest).slice(0, 12))}</code></div>` : ""}
+            ${digest ? `<div class="lib-card-sub muted small"><code title="Digest ${escapeHtml(digest)}">${escapeHtml(digest.slice(0, 12))}</code></div>` : ""}
           </div>
           <span class="lib-card-size">${escapeHtml(formatBytes(model.sizeBytes))}</span>
         </header>
-        <div class="lib-badges"><span class="badge badge-info">Ollama</span> ${badges}</div>
-        ${modified ? `<div class="muted small">Updated ${escapeHtml(modified)}</div>` : ""}
-        <footer class="card-actions lib-card-actions">
-          <button type="button" class="btn btn-ghost btn-small" data-lib-action="delete-ollama" data-name="${escapeHtml(model.name)}" data-size="${model.sizeBytes}" ${busy ? "disabled" : ""}>${busy ? "Deleting…" : "Delete"}</button>
+        <div class="lib-badges">${badges}</div>
+        <footer class="lib-card-foot">
+          <span class="muted small">${modified ? `Updated ${escapeHtml(modified)}` : ""}</span>
+          <button type="button" class="btn btn-ghost btn-small lib-delete-btn" data-lib-action="delete-ollama" data-name="${escapeHtml(model.name)}" data-size="${model.sizeBytes}" ${busy ? "disabled" : ""}>${busy ? "Deleting…" : "Delete"}</button>
         </footer>
       </article>`;
   }
 
   function ollamaUnreachableNotice(ollama) {
-    return `<div class="notice notice-warn" role="status"><strong>Ollama is not reachable at <code>${escapeHtml(ollama.url || "")}</code>.</strong> ${escapeHtml(ollama.error || "Start Ollama to see its installed models here.")}</div>`;
+    return `
+      <div class="notice notice-warn lib-unreachable" role="status">
+        <strong>Cannot reach Ollama at <code>${escapeHtml(ollama.url || "")}</code>.</strong>
+        <p>${escapeHtml(ollama.error || "Start Ollama to see its installed models here.")}</p>
+        <div class="notice-actions">
+          <a class="btn btn-small" href="#install">Open Install</a>
+          <button type="button" class="btn btn-ghost btn-small" data-lib-action="refresh-local">Retry</button>
+        </div>
+      </div>`;
   }
 
   // -------------------------------------------------------------------------
@@ -324,9 +385,8 @@ export async function mount(root, hydra) {
     const totalBytes = Number(location.totalBytes) || 0;
     const busy = state.folderBusy === provider || (state.folderBusy === `${provider}:${location.path}`);
     const badges = [
-      `<span class="badge badge-info">${escapeHtml(providerLabel(provider))}</span>`,
-      location.configured ? `<span class="badge badge-ok">already used</span>` : "",
-      location.exists === false ? `<span class="badge badge-muted">not found</span>` : "",
+      location.configured ? `<span class="badge badge-ok">In use</span>` : "",
+      location.exists === false ? `<span class="badge badge-muted">Not found</span>` : "",
       isOllama ? `<span class="badge badge-muted">Ollama store</span>` : "",
     ].filter(Boolean).join(" ");
     const statLine = count > 0
@@ -347,19 +407,21 @@ export async function mount(root, hydra) {
       ? `<button type="button" class="btn btn-primary btn-small" data-lib-action="use-detected" data-provider="${escapeHtml(provider)}" data-path="${escapeHtml(location.path || "")}" data-label="${escapeHtml(label)}" ${busy ? "disabled" : ""}>${busy ? "Using…" : "Use this folder"}</button>`
       : "";
     const note = location.note ? `<p class="muted small lib-detect-note">${escapeHtml(location.note)}</p>` : "";
+    const dotClass = location.exists === false ? "lib-dot-muted" : location.configured ? "lib-dot-ok" : "lib-dot-info";
     return `
       <article class="card lib-detect-loc${location.configured ? " is-configured" : ""}">
-        <header class="card-head">
-          <div class="lib-card-title">
+        <header class="lib-detect-loc-head">
+          <div class="lib-detect-loc-title">
+            <span class="lib-dot ${dotClass}" aria-hidden="true"></span>
             <h4>${escapeHtml(label)}</h4>
-            <div class="lib-badges">${badges}</div>
           </div>
+          <div class="lib-badges">${badges}</div>
         </header>
-        <code class="path-value lib-card-path" title="${escapeHtml(location.path || "")}">${escapeHtml(location.path || "")}</code>
+        <code class="lib-card-path" title="${escapeHtml(location.path || "")}">${escapeHtml(location.path || "")}</code>
         <div class="lib-detect-stat">${statLine}</div>
         ${sampleHtml}
         ${note}
-        ${useButton ? `<footer class="card-actions lib-card-actions">${useButton}</footer>` : ""}
+        ${useButton ? `<footer class="lib-card-actions">${useButton}</footer>` : ""}
       </article>`;
   }
 
@@ -384,20 +446,28 @@ export async function mount(root, hydra) {
     return `<div class="lib-detect-grid">${locations.map(detectedLocationCard).join("")}</div>`;
   }
 
-  function detectCard(providerFilter = null) {
+  function detectCard(providerFilter = null, { hideButton = false } = {}) {
     const loading = state.detectLoading;
+    const label = providerFilter ? providerLabel(providerFilter) : "";
+    const title = providerFilter ? `Default ${label} locations` : "Models already on this computer";
+    const blurb = providerFilter
+      ? `Look in the folders that ${label} uses by default. Nothing changes until you choose “Use this folder”.`
+      : "Look in the folders that Ollama, Hugging Face, ModelScope, LM Studio and Jan use by default. Nothing changes until you choose “Use this folder”.";
     return `
       <section class="card lib-detect-card">
-        <header class="card-head">
-          <div>
-            <h3>Models already on this computer</h3>
-            <p class="muted small">Look in the folders that Ollama, Hugging Face, ModelScope, LM Studio and Jan use by default. Nothing changes until you choose “Use this folder”.</p>
+        <header class="lib-detect-head">
+          <div class="lib-detect-title-row">
+            <span class="lib-icon-tile" aria-hidden="true">${ICONS.scan}</span>
+            <div class="lib-detect-copy">
+              <h3>${escapeHtml(title)}</h3>
+              <p class="muted small">${escapeHtml(blurb)}</p>
+            </div>
           </div>
-          <button type="button" class="btn btn-primary btn-small" data-lib-action="detect" ${loading ? "disabled" : ""}>${loading ? "Checking…" : "Detect models at default locations"}</button>
+          ${hideButton ? "" : `<button type="button" class="btn btn-primary btn-small" data-lib-action="detect" ${loading ? "disabled" : ""}>${loading ? "Checking…" : "Detect default locations"}</button>`}
         </header>
         ${state.detectionLoaded || state.detectLoading || state.detectError
           ? `<div class="lib-detect-results">${detectResultsHtml(providerFilter)}</div>`
-          : `<p class="muted small lib-detect-hint">Press the button to scan the default folders.</p>`}
+          : `<p class="muted small lib-detect-hint"><span class="lib-detect-hint-dot" aria-hidden="true"></span>Scan the default folders to see what is already installed. You can point a provider folder at what it finds with one click.</p>`}
       </section>`;
   }
 
@@ -419,59 +489,98 @@ export async function mount(root, hydra) {
     const snapshot = state.snapshot;
     if (!snapshot) return "";
     const ollama = snapshot.ollama || { reachable: false, models: [], error: "" };
+    const ollamaModelsList = Array.isArray(ollama.models) ? ollama.models : [];
     const ggufFiles = snapshot.files || [];
+    const folders = snapshot.folders || [];
 
     const ollamaSection = !ollama.reachable
       ? ollamaUnreachableNotice(ollama)
-      : ollama.models.length === 0
-        ? `<p class="muted small">Ollama is running at <code>${escapeHtml(ollama.url)}</code>, but it has no models yet. Pull one from the <strong>Ollama library</strong> tab.</p>`
-        : `<div class="lib-card-grid">${ollama.models.map(ollamaModelCard).join("")}</div>`;
+      : ollamaModelsList.length === 0
+        ? `<div class="card lib-empty-card">
+             <div class="lib-empty-inline">
+               <span class="lib-icon-tile" aria-hidden="true">${ICONS.box}</span>
+               <div>
+                 <h4>No Ollama models yet</h4>
+                 <p class="muted small">Ollama is running at <code>${escapeHtml(ollama.url)}</code>. Pull a model to see it here and use it in Chat.</p>
+               </div>
+             </div>
+             <div class="lib-empty-actions">
+               <button type="button" class="btn btn-primary btn-small" data-lib-action="goto-library">Browse Ollama library</button>
+             </div>
+           </div>`
+        : `<div class="lib-card-grid">${ollamaModelsList.map(ollamaModelCard).join("")}</div>`;
 
     const filesSection = ggufFiles.length
       ? `<div class="lib-card-grid">${ggufFiles.map(fileCard).join("")}</div>`
-      : `<div class="card lib-empty-card"><p class="muted small">No GGUF files found in your provider folders yet. Use <strong>Detect models at default locations</strong> above, or browse <a href="#models">Models</a> to download one.</p></div>`;
+      : `<div class="card lib-empty-card">
+           <div class="lib-empty-inline">
+             <span class="lib-icon-tile" aria-hidden="true">${ICONS.folder}</span>
+             <div>
+               <h4>No GGUF files yet</h4>
+               <p class="muted small">Look for models in the default provider folders, or download one to a provider folder.</p>
+             </div>
+           </div>
+           <div class="lib-empty-actions">
+             <button type="button" class="btn btn-small" data-lib-action="detect" ${state.detectLoading ? "disabled" : ""}>${state.detectLoading ? "Checking…" : "Detect default locations"}</button>
+             <a class="btn btn-ghost btn-small" href="#models">Browse Models</a>
+           </div>
+         </div>`;
 
     return `
-      <div class="lib-stats-grid">
-        ${statsCard()}
-        ${folderCards()}
-      </div>
+      <div class="lib-local">
+        <section class="lib-section" aria-label="Storage overview">
+          <header class="lib-section-head">
+            <span class="section-label">Storage</span>
+            <span class="section-count">${plural(folders.length, "folder")}</span>
+            <span class="section-rule"></span>
+            <button type="button" class="btn btn-ghost btn-small lib-section-btn" data-lib-action="refresh-local">${ICONS.refresh} Refresh</button>
+          </header>
+          ${statsCard()}
+          <div class="lib-folder-grid">${folderCards()}</div>
+        </section>
 
-      ${detectCard(null)}
+        ${detectCard(null)}
 
-      <section class="lib-section">
-        <header class="lib-section-head">
-          <div>
-            <h3>Ollama models</h3>
-            <p class="muted small">Models stored by your Ollama server. Deleting a model frees its space on the Ollama disk.</p>
-          </div>
-        </header>
-        ${ollamaSection}
-      </section>
+        <section class="lib-section" aria-label="Ollama models">
+          <header class="lib-section-head">
+            <span class="section-label">Ollama models</span>
+            <span class="section-count">${ollamaModelsList.length}</span>
+            <span class="section-rule"></span>
+          </header>
+          <p class="muted small lib-section-note">Managed by your Ollama server. Deleting a model frees space in the Ollama store.</p>
+          ${ollamaSection}
+        </section>
 
-      <section class="lib-section">
-        <header class="lib-section-head">
-          <div>
-            <h3>GGUF model files</h3>
-            <p class="muted small">Files in your provider folders. They work with llama.cpp, LM Studio and Jan. Deleting a file removes it from disk for good.</p>
-          </div>
-          <button type="button" class="btn btn-ghost btn-small" data-lib-action="refresh-local">Refresh</button>
-        </header>
-        ${filesSection}
-      </section>`;
+        <section class="lib-section" aria-label="GGUF model files">
+          <header class="lib-section-head">
+            <span class="section-label">GGUF files</span>
+            <span class="section-count">${ggufFiles.length}</span>
+            <span class="section-rule"></span>
+            <a class="lib-section-link" href="#models">Browse Models</a>
+          </header>
+          <p class="muted small lib-section-note">Files in your provider folders. They work with llama.cpp, LM Studio and Jan. Deleting removes the file from disk for good.</p>
+          ${filesSection}
+        </section>
+      </div>`;
   }
 
   function providerFolderLine(folder) {
     if (!folder) return "";
-    const place = folder.hostPath || folder.path;
+    const place = folder.hostPath || folder.path || "";
     const free = folder.totalGB > 0
       ? `${escapeHtml(formatGB(folder.freeGB))} free of ${escapeHtml(formatGB(folder.totalGB))}`
-      : "disk space unknown";
-    const badges = [
-      folder.persistent === false ? `<span class="badge badge-warn">temporary</span>` : "",
-      folder.exists === false ? `<span class="badge badge-muted">no folder yet</span>` : "",
-    ].filter(Boolean).join(" ");
-    return `<p class="muted small lib-folder-line"><span>Folder:</span> <code class="path-value">${escapeHtml(place)}</code> <span>· ${free} · ${escapeHtml(formatBytes(folder.totalBytes || 0))} in ${plural(folder.fileCount || 0, "file")}</span> ${badges}</p>`;
+      : "Disk space unknown";
+    const states = [];
+    if (folder.persistent === false) states.push(`<span class="badge badge-warn">Temporary</span>`);
+    if (folder.exists === false) states.push(`<span class="lib-state"><span class="lib-dot lib-dot-muted"></span>No folder yet</span>`);
+    return `
+      <div class="lib-folder-meta">
+        <span class="lib-folder-meta-label">Folder</span>
+        <code class="lib-meta-path" title="${escapeHtml(place)}">${escapeHtml(place)}</code>
+        <span class="lib-meta-fact">${free}</span>
+        <span class="lib-meta-fact">${escapeHtml(formatBytes(folder.totalBytes || 0))} in ${plural(folder.fileCount || 0, "file")}</span>
+        ${states.join("")}
+      </div>`;
   }
 
   function providerTabHtml(provider) {
@@ -490,51 +599,78 @@ export async function mount(root, hydra) {
     const label = providerLabel(provider);
     const actions = `
       <div class="lib-tab-actions">
-        <button type="button" class="btn btn-ghost btn-small" data-lib-action="detect" ${state.detectLoading ? "disabled" : ""}>${state.detectLoading ? "Checking…" : "Detect default folders"}</button>
+        <button type="button" class="btn btn-small" data-lib-action="detect" ${state.detectLoading ? "disabled" : ""}>${state.detectLoading ? "Checking…" : "Detect default locations"}</button>
         <button type="button" class="btn btn-ghost btn-small" data-lib-action="refresh-local">Refresh</button>
       </div>`;
 
     if (provider === "ollama") {
       const ollama = state.snapshot.ollama || { reachable: false, models: [], error: "" };
+      const models = Array.isArray(ollama.models) ? ollama.models : [];
+      const status = ollama.reachable
+        ? `<span class="lib-state is-ok"><span class="lib-dot lib-dot-ok"></span>Connected</span>`
+        : `<span class="lib-state is-warn"><span class="lib-dot lib-dot-warn"></span>Offline</span>`;
       const cards = !ollama.reachable
         ? ollamaUnreachableNotice(ollama)
-        : ollama.models.length === 0
-          ? `<div class="card lib-empty-card"><p class="muted small">Ollama is running at <code>${escapeHtml(ollama.url)}</code>, but it has no models yet. Pull one from the <a href="#library" data-lib-action="goto-library">Ollama library</a> tab.</p></div>`
-          : `<div class="lib-card-grid">${ollama.models.map(ollamaModelCard).join("")}</div>`;
+        : models.length === 0
+          ? `<div class="card lib-empty-card">
+               <div class="lib-empty-inline">
+                 <span class="lib-icon-tile" aria-hidden="true">${ICONS.box}</span>
+                 <div>
+                   <h4>No Ollama models yet</h4>
+                   <p class="muted small">Ollama is running at <code>${escapeHtml(ollama.url)}</code>. Pull a model from the Ollama library to see it here.</p>
+                 </div>
+               </div>
+               <div class="lib-empty-actions">
+                 <button type="button" class="btn btn-primary btn-small" data-lib-action="goto-library">Browse Ollama library</button>
+                 <button type="button" class="btn btn-ghost btn-small" data-lib-action="refresh-local">Refresh</button>
+               </div>
+             </div>`
+          : `<div class="lib-card-grid">${models.map(ollamaModelCard).join("")}</div>`;
       return `
-        <header class="lib-tab-head">
-          <div>
-            <h3>${escapeHtml(label)}</h3>
-            <p class="muted small">Installed models from your Ollama server${ollama.reachable ? ` at <code>${escapeHtml(ollama.url)}</code>` : ""}.</p>
-          </div>
-          ${actions}
-        </header>
-        ${state.detectionLoaded || state.detectLoading || state.detectError ? detectCard("ollama") : ""}
-        ${cards}`;
+        <div class="lib-tab-panel">
+          <header class="lib-tab-head">
+            <div class="lib-tab-title">
+              <div class="lib-tab-title-row">
+                <h3>${escapeHtml(label)}</h3>
+                ${status}
+                <span class="lib-count-inline">${plural(models.length, "model")}</span>
+              </div>
+              <p class="muted small">Installed models from your Ollama server${ollama.reachable ? ` at <code>${escapeHtml(ollama.url)}</code>` : ""}.</p>
+            </div>
+            ${actions}
+          </header>
+          ${state.detectionLoaded || state.detectLoading || state.detectError ? detectCard("ollama", { hideButton: true }) : ""}
+          ${cards}
+        </div>`;
     }
 
     const files = filesFor(provider);
     const cards = files.length
       ? `<div class="lib-card-grid">${files.map(fileCard).join("")}</div>`
-      : `<div class="card lib-empty-card">
-          <h4>No ${escapeHtml(label)} models yet</h4>
-          <p class="muted small">${escapeHtml(PROVIDER_NOTES[provider] || "No GGUF files found in this folder.")} Use “Detect default folders” to look in the default install locations, or download a model from <a href="#models">Models</a>.</p>
-          <footer class="card-actions">
-            <button type="button" class="btn btn-primary btn-small" data-lib-action="detect" ${state.detectLoading ? "disabled" : ""}>${state.detectLoading ? "Checking…" : "Detect default folders"}</button>
-            <a class="btn btn-ghost btn-small" href="#models">Browse Models</a>
-          </footer>
-        </div>`;
+      : `<div class="empty-state lib-empty-state">
+           <span class="lib-icon-tile" aria-hidden="true">${ICONS.folder}</span>
+           <h2>No ${escapeHtml(label)} models yet</h2>
+           <p>${escapeHtml(PROVIDER_NOTES[provider] || "No GGUF files found in this folder.")} Use “Detect default locations” to look in the default install folders, or download a model from Models.</p>
+           <div class="empty-actions lib-empty-actions">
+             <a class="btn btn-primary btn-small" href="#models">Browse Models</a>
+           </div>
+         </div>`;
     return `
-      <header class="lib-tab-head">
-        <div>
-          <h3>${escapeHtml(label)}</h3>
-          <p class="muted small">${escapeHtml(PROVIDER_NOTES[provider] || "")}</p>
-          ${providerFolderLine(folder)}
-        </div>
-        ${actions}
-      </header>
-      ${state.detectionLoaded || state.detectLoading || state.detectError ? detectCard(provider) : ""}
-      ${cards}`;
+      <div class="lib-tab-panel">
+        <header class="lib-tab-head">
+          <div class="lib-tab-title">
+            <div class="lib-tab-title-row">
+              <h3>${escapeHtml(label)}</h3>
+              <span class="lib-count-inline">${plural(files.length, "file")}</span>
+            </div>
+            <p class="muted small">${escapeHtml(PROVIDER_NOTES[provider] || "")}</p>
+            ${providerFolderLine(folder)}
+          </div>
+          ${actions}
+        </header>
+        ${state.detectionLoaded || state.detectLoading || state.detectError ? detectCard(provider, { hideButton: true }) : ""}
+        ${cards}
+      </div>`;
   }
 
   // -------------------------------------------------------------------------
@@ -610,7 +746,7 @@ export async function mount(root, hydra) {
     return `
       <div class="lib-pull lib-pull-${escapeHtml(status)}${statusClass}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(percent ?? 0)}" aria-label="${escapeHtml(label)}">
         <div class="lib-bar${barClass}"><span style="${fillWidth}"></span></div>
-        <div class="lib-pull-text muted small">${escapeHtml(label)}</div>
+        <div class="lib-pull-text${status === "error" ? " lib-pull-error" : ""} muted small">${escapeHtml(label)}</div>
       </div>`;
   }
 
@@ -687,7 +823,7 @@ export async function mount(root, hydra) {
       for (const item of [...(model.capabilities || []), ...(model.features || [])]) {
         const raw = String(item || "").trim();
         if (!raw) continue;
-        const key = raw.toLowerCase();
+        const key = featureLabel(raw).toLowerCase();
         if (!values.has(key)) values.set(key, raw);
       }
     }
@@ -722,29 +858,35 @@ export async function mount(root, hydra) {
     if (tags.length === 0) {
       return `<p class="muted small">No tags listed for this model.</p>`;
     }
-    const cards = tags.map((tag) => {
+    const visibleTags = tags.slice(0, state.tagLimit);
+    const cards = visibleTags.map((tag) => {
       const installed = isTagInstalled(tag.tag);
       const pullingNow = state.pulling.has(tag.tag) || isPullRunningForTag(tag.tag);
       const sizeText = tag.sizeLabel ? tag.sizeLabel : tag.sizeBytes ? formatBytes(tag.sizeBytes) : "Size unknown";
-      const meta = [
-        sizeText,
-        tag.context ? `${tag.context}` : "",
-        tag.digest ? tag.digest : "",
-      ].filter(Boolean).map((part) => escapeHtml(part)).join(" · ");
+      const digest = tag.digest ? String(tag.digest) : "";
+      const facts = [
+        `<span class="lib-tag-size">${escapeHtml(sizeText)}</span>`,
+        tag.context ? `<span>${escapeHtml(tag.context)}</span>` : "",
+        digest ? `<span class="lib-tag-digest" title="Digest ${escapeHtml(digest)}"><code>${escapeHtml(digest)}</code></span>` : "",
+      ].filter(Boolean).join("");
       return `
         <article class="card lib-tag-card${installed ? " is-installed" : ""}">
           <header class="lib-card-head">
             <code class="lib-tag-name">${escapeHtml(tag.tag)}</code>
-            ${installed ? `<span class="badge badge-ok">installed</span>` : ""}
+            ${installed ? `<span class="badge badge-ok">Installed</span>` : ""}
           </header>
-          <div class="muted small lib-tag-meta">${meta}</div>
+          <div class="lib-tag-facts muted small">${facts}</div>
           <div class="lib-pull-slot" data-pull-tag="${escapeHtml(tag.tag)}">${pullSlotHtml(tagPullList(tag.tag))}</div>
-          <footer class="card-actions lib-card-actions">
-            <button type="button" class="btn btn-primary btn-small" data-lib-action="pull" data-model="${escapeHtml(tag.tag)}" ${pullingNow ? "disabled" : ""}>${pullingNow ? "Pulling…" : installed ? "Pull again" : "Pull"}</button>
+          <footer class="lib-card-foot">
+            <button type="button" class="btn ${installed ? "" : "btn-primary "}btn-small" data-lib-action="pull" data-model="${escapeHtml(tag.tag)}" ${pullingNow ? "disabled" : ""}>${pullingNow ? "Pulling…" : installed ? "Pull again" : "Pull"}</button>
           </footer>
         </article>`;
     }).join("");
-    return `<div class="lib-tags-grid">${cards}</div>`;
+    const more =
+      tags.length > visibleTags.length
+        ? `<div class="lib-tags-more"><span class="muted small">Showing ${visibleTags.length} of ${tags.length} tags</span><button type="button" class="btn btn-small" data-lib-action="more-tags">Show ${Math.min(24, tags.length - visibleTags.length)} more tags</button></div>`
+        : "";
+    return `<div class="lib-tags-grid">${cards}</div>${more}`;
   }
 
   function libraryCard(model) {
@@ -756,10 +898,11 @@ export async function mount(root, hydra) {
     const featureValues = [];
     const seen = new Set();
     for (const item of [...(model.capabilities || []), ...(model.features || [])]) {
-      const key = String(item || "").trim().toLowerCase();
+      const raw = String(item || "").trim();
+      const key = featureLabel(raw).toLowerCase();
       if (!key || seen.has(key)) continue;
       seen.add(key);
-      featureValues.push(item);
+      featureValues.push(raw);
     }
     const featureBadges = featureValues.map((item) => `<span class="badge badge-info">${escapeHtml(featureLabel(item))}</span>`).join(" ");
     const sizes = Array.isArray(model.sizes) ? model.sizes : [];
@@ -772,26 +915,26 @@ export async function mount(root, hydra) {
     return `
       <article class="card lib-ollama-lib-card${open ? " is-open" : ""}${installed ? " is-installed" : ""}">
         <header class="lib-ollama-lib-head">
-          <h4><a href="${escapeHtml(pageUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(model.name)} <span aria-hidden="true">↗</span></a></h4>
+          <h4><a href="${escapeHtml(pageUrl)}" target="_blank" rel="noopener noreferrer" title="Open ${escapeHtml(model.name)} on ollama.com">${escapeHtml(model.name)}${ICONS.external}</a></h4>
           <div class="lib-badges">
-            ${installed ? `<span class="badge badge-ok">installed</span>` : ""}
+            ${installed ? `<span class="badge badge-ok">Installed</span>` : ""}
           </div>
         </header>
-        <p class="lib-ollama-desc muted small">${escapeHtml(model.description || "No description on ollama.com.")}</p>
+        <p class="lib-ollama-desc">${escapeHtml(model.description || "No description on ollama.com.")}</p>
         ${featureBadges ? `<div class="lib-badges lib-ollama-features">${featureBadges}</div>` : ""}
-        <p class="muted small lib-ollama-meta">${escapeHtml(metaParts.length ? metaParts.join(" · ") : "Pulls unknown")}</p>
         ${shownSizes ? `<div class="lib-badges lib-ollama-sizes">${shownSizes}${moreSizes}</div>` : ""}
+        <div class="lib-ollama-facts muted small"><span>${escapeHtml(metaParts.length ? metaParts.join(" · ") : "Pulls unknown")}</span></div>
         <div class="lib-pull-slot" data-pull-model="${escapeHtml(model.name)}">${pullSlotHtml(modelPullList(model.name), { showName: true })}</div>
-        <footer class="card-actions lib-card-actions">
+        <footer class="lib-card-foot lib-ollama-foot">
           <button type="button" class="btn btn-primary btn-small" data-lib-action="pull" data-model="${escapeHtml(latestTag)}" ${latestPulling ? "disabled" : ""}>${latestPulling ? "Pulling…" : installed ? "Pull latest" : "Pull"}</button>
-          <button type="button" class="btn btn-ghost btn-small" data-lib-action="toggle-tags" data-name="${escapeHtml(model.name)}" aria-expanded="${open ? "true" : "false"}">${open ? "Hide tags" : "View tags"}</button>
+          <button type="button" class="btn btn-small" data-lib-action="toggle-tags" data-name="${escapeHtml(model.name)}" aria-expanded="${open ? "true" : "false"}">${open ? "Hide tags" : "View tags"}</button>
         </footer>
         ${open ? `
           <div class="lib-tags-panel" data-tags-for="${escapeHtml(model.name)}">
             <header class="lib-tags-head">
               <div>
-                <h5>Tags for ${escapeHtml(model.name)}</h5>
-                <p class="muted small">Pick a size that fits your disk and memory, then pull it through Ollama. Progress shows on the card.</p>
+                <h5>Tags for <span class="lib-tag-model">${escapeHtml(model.name)}</span></h5>
+                <p class="muted small">Choose a size and quantization. Pulls go through Ollama, and progress shows on this card.</p>
               </div>
               <button type="button" class="btn btn-ghost btn-small" data-lib-action="close-tags">Close</button>
             </header>
@@ -821,40 +964,66 @@ export async function mount(root, hydra) {
           <div class="notice-actions"><button type="button" class="btn btn-small" data-lib-action="refresh-library">Try again</button></div>
         </div>`;
     } else if (!results || results.length === 0) {
+      const query = state.query.trim();
       resultsHtml = `
-        <div class="empty-state">
-          <h2>No models found</h2>
-          <p>${state.query ? `Nothing matched “${escapeHtml(state.query)}” on ollama.com. Try a shorter search.` : "No models came back from ollama.com. Press Browse to try again."}</p>
+        <div class="empty-state lib-empty-state">
+          <span class="lib-icon-tile" aria-hidden="true">${ICONS.search}</span>
+          <h2>${query ? `No matches for “${escapeHtml(query)}”` : "No models came back"}</h2>
+          <p>${query ? "Try a shorter or different model name." : "ollama.com did not return any models. Try again in a moment."}</p>
+          <div class="empty-actions lib-empty-actions">
+            ${query ? `<button type="button" class="btn btn-primary btn-small" data-lib-action="clear-search">Clear search</button>` : ""}
+            <button type="button" class="btn btn-small" data-lib-action="refresh-library">Try again</button>
+          </div>
         </div>`;
     } else if (filtered.length === 0) {
       resultsHtml = `
-        <div class="notice notice-info" role="status">
-          <strong>No models match these filters.</strong> ${plural(results.length, "model")} loaded from ollama.com. Clear the capability filter or turn off “Installed only”.
+        <div class="notice notice-info lib-filter-empty" role="status">
+          <strong>No models match these filters.</strong> ${plural(results.length, "model")} loaded from ollama.com. Clear the filters to see them again.
           <div class="notice-actions"><button type="button" class="btn btn-small" data-lib-action="clear-filters">Clear filters</button></div>
         </div>`;
     } else {
-      const scope = state.query ? `for “${escapeHtml(state.query)}”` : "in the Ollama library";
-      const filteredNote = filtered.length !== results.length ? ` · ${filtered.length} shown` : "";
+      const query = state.query.trim();
+      const scope = query ? `for “${escapeHtml(query)}”` : "in the Ollama library";
+      const visible = filtered.slice(0, state.libraryLimit);
+      const filteredNote = filtered.length !== results.length ? ` · ${filtered.length} match` : "";
+      const pagingNote = visible.length < filtered.length ? ` · showing ${visible.length}` : "";
+      const hasFilters = Boolean(state.capability) || state.installedOnly;
+      const moreResults =
+        visible.length < filtered.length
+          ? `<div class="lib-show-more">
+               <span class="muted small">Showing ${visible.length} of ${filtered.length} models</span>
+               <button type="button" class="btn btn-small" data-lib-action="more-library">Show ${Math.min(48, filtered.length - visible.length)} more models</button>
+             </div>`
+          : "";
       resultsHtml = `
-        <p class="muted small lib-result-count">${plural(results.length, "model")} ${scope}${filteredNote}</p>
-        <div class="lib-ollama-lib-grid">${filtered.map(libraryCard).join("")}</div>`;
+        <div class="lib-result-bar">
+          <p class="lib-result-count muted small">${plural(results.length, "model")} ${scope}${filteredNote}${pagingNote}</p>
+          ${hasFilters ? `<button type="button" class="lib-result-clear" data-lib-action="clear-filters">Clear filters</button>` : ""}
+        </div>
+        <div class="lib-ollama-lib-grid">${visible.map(libraryCard).join("")}</div>
+        ${moreResults}`;
     }
 
     return `
-      <section class="card hf-search-card lib-ollama-search">
-        <form id="lib-ollama-form" class="hf-search-row" novalidate>
-          <input type="search" id="lib-ollama-query" name="q" placeholder="Search the Ollama library, or leave empty to browse" autocomplete="off" spellcheck="false" maxlength="100" aria-label="Search the Ollama library" value="${escapeHtml(state.query)}">
-          <select id="lib-ollama-sort" class="hf-sort-select" aria-label="Sort Ollama models">
-            <option value="popular" ${state.sort === "popular" ? "selected" : ""}>Most popular</option>
-            <option value="newest" ${state.sort === "newest" ? "selected" : ""}>Newest</option>
-          </select>
-          <select id="lib-ollama-capability" class="hf-sort-select" aria-label="Filter by capability">${capabilityOptions}</select>
-          <label class="switch lib-installed-toggle"><input type="checkbox" id="lib-ollama-installed" ${state.installedOnly ? "checked" : ""}><span>Installed only</span></label>
-          <button type="submit" class="btn btn-primary" id="lib-ollama-search-btn" ${state.ollamaLoading ? "disabled" : ""}>${state.ollamaLoading ? "Loading…" : state.query ? "Search" : "Browse"}</button>
-        </form>
-        <p class="muted small">Public pages on ollama.com. Pulls go through your Ollama server. Pull progress shows on each model card and its tags.</p>
-      </section>
-      <div id="lib-ollama-results" class="lib-ollama-results">${resultsHtml}</div>`;
+      <div class="lib-library">
+        <section class="card lib-ollama-search" aria-label="Search the Ollama library">
+          <form id="lib-ollama-form" class="lib-search-form" novalidate>
+            <div class="lib-search-field">
+              <span class="lib-search-icon" aria-hidden="true">${ICONS.search}</span>
+              <input type="search" id="lib-ollama-query" name="q" placeholder="Search the Ollama library" autocomplete="off" spellcheck="false" maxlength="100" aria-label="Search the Ollama library" value="${escapeHtml(state.query)}">
+            </div>
+            <select id="lib-ollama-sort" class="hf-sort-select" aria-label="Sort Ollama models">
+              <option value="popular" ${state.sort === "popular" ? "selected" : ""}>Most popular</option>
+              <option value="newest" ${state.sort === "newest" ? "selected" : ""}>Newest</option>
+            </select>
+            <select id="lib-ollama-capability" class="hf-sort-select" aria-label="Filter by capability">${capabilityOptions}</select>
+            <label class="switch lib-installed-toggle"><input type="checkbox" id="lib-ollama-installed" ${state.installedOnly ? "checked" : ""}><span>Installed only</span></label>
+            <button type="submit" class="btn btn-primary" id="lib-ollama-search-btn" ${state.ollamaLoading ? "disabled" : ""}>${state.ollamaLoading ? "Loading…" : state.query.trim() ? "Search" : "Browse"}</button>
+          </form>
+          <p class="lib-search-note muted small">Browse public pages on ollama.com. Pulls go through your Ollama server; progress shows on each model card and its tags.</p>
+        </section>
+        <div id="lib-ollama-results" class="lib-ollama-results">${resultsHtml}</div>
+      </div>`;
   }
 
   // -------------------------------------------------------------------------
@@ -943,6 +1112,8 @@ export async function mount(root, hydra) {
     state.tags = null;
     state.tagsError = "";
     state.tagsLoading = false;
+    state.libraryLimit = 48;
+    state.tagLimit = 24;
     renderContent();
     try {
       const params = new URLSearchParams({ q: state.query, sort: state.sort });
@@ -963,6 +1134,7 @@ export async function mount(root, hydra) {
     state.tags = null;
     state.tagsError = "";
     state.tagsLoading = true;
+    state.tagLimit = 24;
     renderContent();
     try {
       const data = await api(`/api/ollama/library/${encodeURIComponent(name)}`);
@@ -1062,6 +1234,7 @@ export async function mount(root, hydra) {
     const tabButton = event.target instanceof Element ? event.target.closest("[data-lib-tab]") : null;
     if (tabButton) {
       switchTab(tabButton.dataset.libTab || "local");
+      focusActiveTab();
       return;
     }
     const button = event.target instanceof Element ? event.target.closest("[data-lib-action]") : null;
@@ -1085,11 +1258,44 @@ export async function mount(root, hydra) {
       state.tagsLoading = false;
       renderContent();
     } else if (action === "pull") void pullModel(button.dataset.model || "");
-    else if (action === "clear-filters") {
+    else if (action === "more-library") {
+      state.libraryLimit += 48;
+      renderContent();
+      const next = root.querySelector('[data-lib-action="more-library"]')
+        || root.querySelector('.lib-ollama-lib-card:last-child [data-lib-action="toggle-tags"]')
+        || root.querySelector("#lib-ollama-results");
+      if (next instanceof HTMLElement) next.focus();
+    } else if (action === "more-tags") {
+      state.tagLimit += 24;
+      renderContent();
+      const next = root.querySelector('[data-lib-action="more-tags"]')
+        || root.querySelector('.lib-tags-panel [data-lib-action="close-tags"]')
+        || root.querySelector(".lib-tags-panel");
+      if (next instanceof HTMLElement) next.focus();
+    } else if (action === "clear-filters") {
       state.capability = "";
       state.installedOnly = false;
+      state.libraryLimit = 48;
       renderContent();
+    } else if (action === "clear-search") {
+      state.query = "";
+      void loadOllama();
     }
+  });
+
+  root.addEventListener("keydown", (event) => {
+    const target = event.target instanceof Element ? event.target.closest("[data-lib-tab]") : null;
+    if (!target) return;
+    let nextIndex = TABS.findIndex((tab) => tab.id === state.tab);
+    if (nextIndex < 0) nextIndex = 0;
+    if (event.key === "ArrowRight") nextIndex = (nextIndex + 1) % TABS.length;
+    else if (event.key === "ArrowLeft") nextIndex = (nextIndex - 1 + TABS.length) % TABS.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = TABS.length - 1;
+    else return;
+    event.preventDefault();
+    switchTab(TABS[nextIndex].id);
+    focusActiveTab();
   });
 
   root.addEventListener("submit", (event) => {
@@ -1119,9 +1325,11 @@ export async function mount(root, hydra) {
       void loadOllama();
     } else if (target.id === "lib-ollama-capability") {
       state.capability = target.value || "";
+      state.libraryLimit = 48;
       renderContent();
     } else if (target.id === "lib-ollama-installed") {
       state.installedOnly = target.checked;
+      state.libraryLimit = 48;
       renderContent();
     }
   });

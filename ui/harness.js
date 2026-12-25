@@ -12,6 +12,9 @@ export async function mount(root, hydra) {
     { id: "macos", label: "macOS" },
     { id: "linux", label: "Linux" },
   ];
+  const ICONS = {
+    box: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 7v10l8 4 8-4V7Z"/><path d="m4 7 8 4 8-4"/><path d="M12 11v10"/></svg>`,
+  };
 
   let data = null;
   let lastJson = "";
@@ -43,19 +46,19 @@ export async function mount(root, hydra) {
   function renderHarnessCards(os) {
     return data.harnesses.map((def) => `
       <article class="card harness-card">
-        <header class="card-head">
-          <div class="card-title"><h3>${escapeHtml(def.name)}</h3></div>
+        <header class="harness-card-head">
+          <h4>${escapeHtml(def.name)}</h4>
           <span class="badge badge-muted">${escapeHtml(KIND_LABELS[def.kind] || def.kind)}</span>
         </header>
         <p class="harness-note">${escapeHtml(def.notes)}</p>
-        <dl class="kv">
+        <dl class="harness-facts">
           <div>
             <dt>Env var</dt>
-            <dd>${def.envVar ? `<code class="path-value">${escapeHtml(def.envVar)}</code>` : `<span class="muted">none</span>`}</dd>
+            <dd>${def.envVar ? `<code>${escapeHtml(def.envVar)}</code>` : `<span class="muted">none</span>`}</dd>
           </div>
           <div>
             <dt>Default host folder</dt>
-            <dd><code class="path-value">${escapeHtml((def.defaultFolders && def.defaultFolders[os]) || "")}</code></dd>
+            <dd><code>${escapeHtml((def.defaultFolders && def.defaultFolders[os]) || "")}</code></dd>
           </div>
         </dl>
       </article>`).join("");
@@ -70,8 +73,10 @@ export async function mount(root, hydra) {
       ? blocks.map((vis) => `
           <div class="hm-cmd-block">
             <div class="hm-cmd-head">
-              <strong>${escapeHtml(vis.harnessName)}</strong>
-              <span class="badge ${STATE_BADGES[vis.state] || "badge-muted"}">${escapeHtml(STATE_LABELS[vis.state] || vis.state)}</span>
+              <div class="hm-cmd-title">
+                <span class="badge ${STATE_BADGES[vis.state] || "badge-muted"}">${escapeHtml(STATE_LABELS[vis.state] || vis.state)}</span>
+                <strong>${escapeHtml(vis.harnessName)}</strong>
+              </div>
               <button type="button" class="btn btn-small" data-action="copy" data-key="${escapeHtml(model.key)}" data-harness="${escapeHtml(vis.harnessId)}" aria-label="Copy ${escapeHtml(vis.harnessName)} command">Copy</button>
             </div>
             <pre class="hm-cmd">${escapeHtml(vis.commands[os])}</pre>
@@ -80,8 +85,10 @@ export async function mount(root, hydra) {
 
     return `
       <div class="hm-commands">
-        <div class="hm-os-tabs" role="tablist" aria-label="Command system">${tabs}</div>
-        <p class="muted small">Commands use the host path shown above. Copy them into a terminal on your host.</p>
+        <div class="hm-commands-head">
+          <div class="hm-os-tabs" role="tablist" aria-label="Command system">${tabs}</div>
+          <span class="muted small">Copy into a terminal on your host.</span>
+        </div>
         ${blocksHtml}
       </div>`;
   }
@@ -89,43 +96,47 @@ export async function mount(root, hydra) {
   function renderModelCard(model) {
     const os = currentOs();
     const isOpen = expanded.has(model.key);
-    const quantBadge = model.quant ? `<span class="badge badge-info">${escapeHtml(model.quant)}</span>` : "";
-    const visionBadge = model.isMmproj ? `<span class="badge badge-manual">vision projector</span>` : "";
-    const providerBadge = `<span class="badge badge-muted">${escapeHtml(PROVIDER_LABELS[model.provider] || model.provider)}</span>`;
+    const badges = [
+      model.quant ? `<span class="badge badge-info">${escapeHtml(model.quant)}</span>` : "",
+      model.isMmproj ? `<span class="badge badge-manual">vision projector</span>` : "",
+      `<span class="badge badge-muted">${escapeHtml(PROVIDER_LABELS[model.provider] || model.provider)}</span>`,
+    ].filter(Boolean).join("");
 
     const metaParts = [formatBytes(model.sizeBytes), model.file];
     if (model.sourceRepo) metaParts.push(`from ${model.sourceRepo}`);
     if (model.verified === true) metaParts.push("SHA-256 verified");
 
+    const samePath = !data.inDocker && model.hostPath && model.hostPath === model.path;
     const hostLine = model.hostPath
-      ? `<code class="path-value">${escapeHtml(model.hostPath)}</code>`
-      : `<span class="badge badge-warn">not on host</span>`;
+      ? `<code class="hm-path-code" title="${escapeHtml(model.hostPath)}">${escapeHtml(model.hostPath)}</code>`
+      : `<span class="badge badge-warn">Not on host</span>`;
+    const pathsHtml = samePath
+      ? `<div class="hm-path-row"><span class="hm-path-label">Path</span><code class="hm-path-code" title="${escapeHtml(model.hostPath)}">${escapeHtml(model.hostPath)}</code></div>`
+      : `<div class="hm-path-row"><span class="hm-path-label">In app</span><code class="hm-path-code" title="${escapeHtml(model.path)}">${escapeHtml(model.path)}</code></div>
+         <div class="hm-path-row"><span class="hm-path-label">On host</span>${hostLine}</div>`;
 
     const visRows = model.visibility.map((vis) => `
-      <div class="hm-vis-row">
-        <span><span class="badge ${STATE_BADGES[vis.state] || "badge-muted"}">${escapeHtml(STATE_LABELS[vis.state] || vis.state)}</span></span>
-        <span class="hm-vis-name">${escapeHtml(vis.harnessName)}</span>
-        <span class="hm-vis-reason muted">${escapeHtml(vis.reason)}</span>
+      <div class="hm-vis-row" role="listitem">
+        <div class="hm-vis-head">
+          <span class="hm-vis-name">${escapeHtml(vis.harnessName)}</span>
+          <span class="badge ${STATE_BADGES[vis.state] || "badge-muted"}">${escapeHtml(STATE_LABELS[vis.state] || vis.state)}</span>
+        </div>
+        <p class="hm-vis-reason muted">${escapeHtml(vis.reason)}</p>
       </div>`).join("");
 
     return `
       <article class="card hm-card">
         <header class="hm-head">
           <div class="hm-title">
-            <div class="row">
-              <h3>${escapeHtml(model.name)}</h3>
-              ${quantBadge}
-              ${visionBadge}
-              ${providerBadge}
+            <div class="hm-title-row">
+              <h4>${escapeHtml(model.name)}</h4>
+              ${badges}
             </div>
             <p class="hm-meta muted small">${escapeHtml(metaParts.join(" · "))}</p>
           </div>
-          <button type="button" class="btn btn-small" data-action="toggle" data-key="${escapeHtml(model.key)}" aria-expanded="${isOpen ? "true" : "false"}">${isOpen ? "Hide commands" : "Show commands"}</button>
+          <button type="button" class="btn btn-small hm-toggle" data-action="toggle" data-key="${escapeHtml(model.key)}" aria-expanded="${isOpen ? "true" : "false"}">${isOpen ? "Hide commands" : "Show commands"}</button>
         </header>
-        <div class="hm-paths">
-          <div class="hm-path-row"><span class="muted small">In app</span><code class="path-value">${escapeHtml(model.path)}</code></div>
-          <div class="hm-path-row"><span class="muted small">On host</span>${hostLine}</div>
-        </div>
+        <div class="hm-paths">${pathsHtml}</div>
         <div class="hm-vis-list" role="list" aria-label="Harness visibility">
           ${visRows}
         </div>
@@ -146,14 +157,17 @@ export async function mount(root, hydra) {
     } else if (!data) {
       body = `<p class="loading">Checking downloaded models…</p>`;
     } else {
-      const modelsHtml = data.models.length
+      const modelCount = data.models.length;
+      const modelsHtml = modelCount
         ? data.models.map(renderModelCard).join("")
-        : `<div class="empty-state">
+        : `<div class="empty-state lib-empty-state harness-empty">
+             <span class="hm-icon-tile" aria-hidden="true">${ICONS.box}</span>
              <h2>No models found yet</h2>
-             <p>Download a GGUF model from the <a href="#models">Models</a> tab, then come back here to see which harnesses can use it.</p>
+             <p>Download a GGUF model from Models, then come back here to see which harnesses can use it.</p>
+             <div class="empty-actions lib-empty-actions"><a class="btn btn-primary btn-small" href="#models">Browse Models</a></div>
            </div>`;
       const dockerNote = data.inDocker
-        ? `<div class="notice notice-info"><strong>Docker:</strong> apps on your host can only use files that sit on a host mount (shown as "On host"). Files outside a mount are temporary.</div>`
+        ? `<div class="notice notice-info"><strong>Docker:</strong> apps on your host can only use files that sit on a host mount (shown as “On host”). Files outside a mount are temporary.</div>`
         : "";
       const refreshError = error
         ? `<div class="notice notice-error" role="alert"><strong>Refresh failed.</strong> ${escapeHtml(error)}</div>`
@@ -161,26 +175,37 @@ export async function mount(root, hydra) {
       body = `
         ${dockerNote}
         ${refreshError}
-        <div>
-          <h3 class="harness-subtitle">Harness reference <span class="muted small">(folder hints for ${escapeHtml(osLabel(os))})</span></h3>
-          <div class="card-grid harness-overview">${renderHarnessCards(os)}</div>
+        <div class="harness-block">
+          <header class="harness-subhead">
+            <span class="section-label">Harness reference</span>
+            <span class="section-count">${data.harnesses.length}</span>
+            <span class="section-rule"></span>
+            <span class="muted small harness-os-note">Folder hints for ${escapeHtml(osLabel(os))}</span>
+          </header>
+          <div class="harness-overview">${renderHarnessCards(os)}</div>
         </div>
-        <div>
-          <h3 class="harness-subtitle">Downloaded models <span class="muted small">(${data.models.length} ${data.models.length === 1 ? "model" : "models"})</span></h3>
+        <div class="harness-block">
+          <header class="harness-subhead">
+            <span class="section-label">Downloaded models</span>
+            <span class="section-count">${modelCount}</span>
+            <span class="section-rule"></span>
+          </header>
           <div class="harness-models">${modelsHtml}</div>
         </div>`;
     }
 
     const ollamaInfo = data && data.ollama
-      ? ` <span class="harness-ollama">Ollama live check: ${data.ollama.reachable ? `reachable at ${escapeHtml(data.ollama.url)}` : `not reachable at ${escapeHtml(data.ollama.url)}`}.</span>`
+      ? `<p class="harness-live"><span class="hm-dot ${data.ollama.reachable ? "is-ok" : "is-off"}" aria-hidden="true"></span>Ollama live check: ${data.ollama.reachable ? `reachable at ${escapeHtml(data.ollama.url)}` : `not reachable at ${escapeHtml(data.ollama.url)}`}.</p>`
       : "";
 
     root.innerHTML = `
       <section class="harness-section" aria-label="Harnesses and model visibility">
         <div class="panel-head harness-head">
           <div>
+            <p class="eyebrow">Compatibility</p>
             <h2>Harnesses &amp; model visibility</h2>
-            <p>See which apps and runtimes can use each downloaded GGUF. Hydra checks files and folder locations; it does not change harness settings.${ollamaInfo}</p>
+            <p>See which apps and runtimes can use each downloaded GGUF. Hydra checks files and folder locations; it does not change harness settings.</p>
+            ${ollamaInfo}
           </div>
           <button type="button" class="btn" data-action="refresh" ${busy ? "disabled" : ""}>${busy ? "Refreshing…" : "Refresh"}</button>
         </div>

@@ -1,83 +1,118 @@
 // Downloads panel: download settings only (bandwidth limits and parallelism).
 // Download buttons live on model cards, and progress bars show on those cards.
 
+const ICON_ATTRS =
+  'viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"';
+
+const GUIDE_ICON_FOLDER = `<svg ${ICON_ATTRS}><path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h3l2 2h7a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 18 19H6a2.5 2.5 0 0 1-2.5-2.5v-9Z"/></svg>`;
+const GUIDE_ICON_SLIDERS = `<svg ${ICON_ATTRS}><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>`;
+
 export async function mount(root, hydra) {
   const { toast } = hydra;
+  root.classList.add("dl-page");
 
   root.innerHTML = `
-    <div class="panel-head">
+    <div class="panel-head dl-head">
       <div>
+        <p class="eyebrow">Settings</p>
         <h2>Downloads</h2>
-        <p>Download settings for bandwidth and parallelism. Download buttons live on model cards in Models, Library and Online. Each running download shows its progress bar right on its card.</p>
+        <p>Set speed limits and parallel downloads. Download and pull buttons live on model cards, and each running job shows its progress bar on its card.</p>
       </div>
     </div>
 
     <div class="dl-settings-layout">
       <section class="card dl-limits-card" id="dl-limits-card">
-        <header class="card-head">
-          <div>
-            <h3>Bandwidth and parallelism</h3>
-            <p class="muted small">Limits are in MB/s (1 MB = 1,000,000 bytes). Changes apply to running downloads within a moment.</p>
+        <header class="dl-card-head">
+          <div class="dl-card-head-copy">
+            <p class="eyebrow">Bandwidth</p>
+            <h3>Speed and parallel downloads</h3>
+            <p class="muted small">Limits use MB/s (1 MB = 1,000,000 bytes). Saved changes apply to running downloads within a moment.</p>
           </div>
-          <span class="badge badge-muted" id="dl-limit-summary">—</span>
+          <span class="badge badge-muted dl-summary-badge" id="dl-limit-summary">—</span>
         </header>
         <form id="dl-limits-form" class="dl-limits-form" novalidate>
-          <label class="switch dl-unlimited">
-            <input type="checkbox" id="dl-unlimited">
-            <span>No limit (unlimited)</span>
+          <label class="dl-switch" for="dl-unlimited">
+            <span class="dl-switch-copy">
+              <strong>No limit (unlimited)</strong>
+              <span class="muted small" id="dl-unlimited-hint">Remove all speed limits. The speed fields below turn off while this is on.</span>
+            </span>
+            <span class="dl-switch-ctl">
+              <input type="checkbox" id="dl-unlimited" role="switch" aria-describedby="dl-unlimited-hint">
+              <span class="dl-switch-track" aria-hidden="true"></span>
+            </span>
           </label>
           <div class="dl-limit-grid">
-            <label class="field">
-              <span>Total MB/s</span>
-              <input type="number" id="dl-total" min="0.001" max="100000" step="0.1" inputmode="decimal">
-            </label>
-            <label class="field">
-              <span>Per download MB/s</span>
-              <input type="number" id="dl-per" min="0.001" max="100000" step="0.1" inputmode="decimal">
-            </label>
-            <label class="field">
-              <span>Priority MB/s <span class="muted small">(default 2× per-download)</span></span>
-              <input type="number" id="dl-priority" min="0.001" max="100000" step="0.1" inputmode="decimal">
-            </label>
-            <label class="field">
-              <span>Parallel downloads (1–10)</span>
-              <input type="number" id="dl-parallel" min="1" max="10" step="1" inputmode="numeric">
-            </label>
+            <div class="field dl-field">
+              <label class="dl-field-label" for="dl-total">Total limit</label>
+              <div class="dl-input-wrap">
+                <input type="number" id="dl-total" min="0.001" max="100000" step="0.1" inputmode="decimal" aria-describedby="dl-total-hint">
+                <span class="dl-unit" aria-hidden="true">MB/s</span>
+              </div>
+              <span class="dl-hint muted small" id="dl-total-hint">All running downloads together.</span>
+            </div>
+            <div class="field dl-field">
+              <label class="dl-field-label" for="dl-per">Per download</label>
+              <div class="dl-input-wrap">
+                <input type="number" id="dl-per" min="0.001" max="100000" step="0.1" inputmode="decimal" aria-describedby="dl-per-hint">
+                <span class="dl-unit" aria-hidden="true">MB/s</span>
+              </div>
+              <span class="dl-hint muted small" id="dl-per-hint">Limit for each download on its own.</span>
+            </div>
+            <div class="field dl-field">
+              <label class="dl-field-label" for="dl-priority">Priority limit</label>
+              <div class="dl-input-wrap">
+                <input type="number" id="dl-priority" min="0.001" max="100000" step="0.1" inputmode="decimal" aria-describedby="dl-priority-hint">
+                <span class="dl-unit" aria-hidden="true">MB/s</span>
+              </div>
+              <span class="dl-hint muted small" id="dl-priority-hint">Follows 2× per download until you set it.</span>
+            </div>
+            <div class="field dl-field">
+              <label class="dl-field-label" for="dl-parallel">Parallel downloads</label>
+              <div class="dl-input-wrap">
+                <input type="number" id="dl-parallel" min="1" max="10" step="1" inputmode="numeric" aria-describedby="dl-parallel-hint">
+                <span class="dl-unit" aria-hidden="true">at once</span>
+              </div>
+              <span class="dl-hint muted small" id="dl-parallel-hint">From 1 to 10 downloads running at once.</span>
+            </div>
           </div>
-          <div class="form-actions">
+          <div class="dl-form-actions">
             <button type="submit" class="btn btn-primary" id="dl-limits-save">Save limits</button>
-            <span class="form-error" id="dl-limits-error" role="alert"></span>
+            <span class="dl-save-state muted small" id="dl-save-state" role="status" aria-live="polite"></span>
+            <span class="form-error dl-form-error" id="dl-limits-error" role="alert"></span>
           </div>
         </form>
       </section>
 
       <aside class="dl-settings-side" aria-label="Download help">
         <section class="card dl-guide-card">
-          <header class="card-head">
+          <header class="dl-guide-head">
+            <span class="dl-guide-icon" aria-hidden="true">${GUIDE_ICON_FOLDER}</span>
             <div>
               <h3>Where downloads happen</h3>
               <p class="muted small">Start a download or pull from a model card. Its progress bar stays on that card.</p>
             </div>
           </header>
           <div class="dl-guide-links">
-            <a class="btn btn-primary btn-small" href="#models">Browse models</a>
-            <a class="btn btn-ghost btn-small" href="#library">Open library</a>
-            <a class="btn btn-ghost btn-small" href="#online">Online models</a>
+            <a class="btn btn-small dl-quick-link" href="#models">Browse models</a>
+            <a class="btn btn-small dl-quick-link" href="#library">Open library</a>
+            <a class="btn btn-small dl-quick-link" href="#online">Online models</a>
           </div>
-          <p class="muted small">You can pause, resume or cancel a download right from its card. Finished downloads are saved straight to their model folders.</p>
+          <p class="dl-guide-note muted small">Pause, resume or cancel any download from its card. Finished files go straight to your model folders.</p>
         </section>
 
         <section class="card dl-guide-card">
-          <header class="card-head">
+          <header class="dl-guide-head">
+            <span class="dl-guide-icon" aria-hidden="true">${GUIDE_ICON_SLIDERS}</span>
             <div>
               <h3>How limits work</h3>
+              <p class="muted small">A quick guide to the fields on the left.</p>
             </div>
           </header>
           <ul class="dl-tips">
             <li>Priority downloads start first and use the priority rate.</li>
             <li>The total limit covers all running downloads together.</li>
-            <li>If you change the per-download rate, the priority rate follows at 2× until you set it yourself.</li>
-            <li>Set "No limit" to remove all bandwidth limits.</li>
+            <li>The priority rate follows 2× the per-download rate until you set it yourself.</li>
+            <li>Turn on <strong>No limit</strong> to remove every speed limit.</li>
           </ul>
         </section>
       </aside>
@@ -94,6 +129,7 @@ export async function mount(root, hydra) {
     save: root.querySelector("#dl-limits-save"),
     error: root.querySelector("#dl-limits-error"),
     limitSummary: root.querySelector("#dl-limit-summary"),
+    saveState: root.querySelector("#dl-save-state"),
   };
 
   const FIELDS = {
@@ -109,6 +145,14 @@ export async function mount(root, hydra) {
   function updateRateDisabled() {
     const unlimited = els.unlimited.checked;
     for (const input of RATE_FIELDS) input.disabled = unlimited;
+    els.form.classList.toggle("is-unlimited", unlimited);
+  }
+
+  function updateSaveState() {
+    if (!els.saveState) return;
+    const hasChanges = dirty.size > 0;
+    els.saveState.textContent = hasChanges ? "Unsaved changes" : "Up to date";
+    els.saveState.classList.toggle("is-dirty", hasChanges);
   }
 
   function syncLimits(config, { force = false } = {}) {
@@ -123,18 +167,27 @@ export async function mount(root, hydra) {
     els.parallel.value = config.maxParallel != null ? String(config.maxParallel) : "";
     if (force) dirty.clear();
     updateRateDisabled();
-    els.limitSummary.textContent = limits.unlimited
-      ? "Unlimited"
-      : `${limits.totalMBps} MB/s total`;
+    if (limits.unlimited) els.limitSummary.textContent = "Unlimited";
+    else if (limits.totalMBps != null) els.limitSummary.textContent = `${limits.totalMBps} MB/s total`;
+    else els.limitSummary.textContent = "Limited";
+    els.limitSummary.className = `badge dl-summary-badge ${limits.unlimited ? "badge-muted" : "badge-info"}`;
+    updateSaveState();
   }
 
   for (const [field, element] of Object.entries(FIELDS)) {
-    element.addEventListener("input", () => dirty.add(field));
-    element.addEventListener("change", () => dirty.add(field));
+    element.addEventListener("input", () => {
+      dirty.add(field);
+      updateSaveState();
+    });
+    element.addEventListener("change", () => {
+      dirty.add(field);
+      updateSaveState();
+    });
   }
   els.unlimited.addEventListener("change", () => {
     dirty.add("unlimited");
     updateRateDisabled();
+    updateSaveState();
   });
 
   els.form.addEventListener("submit", async (event) => {
@@ -155,12 +208,12 @@ export async function mount(root, hydra) {
         return value;
       };
 
-      if (dirty.has("totalMBps")) limitsPatch.totalMBps = readRate(els.total, "Total MB/s");
+      if (dirty.has("totalMBps")) limitsPatch.totalMBps = readRate(els.total, "Total limit");
       // When the user edited Per-download but not Priority, send only
       // perDownloadMBps: the server then moves Priority to 2x if it was still
       // following that default, and keeps a custom Priority value.
-      if (dirty.has("perDownloadMBps")) limitsPatch.perDownloadMBps = readRate(els.per, "Per-download MB/s");
-      if (dirty.has("priorityMBps")) limitsPatch.priorityMBps = readRate(els.priority, "Priority MB/s");
+      if (dirty.has("perDownloadMBps")) limitsPatch.perDownloadMBps = readRate(els.per, "Per-download limit");
+      if (dirty.has("priorityMBps")) limitsPatch.priorityMBps = readRate(els.priority, "Priority limit");
       if (Object.keys(limitsPatch).length > 0) patch.limits = limitsPatch;
 
       if (dirty.has("maxParallel")) {

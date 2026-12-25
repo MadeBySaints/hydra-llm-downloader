@@ -13,6 +13,41 @@ const PROVIDER_NAMES = {
   openai: "OpenAI",
 };
 
+const ICON_PATHS = {
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
+  sliders: '<path d="M4 6h9M18 6h2M4 12h3M12 12h8M4 18h11"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
+  server: '<rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/><path d="M8 7.5h.01M8 16.5h.01"/>',
+  layers: '<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/>',
+  pencil: '<path d="M4 20h4l10-10-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/>',
+  trash: '<path d="M4 7h16M9 7V5h6v2M6 7l1 12h10l1-12M10 11v5M14 11v5"/>',
+  refresh: '<path d="M20 11a8 8 0 0 0-14.9-4M4 13a8 8 0 0 0 14.9 4"/><path d="M4 5v4h4M20 19v-4h-4"/>',
+  play: '<path d="M7 5v14l12-7-12-7Z"/>',
+  send: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+  copy: '<rect x="8" y="8" width="11" height="11" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/>',
+  sparkles: '<path d="m12 3 1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8L12 3Z"/><path d="m18.5 15 .9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9.9-2.1Z"/>',
+  tools: '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 19h16"/>',
+  box: '<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="M12 12 4 7.5M12 12l8-4.5M12 12v9"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+  arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  chat: '<path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 4V6Z"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+};
+
+function icon(name, size = 15) {
+  return `<svg class="chat-icon" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICON_PATHS[name] || ""}</svg>`;
+}
+
+function formatStamp(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
 function providerName(id) {
   return PROVIDER_NAMES[id] || String(id || "");
 }
@@ -66,12 +101,16 @@ export async function mount(root, hydra) {
     <div class="chat-shell" id="chat-shell">
       <aside class="chat-sidebar" aria-label="Chats">
         <div class="chat-sidebar-head">
-          <button type="button" class="btn btn-primary btn-small chat-new-btn" id="chat-new">+ New chat</button>
+          <div class="chat-sidebar-title">
+            <span class="chat-sidebar-label">Chats</span>
+            <span class="chat-sidebar-count" id="chat-count" hidden></span>
+          </div>
+          <button type="button" class="btn btn-primary btn-small chat-new-btn" id="chat-new">${icon("plus")}<span>New chat</span></button>
         </div>
         <div class="chat-list" id="chat-list">
           <p class="chat-list-empty muted small">Loading chats…</p>
         </div>
-        <p class="chat-sidebar-foot muted small">Chats are saved on this computer. Each chat remembers its model, settings, workspace and history.</p>
+        <p class="chat-sidebar-foot muted small">${icon("lock")}<span>Saved on this computer. Each chat keeps its model, settings and workspace.</span></p>
       </aside>
 
       <section class="chat-main" aria-label="Conversation">
@@ -82,47 +121,77 @@ export async function mount(root, hydra) {
             <span class="badge badge-muted" id="chat-workspace-badge" hidden></span>
           </div>
           <div class="chat-head-actions">
-            <button type="button" class="btn btn-ghost btn-small" id="chat-compact" hidden>Compact</button>
-            <button type="button" class="btn btn-ghost btn-small" id="chat-rename" hidden>Rename</button>
-            <button type="button" class="btn btn-ghost btn-small" id="chat-delete" hidden>Delete</button>
-            <button type="button" class="btn btn-ghost btn-small" id="chat-workspace-toggle" aria-expanded="false">Workspace</button>
-            <button type="button" class="btn btn-ghost btn-small" id="chat-settings-toggle" aria-expanded="false">Chat settings</button>
-            <button type="button" class="btn btn-ghost btn-small" id="chat-server-toggle" aria-expanded="false">Server</button>
+            <div class="chat-head-group" role="group" aria-label="Chat panels">
+              <button type="button" class="btn btn-ghost btn-small" id="chat-workspace-toggle" aria-expanded="false" aria-controls="chat-workspace-panel" title="Give the model a workspace folder">${icon("folder")}<span>Workspace</span></button>
+              <button type="button" class="btn btn-ghost btn-small" id="chat-settings-toggle" aria-expanded="false" aria-controls="chat-settings-panel" title="System prompt, temperature, context and other model options">${icon("sliders")}<span>Settings</span></button>
+              <button type="button" class="btn btn-ghost btn-small" id="chat-server-toggle" aria-expanded="false" aria-controls="chat-settings" title="Local server URL and llama-server path">${icon("server")}<span>Server</span></button>
+            </div>
+            <div class="chat-head-group" role="group" aria-label="Chat actions">
+              <button type="button" class="btn btn-ghost btn-small" id="chat-compact" hidden title="Replace older messages with a summary">${icon("layers")}<span id="chat-compact-label">Compact</span></button>
+              <button type="button" class="icon-btn chat-icon-action" id="chat-rename" aria-label="Rename chat" title="Rename chat" hidden>${icon("pencil")}</button>
+              <button type="button" class="icon-btn chat-icon-action chat-icon-danger" id="chat-delete" aria-label="Delete chat" title="Delete chat" hidden>${icon("trash")}</button>
+            </div>
           </div>
         </header>
 
-        <form class="chat-rename-form" id="chat-rename-form" hidden>
-          <input type="text" id="chat-rename-input" maxlength="80" aria-label="Chat title" autocomplete="off">
-          <button type="submit" class="btn btn-primary btn-small">Save</button>
-          <button type="button" class="btn btn-ghost btn-small" id="chat-rename-cancel">Cancel</button>
+        <div class="chat-models-bar">
+          <label for="chat-model-select" class="chat-model-label">Model</label>
+          <div class="chat-model-picker">
+            <select id="chat-model-select" class="chat-model-select" aria-label="Model"></select>
+          </div>
+          <div class="chat-model-actions">
+            <button type="button" class="btn btn-ghost btn-small" id="chat-refresh-models" title="Check local servers and online providers again">${icon("refresh")}<span>Refresh</span></button>
+            <button type="button" class="btn btn-small" id="chat-llama-toggle" aria-expanded="false" aria-controls="chat-llama-panel">${icon("play")}<span>Start llama-server</span></button>
+            <a class="chat-install-link" href="#install">Install tools</a>
+          </div>
+        </div>
+
+        <form class="chat-rename-form chat-drawer" id="chat-rename-form" hidden>
+          <div class="chat-rename-row">
+            <input type="text" id="chat-rename-input" maxlength="80" aria-label="Chat title" autocomplete="off">
+            <button type="submit" class="btn btn-primary btn-small">Save</button>
+            <button type="button" class="btn btn-ghost btn-small" id="chat-rename-cancel">Cancel</button>
+          </div>
         </form>
 
-        <div class="chat-workspace-panel" id="chat-workspace-panel" hidden>
+        <div class="chat-workspace-panel chat-drawer" id="chat-workspace-panel" hidden>
+          <div class="chat-drawer-head">
+            <div>
+              <p class="chat-panel-label">Workspace folder</p>
+              <p class="muted small chat-drawer-sub">Optional. With a workspace, the model can use workspace tools to list, read and write files inside this one folder. Paths outside it are refused.</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-small" id="chat-workspace-close">Close</button>
+          </div>
           <div class="chat-workspace-row">
-            <span class="chat-panel-label">Workspace folder</span>
             <code class="path-value" id="chat-workspace-path">None</code>
             <button type="button" class="btn btn-primary btn-small" id="chat-workspace-choose">Choose folder</button>
             <button type="button" class="btn btn-ghost btn-small" id="chat-workspace-clear">Clear</button>
           </div>
-          <p class="muted small">Optional. When a workspace is set, the model can list, read and write files inside this folder with workspace tools. Every path is kept inside the folder; nothing outside it is visible to the tools.</p>
         </div>
 
-        <div class="chat-settings-panel" id="chat-settings-panel" hidden>
+        <div class="chat-settings-panel chat-drawer" id="chat-settings-panel" hidden>
+          <div class="chat-drawer-head">
+            <div>
+              <p class="chat-panel-label">Chat settings</p>
+              <p class="muted small chat-drawer-sub">Model options for this chat. Press Save settings to apply changes.</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-small" id="chat-settings-close">Close</button>
+          </div>
           <div class="chat-settings-grid">
             <label class="chat-field chat-field-wide">
               <span>System prompt</span>
-              <textarea id="chat-setting-system" rows="2" maxlength="8000" placeholder="Optional. Tell the model how to act in this chat."></textarea>
+              <textarea id="chat-setting-system" rows="3" maxlength="8000" placeholder="Optional. Tell the model how to act in this chat."></textarea>
             </label>
             <label class="chat-field">
-              <span>Temperature: <output id="chat-out-temperature">0.70</output></span>
+              <span>Temperature <output id="chat-out-temperature">0.70</output></span>
               <input type="range" id="chat-setting-temperature" min="0" max="2" step="0.05">
             </label>
             <label class="chat-field">
-              <span>Top P: <output id="chat-out-topp">0.90</output></span>
+              <span>Top P <output id="chat-out-topp">0.90</output></span>
               <input type="range" id="chat-setting-topp" min="0" max="1" step="0.01">
             </label>
             <label class="chat-field">
-              <span>Top K (Ollama): <output id="chat-out-topk">40</output></span>
+              <span>Top K (Ollama) <output id="chat-out-topk">40</output></span>
               <input type="range" id="chat-setting-topk" min="0" max="200" step="1">
             </label>
             <label class="chat-field">
@@ -134,12 +203,12 @@ export async function mount(root, hydra) {
               <input type="number" id="chat-setting-seed" min="0" max="2147483647" step="1" placeholder="Random" inputmode="numeric">
             </label>
             <label class="chat-field chat-field-wide">
-              <span>Context size: <output id="chat-out-context">8192 tokens</output></span>
+              <span>Context size <output id="chat-out-context">8192 tokens</output></span>
               <input type="range" id="chat-setting-context" min="512" max="131072" step="512">
             </label>
             <div class="chat-estimate chat-field-wide" id="chat-context-preview"></div>
             <label class="chat-field chat-field-wide">
-              <span>Max tool steps: <output id="chat-out-steps">6</output></span>
+              <span>Max tool steps <output id="chat-out-steps">6</output></span>
               <input type="range" id="chat-setting-steps" min="1" max="20" step="1">
             </label>
             <div class="chat-estimate chat-field-wide" id="chat-steps-preview"></div>
@@ -151,38 +220,43 @@ export async function mount(root, hydra) {
           </div>
         </div>
 
-        <div class="chat-settings" id="chat-settings" hidden>
-          <label for="chat-llamacpp-url" class="chat-settings-label">llama.cpp / LM Studio / Jan server URL</label>
-          <div class="chat-settings-row">
-            <input type="url" id="chat-llamacpp-url" placeholder="http://127.0.0.1:8081" spellcheck="false" autocomplete="off">
-            <button type="button" class="btn btn-small btn-primary" id="chat-settings-url-save">Save URL</button>
-            <button type="button" class="btn btn-small btn-ghost" id="chat-settings-url-reset">Reset</button>
+        <div class="chat-settings chat-drawer" id="chat-settings" hidden>
+          <div class="chat-drawer-head">
+            <div>
+              <p class="chat-panel-label">Chat server</p>
+              <p class="muted small chat-drawer-sub">Ollama is found automatically. Point chat at llama.cpp, LM Studio, Jan or vLLM here.</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-small" id="chat-server-close">Close</button>
           </div>
-          <p class="muted small" id="chat-settings-status"></p>
-          <label for="chat-llama-bin" class="chat-settings-label">llama-server binary path (optional)</label>
-          <div class="chat-settings-row">
-            <input type="text" id="chat-llama-bin" placeholder="Found automatically: llama-server or llama" spellcheck="false" autocomplete="off">
-            <button type="button" class="btn btn-small btn-primary" id="chat-llama-bin-save">Save path</button>
+          <div class="chat-server-group">
+            <label for="chat-llamacpp-url" class="chat-settings-label">Server URL</label>
+            <div class="chat-settings-row">
+              <input type="url" id="chat-llamacpp-url" placeholder="http://127.0.0.1:8081" spellcheck="false" autocomplete="off">
+              <button type="button" class="btn btn-small btn-primary" id="chat-settings-url-save">Save URL</button>
+              <button type="button" class="btn btn-small btn-ghost" id="chat-settings-url-reset">Reset</button>
+            </div>
+            <p class="muted small chat-status-line" id="chat-settings-status"></p>
           </div>
-          <p class="muted small" id="chat-llama-bin-status"></p>
-          <p class="muted small">llama.cpp: <code>llama-server -m model.gguf --port 8081</code> · LM Studio: <code>http://127.0.0.1:1234/v1</code> · Jan: <code>http://127.0.0.1:1337/v1</code>. Ollama is found automatically. Use <strong>Start llama-server</strong> below the model picker to launch a local GGUF model from the library. For OpenRouter, FreeLLMAPI, Claude and OpenAI, add your API keys in the <a href="#online">Online</a> tab.</p>
+          <div class="chat-server-group">
+            <label for="chat-llama-bin" class="chat-settings-label">llama-server binary path (optional)</label>
+            <div class="chat-settings-row">
+              <input type="text" id="chat-llama-bin" placeholder="Found automatically: llama-server or llama" spellcheck="false" autocomplete="off">
+              <button type="button" class="btn btn-small btn-primary" id="chat-llama-bin-save">Save path</button>
+            </div>
+            <p class="muted small chat-status-line" id="chat-llama-bin-status"></p>
+          </div>
+          <p class="muted small chat-server-help">Examples: llama.cpp <code>llama-server -m model.gguf --port 8081</code> · LM Studio <code>http://127.0.0.1:1234/v1</code> · Jan <code>http://127.0.0.1:1337/v1</code>. Use <strong>Start llama-server</strong> above to launch a GGUF model from your library. Online providers (OpenRouter, FreeLLMAPI, Claude, OpenAI) use keys from the <a href="#online">Online</a> tab.</p>
         </div>
 
-        <div class="chat-models-bar">
-          <label for="chat-model-select" class="chat-model-label">Model</label>
-          <select id="chat-model-select" class="chat-model-select" aria-label="Model"></select>
-          <button type="button" class="btn btn-ghost btn-small" id="chat-refresh-models">Refresh models</button>
-          <button type="button" class="btn btn-ghost btn-small" id="chat-llama-toggle" aria-expanded="false">Start llama-server</button>
-          <a class="chat-install-link" href="#install">Install tools</a>
-        </div>
-
-        <div class="chat-llama-panel" id="chat-llama-panel" hidden>
+        <div class="chat-llama-panel chat-drawer" id="chat-llama-panel" hidden>
           <div class="chat-llama-head">
-            <strong>Managed llama-server</strong>
-            <span class="badge badge-muted" id="chat-llama-status">Not checked</span>
+            <div class="chat-drawer-title">
+              <span class="chat-panel-label">Managed llama-server</span>
+              <span class="badge badge-muted" id="chat-llama-status">Not checked</span>
+            </div>
             <button type="button" class="btn btn-ghost btn-small" id="chat-llama-close">Close</button>
           </div>
-          <p class="muted small" id="chat-llama-binary"></p>
+          <p class="muted small chat-llama-binary" id="chat-llama-binary"></p>
           <div class="chat-llama-grid">
             <label class="chat-field">
               <span>GGUF model from your library</span>
@@ -201,20 +275,21 @@ export async function mount(root, hydra) {
               <button type="button" class="btn btn-danger btn-small" id="chat-llama-stop" hidden>Stop llama-server</button>
             </div>
           </div>
-          <p class="muted small">HydraLLMStudio starts <code>llama-server -m &lt;model&gt; --host 127.0.0.1 --port &lt;port&gt; -c &lt;context&gt;</code> (or <code>llama serve</code> when the new llama command is installed). Chat switches to the new local URL when the server is ready. The server stops when HydraLLMStudio closes.</p>
+          <p class="muted small chat-llama-help">HydraLLMStudio starts <code>llama-server -m &lt;model&gt; --host 127.0.0.1 --port &lt;port&gt; -c &lt;context&gt;</code> (or <code>llama serve</code> when the new llama command is installed). Chat switches to the new local URL when the server is ready. The server stops when HydraLLMStudio closes.</p>
           <pre class="chat-llama-output" id="chat-llama-output" hidden></pre>
         </div>
 
-        <div class="chat-model-hint muted small" id="chat-model-hint" hidden></div>
+        <div class="chat-model-hint" id="chat-model-hint" hidden></div>
 
-        <div class="chat-messages" id="chat-messages" aria-live="polite"></div>
+        <div class="chat-messages" id="chat-messages"></div>
+        <p class="sr-only" id="chat-announcer" role="status" aria-live="polite"></p>
 
         <form class="chat-composer" id="chat-composer" novalidate>
           <textarea id="chat-input" rows="2" placeholder="Pick a model, then ask something…" aria-label="Message" maxlength="32000"></textarea>
           <div class="chat-composer-actions">
             <span class="muted small chat-composer-hint">Enter sends · Shift+Enter adds a line</span>
-            <button type="submit" class="btn btn-primary" id="chat-send">Send</button>
-            <button type="button" class="btn btn-danger" id="chat-stop" hidden>Stop</button>
+            <button type="submit" class="btn btn-primary" id="chat-send">${icon("send")}<span>Send</span></button>
+            <button type="button" class="btn btn-danger" id="chat-stop" hidden>${icon("stop")}<span>Stop</span></button>
           </div>
         </form>
       </section>
@@ -222,20 +297,27 @@ export async function mount(root, hydra) {
   `;
 
   const modalRoot = document.getElementById("modal-root");
+  let pickerReturnFocus = null;
 
   const els = {
     sidebar: root.querySelector("#chat-shell"),
     newBtn: root.querySelector("#chat-new"),
     list: root.querySelector("#chat-list"),
+    count: root.querySelector("#chat-count"),
     title: root.querySelector("#chat-title"),
     modelBadge: root.querySelector("#chat-model-badge"),
     workspaceBadge: root.querySelector("#chat-workspace-badge"),
     compactBtn: root.querySelector("#chat-compact"),
+    compactLabel: root.querySelector("#chat-compact-label"),
     renameBtn: root.querySelector("#chat-rename"),
     deleteBtn: root.querySelector("#chat-delete"),
     workspaceToggle: root.querySelector("#chat-workspace-toggle"),
+    workspaceClose: root.querySelector("#chat-workspace-close"),
     settingsToggle: root.querySelector("#chat-settings-toggle"),
+    settingsClose: root.querySelector("#chat-settings-close"),
     serverToggle: root.querySelector("#chat-server-toggle"),
+    serverClose: root.querySelector("#chat-server-close"),
+    main: root.querySelector(".chat-main"),
     renameForm: root.querySelector("#chat-rename-form"),
     renameInput: root.querySelector("#chat-rename-input"),
     renameCancel: root.querySelector("#chat-rename-cancel"),
@@ -285,6 +367,7 @@ export async function mount(root, hydra) {
     llamaOutput: root.querySelector("#chat-llama-output"),
     modelHint: root.querySelector("#chat-model-hint"),
     messages: root.querySelector("#chat-messages"),
+    announcer: root.querySelector("#chat-announcer"),
     composer: root.querySelector("#chat-composer"),
     input: root.querySelector("#chat-input"),
     send: root.querySelector("#chat-send"),
@@ -604,15 +687,17 @@ export async function mount(root, hydra) {
     const isError = message.error === true;
     const isSummary = message.summary === true;
     const who = isSummary ? "Chat summary" : role === "user" ? "You" : "Model";
+    const rawContent = String(message.content ?? "");
+    const stamp = formatStamp(message.createdAt);
     const modelLine = role === "assistant" && message.model && !isSummary
       ? `<span class="chat-msg-model">${escapeHtml(providerName(message.provider))} · ${escapeHtml(message.model)}</span>`
       : "";
     const summaryBadge = isSummary ? `<span class="badge badge-info">compacted</span>` : "";
     let body;
-    if (role === "assistant" && !isError && !isSummary && !String(message.content || "").trim()) {
+    if (role === "assistant" && !isError && !isSummary && !rawContent.trim()) {
       body = `<p class="chat-text chat-thinking">(The model returned an empty reply.)</p>`;
     } else {
-      body = renderText(message.content);
+      body = renderText(rawContent);
     }
     const tools = Array.isArray(message.toolsUsed) && message.toolsUsed.length
       ? `<div class="chat-msg-tools">Workspace tools: ${escapeHtml(message.toolsUsed.join(" · "))}</div>`
@@ -622,12 +707,18 @@ export async function mount(root, hydra) {
       : "";
     const summaryNote = isSummary ? `<div class="chat-msg-tools">Older messages were replaced by this summary.</div>` : "";
     const classes = `chat-msg chat-msg-${role}${isError ? " chat-msg-error" : ""}${isSummary ? " chat-msg-summary" : ""}`;
+    const copyButton = rawContent.trim()
+      ? `<button type="button" class="chat-msg-copy" data-chat-copy-message="${escapeHtml(rawContent)}" aria-label="Copy message" title="Copy message">${icon("copy", 13)}</button>`
+      : "";
     return `
       <article class="${classes}">
         <header class="chat-msg-head">
+          <span class="chat-avatar chat-avatar-${role}" aria-hidden="true">${icon(role === "user" ? "user" : "sparkles", 13)}</span>
           <span class="chat-msg-who">${who}</span>
           ${summaryBadge}
           ${modelLine}
+          ${stamp ? `<span class="chat-msg-time">${escapeHtml(stamp)}</span>` : ""}
+          ${copyButton}
         </header>
         <div class="chat-msg-body">${body}</div>
         ${tools}
@@ -639,20 +730,38 @@ export async function mount(root, hydra) {
   function emptyStateHtml() {
     return `
       <div class="chat-empty">
-        <h3>Chat with any model, local or online</h3>
-        <p>Pick a model above, type a message, and press Send. Each chat keeps its own model, settings, history and optional workspace folder.</p>
-        <ol class="chat-empty-steps">
-          <li><strong>Install or start a tool</strong> in <a href="#install">Install</a> (Ollama, llama.cpp, LM Studio or Jan), or connect an online API with your own key in <a href="#online">Online</a>.</li>
-          <li><strong>Get a model.</strong> Pull Ollama models in <a href="#library">Library</a>, or download GGUF files in <a href="#models">Models</a>.</li>
-          <li><strong>Start a server.</strong> Open <em>Start llama-server</em> above to run a GGUF model from your library, or start LM Studio / Jan and set the URL under <em>Server</em>. HydraLLMStudio finds Ollama automatically.</li>
-          <li><strong>Make it yours.</strong> Open <em>Chat settings</em> for the system prompt, context size and other model options. Open <em>Workspace</em> to give the model a folder it may work in.</li>
-        </ol>
-        <div class="chat-empty-links">
-          <a class="btn btn-primary btn-small" href="#install">Install tools</a>
-          <a class="btn btn-ghost btn-small" href="#library">Get Ollama models</a>
-          <a class="btn btn-ghost btn-small" href="#models">Browse GGUF models</a>
-          <a class="btn btn-ghost btn-small" href="#online">Online models</a>
+        <div class="chat-empty-hero">
+          <span class="chat-empty-icon" aria-hidden="true">${icon("sparkles", 22)}</span>
+          <p class="chat-empty-eyebrow">Ready when you are</p>
+          <h3>Chat with any model, local or online</h3>
+          <p class="chat-empty-lead">Pick a model above, type a message, and press Send. Each chat keeps its own model, settings, history and optional workspace folder.</p>
         </div>
+        <div class="chat-quick-grid" role="group" aria-label="Set up a model">
+          <a class="chat-quick-card" href="#install">
+            <span class="chat-quick-icon" aria-hidden="true">${icon("tools", 18)}</span>
+            <span class="chat-quick-text"><strong>Install tools</strong><span>Ollama, llama.cpp, LM Studio or Jan</span></span>
+            ${icon("arrow", 14)}
+          </a>
+          <a class="chat-quick-card" href="#models">
+            <span class="chat-quick-icon" aria-hidden="true">${icon("box", 18)}</span>
+            <span class="chat-quick-text"><strong>Get a model</strong><span>Browse GGUF and Ollama models</span></span>
+            ${icon("arrow", 14)}
+          </a>
+          <a class="chat-quick-card" href="#online">
+            <span class="chat-quick-icon" aria-hidden="true">${icon("globe", 18)}</span>
+            <span class="chat-quick-text"><strong>Use an online model</strong><span>OpenRouter, Claude, OpenAI with your key</span></span>
+            ${icon("arrow", 14)}
+          </a>
+        </div>
+        <div class="chat-empty-tips">
+          <span class="chat-empty-tip-label">Try a starter</span>
+          <div class="chat-prompt-chips">
+            <button type="button" class="chat-prompt-chip" data-chat-prompt="Explain how neural networks learn, in simple terms.">Explain a concept</button>
+            <button type="button" class="chat-prompt-chip" data-chat-prompt="Write a short Python script that renames files in a folder.">Write a script</button>
+            <button type="button" class="chat-prompt-chip" data-chat-prompt="Summarize the main idea of this text: ">Summarize text</button>
+          </div>
+        </div>
+        <p class="chat-empty-foot muted small">Tip: open <strong>Settings</strong> above for the system prompt and context size, or <strong>Workspace</strong> to give the model a folder to work in.</p>
       </div>`;
   }
 
@@ -669,8 +778,10 @@ export async function mount(root, hydra) {
     return `
       <article class="chat-msg chat-msg-assistant chat-msg-streaming">
         <header class="chat-msg-head">
+          <span class="chat-avatar chat-avatar-assistant" aria-hidden="true">${icon("sparkles", 13)}</span>
           <span class="chat-msg-who">Model</span>
           ${modelLine}
+          <span class="chat-stream-status"><span class="chat-stream-dot" aria-hidden="true"></span>Replying…</span>
         </header>
         <div class="chat-msg-body">
           <p class="chat-text${state.streamText ? "" : " chat-thinking"}" id="chat-streaming-content">${escapeHtml(text)}</p>
@@ -689,10 +800,14 @@ export async function mount(root, hydra) {
   }
 
   function renderSidebar() {
+    if (els.count) {
+      els.count.hidden = state.chats.length === 0;
+      els.count.textContent = String(state.chats.length);
+    }
     if (!state.chats.length) {
       els.list.innerHTML = state.loading
-        ? `<p class="chat-list-empty muted small">Loading chats…</p>`
-        : `<p class="chat-list-empty muted small">No chats yet. Click <strong>New chat</strong> and send your first message.</p>`;
+        ? `<div class="chat-list-empty chat-list-loading"><span class="chat-spinner" aria-hidden="true"></span><span class="muted small">Loading chats…</span></div>`
+        : `<div class="chat-list-empty"><span class="chat-list-empty-icon" aria-hidden="true">${icon("chat", 18)}</span><strong>No saved chats</strong><span class="muted small">Start one with New chat. It will show here.</span></div>`;
       return;
     }
     els.list.innerHTML = state.chats
@@ -701,11 +816,11 @@ export async function mount(root, hydra) {
         const modelLine = chat.model ? `${providerName(chat.provider)} · ${chat.model}` : "No model yet";
         return `
           <div class="chat-item${active ? " is-active" : ""}">
-            <button type="button" class="chat-item-main" data-chat-open="${escapeHtml(chat.id)}" title="${escapeHtml(chat.title)}">
+            <button type="button" class="chat-item-main" data-chat-open="${escapeHtml(chat.id)}" title="${escapeHtml(chat.title)}"${active ? ' aria-current="true"' : ""}>
               <span class="chat-item-title">${escapeHtml(chat.title)}</span>
               <span class="chat-item-model">${escapeHtml(modelLine)}</span>
             </button>
-            <button type="button" class="icon-btn chat-item-del" data-chat-delete="${escapeHtml(chat.id)}" aria-label="Delete chat ${escapeHtml(chat.title)}" title="Delete chat">✕</button>
+            <button type="button" class="icon-btn chat-item-del" data-chat-delete="${escapeHtml(chat.id)}" aria-label="Delete chat ${escapeHtml(chat.title)}" title="Delete chat">${icon("close", 13)}</button>
           </div>`;
       })
       .join("");
@@ -713,6 +828,7 @@ export async function mount(root, hydra) {
 
   function renderHeader() {
     els.title.textContent = state.chat ? state.chat.title : "New chat";
+    els.title.title = state.chat ? state.chat.title : "New chat";
     const hasChat = Boolean(state.chat);
     els.renameBtn.hidden = !hasChat;
     els.deleteBtn.hidden = !hasChat;
@@ -727,9 +843,11 @@ export async function mount(root, hydra) {
     if (remembered) {
       els.modelBadge.hidden = false;
       els.modelBadge.textContent = `Remembers ${remembered}`;
+      els.modelBadge.title = `This chat remembers ${remembered}`;
     } else {
       els.modelBadge.hidden = true;
       els.modelBadge.textContent = "";
+      els.modelBadge.title = "";
     }
     const workspace = activeWorkspace();
     if (workspace) {
@@ -743,7 +861,7 @@ export async function mount(root, hydra) {
     }
     const eligible = eligibleMessages().length;
     els.compactBtn.disabled = state.streaming || state.compacting || eligible < 3;
-    els.compactBtn.textContent = state.compacting ? "Compacting…" : "Compact";
+    if (els.compactLabel) els.compactLabel.textContent = state.compacting ? "Compacting…" : "Compact";
     els.compactBtn.title = eligible < 3
       ? "Compact needs at least 3 messages: older ones become a summary, the last 2 stay."
       : "Replace older messages with a model-written summary.";
@@ -774,8 +892,10 @@ export async function mount(root, hydra) {
 
   function renderHints() {
     const hints = [];
-    if (state.modelsLoading) hints.push({ kind: "plain", text: "Looking for local chat servers…" });
-    if (state.modelsError) hints.push({ kind: "error", text: state.modelsError });
+    if (state.modelsLoading) hints.push({ kind: "plain", text: "Looking for local and online models…" });
+    if (state.modelsError) {
+      hints.push({ kind: "error", text: state.modelsError, actions: [{ label: "Try again", action: "retry" }] });
+    }
     if (state.models && Array.isArray(state.models.backends)) {
       const onlineIds = ["openrouter", "freellmapi", "anthropic", "openai"];
       let anyOnline = false;
@@ -786,28 +906,66 @@ export async function mount(root, hydra) {
           if (backend.reachable && Array.isArray(backend.models) && backend.models.length > 0) anyOnline = true;
           if (!backend.reachable) continue;
           if (!backend.models || backend.models.length === 0) {
-            hints.push({ kind: "warn", text: `${backend.label} is connected, but it lists no chat models right now.` });
+            hints.push({
+              kind: "warn",
+              text: `${backend.label} is connected, but it lists no chat models right now.`,
+              actions: [{ label: "Open Online", href: "#online" }],
+            });
           }
           continue;
         }
+        if (backend.id === "ollama") {
+          if (!backend.reachable) {
+            const answeredHttp = Boolean(backend.error && /HTTP\s+\d/.test(backend.error));
+            hints.push({
+              kind: "warn",
+              text: answeredHttp ? backend.error : `Ollama is not running at ${backend.url}.`,
+              actions: [{ label: "Install or start Ollama", href: "#install" }],
+            });
+          } else if (!backend.models || backend.models.length === 0) {
+            hints.push({
+              kind: "warn",
+              text: `Ollama is running at ${backend.url}, but it has no chat models yet.`,
+              actions: [{ label: "Pull a model", href: "#library" }],
+            });
+          }
+          continue;
+        }
+        // llama.cpp server (also LM Studio, Jan and vLLM)
         if (!backend.reachable) {
-          hints.push({ kind: "warn", text: `${backend.label}: ${backend.error || "Not reachable."}` });
+          hints.push({
+            kind: "warn",
+            text: `No chat server at ${backend.url}.`,
+            actions: [{ label: "Start llama-server", action: "llama" }, { label: "Server settings", action: "server" }],
+          });
         } else if (!backend.models || backend.models.length === 0) {
-          const message = backend.id === "ollama"
-            ? `Ollama is running at ${backend.url}, but it has no chat models yet. Pull one in the Library tab (Ollama library).`
-            : `A chat server is running at ${backend.url}, but it lists no models. Start llama-server with a model, or press Start llama-server above.`;
-          hints.push({ kind: "warn", text: message });
+          hints.push({
+            kind: "warn",
+            text: `The chat server at ${backend.url} lists no models.`,
+            actions: [{ label: "Start llama-server", action: "llama" }, { label: "Get a model", href: "#models" }],
+          });
         }
       }
       if (!anyOnline) {
-        hints.push({ kind: "plain", text: "Connect OpenRouter, FreeLLMAPI, Claude or OpenAI with your own key in the Online tab to chat with online models." });
+        hints.push({
+          kind: "plain",
+          text: "No online provider is connected yet.",
+          actions: [{ label: "Add a key in Online", href: "#online" }],
+        });
       }
     }
     els.modelHint.hidden = hints.length === 0;
     els.modelHint.innerHTML = hints
       .map((hint) => {
-        const kindClass = hint.kind === "error" ? " chat-hint-error" : hint.kind === "warn" ? " chat-hint-warn" : "";
-        return `<div class="chat-hint${kindClass}">${escapeHtml(hint.text)}</div>`;
+        const kindClass = hint.kind === "error" ? " is-error" : hint.kind === "warn" ? " is-warn" : "";
+        const actions = (hint.actions || [])
+          .map((item) =>
+            item.href
+              ? `<a class="chat-hint-action" href="${item.href}">${escapeHtml(item.label)}</a>`
+              : `<button type="button" class="chat-hint-action" data-chat-hint-action="${escapeHtml(item.action)}">${escapeHtml(item.label)}</button>`,
+          )
+          .join("");
+        return `<div class="chat-hint${kindClass}"><span class="chat-hint-dot" aria-hidden="true"></span><span class="chat-hint-text">${escapeHtml(hint.text)}</span>${actions ? `<span class="chat-hint-actions">${actions}</span>` : ""}</div>`;
       })
       .join("");
   }
@@ -903,7 +1061,7 @@ export async function mount(root, hydra) {
 
   function renderMessages() {
     if (state.loading) {
-      els.messages.innerHTML = `<p class="loading">Loading chats…</p>`;
+      els.messages.innerHTML = `<div class="chat-loading" role="status"><span class="chat-spinner" aria-hidden="true"></span><span>Loading chats…</span></div>`;
       return;
     }
     const messages = state.chat && Array.isArray(state.chat.messages) ? state.chat.messages : [];
@@ -1024,6 +1182,7 @@ export async function mount(root, hydra) {
       if (server.status === "starting") startLlamaPolling();
     }
     renderLlamaPanel();
+    if (state.llamaOpen) scrollMainTop();
   }
 
   function startLlamaPolling() {
@@ -1114,15 +1273,38 @@ export async function mount(root, hydra) {
   // -------------------------------------------------------------------------
 
   function closeWorkspacePicker() {
+    const returnTo = pickerReturnFocus;
     state.picker = null;
+    pickerReturnFocus = null;
     modalRoot.innerHTML = "";
     document.removeEventListener("keydown", onPickerKey);
+    if (returnTo instanceof HTMLElement && returnTo.isConnected) returnTo.focus();
   }
 
   function onPickerKey(event) {
-    if (event.key === "Escape" && state.picker) {
+    if (!state.picker) return;
+    if (event.key === "Escape") {
       event.preventDefault();
       closeWorkspacePicker();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const modal = modalRoot.querySelector(".modal");
+    if (!modal) return;
+    const items = Array.from(modal.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+      .filter((element) => element instanceof HTMLElement && element.getClientRects().length > 0);
+    if (items.length === 0) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    const active = document.activeElement;
+    if (event.shiftKey) {
+      if (active === first || !modal.contains(active)) {
+        event.preventDefault();
+        last.focus();
+      }
+    } else if (active === last || !modal.contains(active)) {
+      event.preventDefault();
+      first.focus();
     }
   }
 
@@ -1179,6 +1361,11 @@ export async function mount(root, hydra) {
           </footer>
         </div>
       </div>`;
+    const openModal = modalRoot.querySelector(".modal");
+    if (openModal && !openModal.contains(document.activeElement)) {
+      const target = openModal.querySelector('input:not([disabled]), button:not([disabled])');
+      if (target instanceof HTMLElement) target.focus();
+    }
   }
 
   async function navigatePicker(path) {
@@ -1208,6 +1395,7 @@ export async function mount(root, hydra) {
       toast("Wait for the reply to finish before you change the workspace.", "error");
       return;
     }
+    pickerReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     document.addEventListener("keydown", onPickerKey);
     state.picker = { path: "", parent: null, roots: [], entries: [], typedPath: "", error: "", busy: true };
     renderPicker();
@@ -1254,6 +1442,14 @@ export async function mount(root, hydra) {
   function autoGrow() {
     els.input.style.height = "auto";
     els.input.style.height = `${Math.min(180, Math.max(46, els.input.scrollHeight))}px`;
+  }
+
+  function scrollMainTop() {
+    if (!els.main) return;
+    els.main.scrollTop = 0;
+    requestAnimationFrame(() => {
+      if (els.main) els.main.scrollTop = 0;
+    });
   }
 
   // -------------------------------------------------------------------------
@@ -1426,6 +1622,7 @@ export async function mount(root, hydra) {
     }
     await fetchChats({ quiet: true });
     if (errorMessage) toast(errorMessage, "error");
+    announce(errorMessage ? `Reply failed: ${errorMessage}` : "Reply complete.");
     renderAll();
     scrollToBottom();
     els.input.focus();
@@ -1449,6 +1646,7 @@ export async function mount(root, hydra) {
     const selection = { provider: state.selected.provider, model: state.selected.model };
     saveLastChoice(selection);
     state.streaming = true;
+    announce("Message sent. Waiting for the reply.");
     state.streamText = "";
     state.streamTools = [];
     state.streamNotice = "";
@@ -1741,13 +1939,38 @@ export async function mount(root, hydra) {
     renderLlamaPanel();
   }
 
-  async function copyText(text) {
+  function announce(text) {
+    if (els.announcer) els.announcer.textContent = text;
+  }
+
+  async function copyText(text, message = "Copied to clipboard.") {
+    let copied = false;
     try {
-      await navigator.clipboard.writeText(text);
-      toast("Copied to clipboard.", "info");
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      }
     } catch {
-      toast("Could not copy. Select the text and copy it by hand.", "error");
+      copied = false;
     }
+    if (!copied) {
+      try {
+        const area = document.createElement("textarea");
+        area.value = text;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.top = "-1000px";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.focus();
+        area.select();
+        copied = typeof document.execCommand === "function" && document.execCommand("copy");
+        area.remove();
+      } catch {
+        copied = false;
+      }
+    }
+    toast(copied ? message : "Could not copy. Select the text and copy it by hand.", copied ? "info" : "error");
   }
 
   // -------------------------------------------------------------------------
@@ -1804,6 +2027,13 @@ export async function mount(root, hydra) {
     state.workspaceOpen = !state.workspaceOpen;
     renderWorkspacePanel();
     renderHeader();
+    if (state.workspaceOpen) scrollMainTop();
+  });
+  els.workspaceClose.addEventListener("click", () => {
+    state.workspaceOpen = false;
+    renderWorkspacePanel();
+    renderHeader();
+    scrollMainTop();
   });
 
   els.workspaceChoose.addEventListener("click", () => openWorkspacePicker());
@@ -1817,6 +2047,13 @@ export async function mount(root, hydra) {
     }
     renderSettingsPanel();
     renderHeader();
+    if (state.settingsOpen) scrollMainTop();
+  });
+  els.settingsClose.addEventListener("click", () => {
+    state.settingsOpen = false;
+    renderSettingsPanel();
+    renderHeader();
+    scrollMainTop();
   });
 
   els.serverToggle.addEventListener("click", () => {
@@ -1824,6 +2061,13 @@ export async function mount(root, hydra) {
     if (state.serverOpen) populateServerInputs();
     renderServerPanel();
     renderHeader();
+    if (state.serverOpen) scrollMainTop();
+  });
+  els.serverClose.addEventListener("click", () => {
+    state.serverOpen = false;
+    renderServerPanel();
+    renderHeader();
+    scrollMainTop();
   });
 
   for (const control of [els.setTemperature, els.setTopP, els.setTopK, els.setContext, els.setSteps]) {
@@ -1892,6 +2136,19 @@ export async function mount(root, hydra) {
     handleSend();
   });
 
+  root.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    if (!(state.settingsOpen || state.workspaceOpen || state.serverOpen || state.llamaOpen || state.renameOpen)) return;
+    event.preventDefault();
+    state.settingsOpen = false;
+    state.workspaceOpen = false;
+    state.serverOpen = false;
+    state.llamaOpen = false;
+    state.renameOpen = false;
+    renderAll();
+    scrollMainTop();
+  });
+
   els.input.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
@@ -1906,11 +2163,48 @@ export async function mount(root, hydra) {
   });
 
   els.messages.addEventListener("click", (event) => {
-    const target = event.target instanceof Element ? event.target.closest("[data-chat-copy-code]") : null;
+    const target = event.target instanceof Element ? event.target : null;
     if (!target) return;
-    const block = target.closest(".chat-code");
-    const code = block ? block.querySelector("code") : null;
-    if (code) copyText(code.textContent || "");
+    const codeBtn = target.closest("[data-chat-copy-code]");
+    if (codeBtn) {
+      const block = codeBtn.closest(".chat-code");
+      const code = block ? block.querySelector("code") : null;
+      if (code) copyText(code.textContent || "", "Code copied.");
+      return;
+    }
+    const copyBtn = target.closest("[data-chat-copy-message]");
+    if (copyBtn) {
+      copyText(copyBtn.dataset.chatCopyMessage || "", "Message copied.");
+      return;
+    }
+    const promptBtn = target.closest("[data-chat-prompt]");
+    if (promptBtn) {
+      els.input.value = promptBtn.dataset.chatPrompt || "";
+      autoGrow();
+      els.input.focus();
+    }
+  });
+
+  els.modelHint.addEventListener("click", (event) => {
+    const target = event.target instanceof Element ? event.target.closest("[data-chat-hint-action]") : null;
+    if (!target) return;
+    const action = target.dataset.chatHintAction;
+    if (action === "llama") {
+      if (!state.llamaOpen) void openLlamaPanel();
+    } else if (action === "server") {
+      if (!state.serverOpen) {
+        state.serverOpen = true;
+        populateServerInputs();
+        renderServerPanel();
+        renderHeader();
+      }
+      els.llamacppInput.focus();
+    } else if (action === "retry") {
+      target.disabled = true;
+      void refreshModels(true).finally(() => {
+        if (target.isConnected) target.disabled = false;
+      });
+    }
   });
 
   modalRoot.addEventListener("click", (event) => {

@@ -28,7 +28,53 @@ const PAGE_SIZE = 60;
 const TOOL_IDS = ["claude-code", "codex-cli", "freellmapi"];
 const PENDING_CHAT_KEY = "hydra.chat.pendingModel";
 const LOCAL_API_HINT =
-  "No local model APIs answered right now. Hydra checks Ollama (11434), llama.cpp (8081), LM Studio (1234), Jan (1337), vLLM (8000) and FreeLLMAPI (3001). Start one, then press Detect again.";
+  "Start a local model server on this computer, then scan again. Hydra checks Ollama, llama.cpp, LM Studio, Jan, vLLM and FreeLLMAPI.";
+const LOCAL_API_PORTS =
+  "Ollama 11434 · llama.cpp 8081 · LM Studio 1234 · Jan 1337 · vLLM 8000 · FreeLLMAPI 3001";
+
+const ICON_ATTRS =
+  'viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"';
+
+const ICONS = {
+  refresh: `<svg class="online-icon" ${ICON_ATTRS}><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/></svg>`,
+  install: `<svg class="online-icon" ${ICON_ATTRS}><path d="M12 4v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5 19h14"/></svg>`,
+  server: `<svg class="online-icon online-glyph-icon" ${ICON_ATTRS}><rect x="4" y="5" width="16" height="6" rx="2"/><rect x="4" y="13" width="16" height="6" rx="2"/><path d="M8 8h.01M8 16h.01"/></svg>`,
+  terminal: `<svg class="online-icon online-glyph-icon" ${ICON_ATTRS}><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="m7 10 3 2-3 2"/><path d="M12.5 14H17"/></svg>`,
+  route: `<svg class="online-icon online-glyph-icon" ${ICON_ATTRS}><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h3a4 4 0 0 0 4-4V8"/></svg>`,
+  spark: `<svg class="online-icon online-glyph-icon" ${ICON_ATTRS}><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.7 5.7l2.8 2.8M15.5 15.5l2.8 2.8M18.3 5.7l-2.8 2.8M8.5 15.5l-2.8 2.8"/></svg>`,
+  orbit: `<svg class="online-icon online-glyph-icon" ${ICON_ATTRS}><circle cx="12" cy="12" r="3"/><path d="M12 3a9 9 0 0 1 7.8 4.5M12 21a9 9 0 0 1-7.8-4.5M20.8 16.5A9 9 0 0 1 4.2 7.5"/></svg>`,
+  search: `<svg class="online-icon online-search-icon" ${ICON_ATTRS}><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>`,
+  cube: `<svg class="online-icon" ${ICON_ATTRS}><path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/></svg>`,
+  radar: `<svg class="online-icon" ${ICON_ATTRS}><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><path d="M12 12 18 6"/></svg>`,
+  chevron: `<svg class="online-chevron" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m5 6.5 3 3 3-3"/></svg>`,
+};
+
+const PROVIDER_GLYPHS = {
+  openrouter: ICONS.route,
+  freellmapi: ICONS.server,
+  anthropic: ICONS.spark,
+  openai: ICONS.orbit,
+};
+
+function glyphTile(icon, extraClass = "") {
+  return `<span class="online-glyph${extraClass ? ` ${extraClass}` : ""}" aria-hidden="true">${icon}</span>`;
+}
+
+function providerGlyph(id) {
+  return glyphTile(PROVIDER_GLYPHS[id] || ICONS.server);
+}
+
+function detectedGlyph(id) {
+  if (id === "ollama") return glyphTile(ICONS.cube, "online-glyph-local");
+  if (id === "freellmapi") return glyphTile(ICONS.server, "online-glyph-local");
+  return glyphTile(ICONS.terminal, "online-glyph-local");
+}
+
+function toolGlyph(id) {
+  if (id === "claude-code") return glyphTile(ICONS.spark, "online-glyph-tool");
+  if (id === "codex-cli") return glyphTile(ICONS.terminal, "online-glyph-tool");
+  return glyphTile(ICONS.server, "online-glyph-tool");
+}
 
 function safeUrl(value) {
   const raw = String(value || "").trim();
@@ -58,6 +104,7 @@ function contextLabel(tokens) {
 
 export async function mount(root, hydra) {
   const { api, toast, escapeHtml, formatNumber, registerPanel } = hydra;
+  root.classList.add("online-root");
 
   const state = {
     snapshot: null,
@@ -71,23 +118,76 @@ export async function mount(root, hydra) {
     urlDrafts: {},
     formErrors: {},
     toolJobs: {},
+    jobOutputOpen: {},
   };
 
   // -------------------------------------------------------------------------
   // State helpers
   // -------------------------------------------------------------------------
 
+  function defaultModelFilters(provider) {
+    return {
+      query: "",
+      freeOnly: provider.id === "openrouter",
+      feature: "all",
+      sort: "name",
+      limit: PAGE_SIZE,
+    };
+  }
+
   function filterFor(provider) {
-    if (!state.filters[provider.id]) {
-      state.filters[provider.id] = {
-        query: "",
-        freeOnly: provider.id === "openrouter",
-        feature: "all",
-        sort: "name",
-        limit: PAGE_SIZE,
-      };
-    }
+    if (!state.filters[provider.id]) state.filters[provider.id] = defaultModelFilters(provider);
     return state.filters[provider.id];
+  }
+
+  function hasActiveModelFilters(provider) {
+    const filter = filterFor(provider);
+    const base = defaultModelFilters(provider);
+    return filter.query.trim() !== "" || filter.freeOnly !== base.freeOnly || filter.feature !== "all";
+  }
+
+  function stateBadgeHtml(stateKey) {
+    return `<span class="badge ${STATE_BADGES[stateKey]} online-state-badge"><span class="online-dot" aria-hidden="true"></span>${escapeHtml(STATE_LABELS[stateKey])}</span>`;
+  }
+
+  function sectionHeadHtml(id, label, count, sub) {
+    return `
+      <header class="online-section-top">
+        <div class="section-head">
+          <h3 class="section-label" id="${escapeHtml(id)}">${escapeHtml(label)}</h3>
+          ${count ? `<span class="section-count">${escapeHtml(count)}</span>` : ""}
+          <span class="section-rule" aria-hidden="true"></span>
+        </div>
+        ${sub ? `<p class="online-section-sub muted small">${escapeHtml(sub)}</p>` : ""}
+      </header>`;
+  }
+
+  function syncFilterToolbar(providerId) {
+    const provider = providerById(providerId);
+    if (!provider) return;
+    const filter = filterFor(provider);
+    const card = root.querySelector(`#online-provider-${providerId}`);
+    if (!card) return;
+    const query = card.querySelector('[data-online-filter="query"]');
+    if (query instanceof HTMLInputElement) query.value = filter.query;
+    const free = card.querySelector('[data-online-filter="freeOnly"]');
+    if (free instanceof HTMLInputElement) free.checked = filter.freeOnly;
+    const feature = card.querySelector('[data-online-filter="feature"]');
+    if (feature instanceof HTMLSelectElement) feature.value = filter.feature;
+    const sort = card.querySelector('[data-online-filter="sort"]');
+    if (sort instanceof HTMLSelectElement) sort.value = filter.sort;
+  }
+
+  function clearFormError(providerId, kind) {
+    const key = `${providerId}:${kind}`;
+    if (!state.formErrors[key]) return;
+    delete state.formErrors[key];
+    const form = root.querySelector(`form[data-online-form="${kind}"][data-provider="${providerId}"]`);
+    if (!form) return;
+    const errorNode = form.querySelector(".online-form-error");
+    if (errorNode) errorNode.textContent = "";
+    const input = form.querySelector("input");
+    if (input instanceof HTMLInputElement) input.removeAttribute("aria-invalid");
   }
 
   function providerById(id) {
@@ -115,15 +215,19 @@ export async function mount(root, hydra) {
 
   function headerHtml() {
     const busy = state.loading || state.detecting;
+    const detectedCount = state.snapshot && Array.isArray(state.snapshot.detected) ? state.snapshot.detected.length : 0;
+    const detectPrimary = !state.snapshot || detectedCount === 0;
+    const detectIcon = ICONS.refresh.replace('class="online-icon"', `class="online-icon${state.detecting ? " online-spin" : ""}"`);
     return `
       <div class="panel-head online-head">
         <div>
+          <p class="eyebrow">Online &amp; local APIs</p>
           <h2>Online models</h2>
-          <p>Connect online APIs and CLI tools with your own keys. Keys stay on this computer and are never shown in full.</p>
+          <p>Connect Claude, OpenAI, OpenRouter and FreeLLMAPI with your own keys. Keys stay on this computer and are shown only as a mask.</p>
         </div>
-        <div class="online-head-actions">
-          <button type="button" class="btn btn-primary" data-online-action="detect" ${busy ? "disabled" : ""}>${state.detecting ? "Detecting…" : "Detect again"}</button>
-          <button type="button" class="btn btn-ghost" data-online-action="open-install">Install tools</button>
+        <div class="panel-actions online-head-actions">
+          <button type="button" class="btn btn-small ${detectPrimary ? "btn-primary" : ""}" data-online-action="detect" ${busy ? "disabled" : ""}>${detectIcon}<span>${state.detecting ? "Detecting…" : "Detect again"}</span></button>
+          <button type="button" class="btn btn-ghost btn-small" data-online-action="open-install">${ICONS.install}<span>Install tools</span></button>
         </div>
       </div>`;
   }
@@ -136,34 +240,50 @@ export async function mount(root, hydra) {
     const detected = state.snapshot && Array.isArray(state.snapshot.detected) ? state.snapshot.detected : [];
     if (detected.length === 0) {
       return `
-        <div class="notice notice-info online-detected-empty" role="status">
-          <strong>Nothing detected right now.</strong> ${escapeHtml(LOCAL_API_HINT)}
-          <div class="notice-actions">
-            <button type="button" class="btn btn-small" data-online-action="open-install">Install a local server</button>
+        <div class="empty-state online-empty-state" role="status">
+          <span class="empty-icon online-empty-icon" aria-hidden="true">${ICONS.radar}</span>
+          <div class="online-empty-copy">
+            <h4>No local API answered</h4>
+            <p>${escapeHtml(LOCAL_API_HINT)}</p>
+            <p class="online-empty-ports muted small">Checks: ${escapeHtml(LOCAL_API_PORTS)}</p>
+            <div class="empty-actions online-empty-actions">
+              <button type="button" class="btn btn-primary btn-small" data-online-action="detect">${ICONS.refresh}<span>Detect again</span></button>
+              <button type="button" class="btn btn-small" data-online-action="open-install">Install a local server</button>
+              <a class="btn btn-ghost btn-small" href="#chat">Open Chat</a>
+            </div>
           </div>
         </div>`;
     }
     const cards = detected
       .map((item) => {
         const models = Array.isArray(item.models) ? item.models : [];
-        const chips = models.slice(0, 8).map((name) => `<span class="online-chip" title="${escapeHtml(name)}">${escapeHtml(name)}</span>`).join("");
-        const extra = models.length > 8 ? `<span class="online-chip online-chip-more">+${models.length - 8} more</span>` : "";
+        const shown = models.slice(0, 6);
+        const chips = shown.map((name) => `<span class="online-chip" title="${escapeHtml(name)}">${escapeHtml(name)}</span>`).join("");
+        const rest = models.length - shown.length;
+        const extra = rest > 0
+          ? `<span class="online-chip online-chip-more" title="${escapeHtml(models.slice(shown.length).join(", "))}">+${rest} more</span>`
+          : "";
         const chipsHtml = models.length
           ? `<div class="online-chips">${chips}${extra}</div>`
-          : `<p class="muted small">No models are loaded in this API yet.</p>`;
+          : `<p class="online-api-nomodels muted small">No models are loaded in this API yet.</p>`;
         const externalUrl = safeUrl(item.url);
+        const count = Number(item.modelCount) || models.length || 0;
+        const countLabel = `${formatNumber(count)} ${count === 1 ? "model" : "models"}`;
+        const freeLlmProvider = item.chatProvider === "freellmapi" ? providerById("freellmapi") : null;
+        const freeLlmReady = Boolean(freeLlmProvider && freeLlmProvider.keyConfigured && freeLlmProvider.status && freeLlmProvider.status.state === "connected");
+        const stateBadge = item.chatProvider === "freellmapi" && !freeLlmReady
+          ? `<span class="badge badge-warn online-state-badge"><span class="online-dot" aria-hidden="true"></span>Needs key</span>`
+          : `<span class="badge badge-ok online-state-badge"><span class="online-dot" aria-hidden="true"></span>Reachable</span>`;
         const actions = [];
         if (item.chatProvider === "llamacpp") {
           const chatUrl = safeUrl(item.chatUrl || item.url);
           actions.push(
-            `<button type="button" class="btn btn-primary btn-small" data-online-action="use-detected" data-provider="llamacpp" data-model="${escapeHtml(models[0] || "")}" data-url="${escapeHtml(chatUrl)}" data-label="${escapeHtml(item.label || "this server")}" ${chatUrl ? "" : "disabled"}>Use in Chat</button>`,
+            `<button type="button" class="btn btn-primary btn-small" data-online-action="use-detected" data-provider="llamacpp" data-model="${escapeHtml(models[0] || "")}" data-url="${escapeHtml(chatUrl)}" data-label="${escapeHtml(item.label || "this server")}" ${chatUrl ? "" : "disabled"} ${chatUrl ? "" : 'title="This server did not report a usable address."'}>Use in Chat</button>`,
           );
         } else if (item.chatProvider === "ollama") {
           actions.push(`<a class="btn btn-primary btn-small" href="#chat" data-online-action="open-chat">Open Chat</a>`);
         } else if (item.chatProvider === "freellmapi") {
-          const configured = providerById("freellmapi");
-          const ready = Boolean(configured && configured.keyConfigured && configured.status && configured.status.state === "connected");
-          if (ready) {
+          if (freeLlmReady) {
             actions.push(
               `<button type="button" class="btn btn-primary btn-small" data-online-action="use-detected" data-provider="freellmapi" data-model="${escapeHtml(models[0] || "auto")}" data-url="" data-label="${escapeHtml(item.label || "FreeLLMAPI")}">Use in Chat</button>`,
             );
@@ -173,24 +293,25 @@ export async function mount(root, hydra) {
             );
           }
         }
-        if (externalUrl) {
-          actions.push(
-            `<a class="btn btn-ghost btn-small" href="${escapeHtml(externalUrl)}" target="_blank" rel="noopener noreferrer">Open ↗</a>`,
-          );
-        }
+        const externalLink = externalUrl
+          ? `<a class="btn btn-ghost btn-small online-external-link" href="${escapeHtml(externalUrl)}" target="_blank" rel="noopener noreferrer">Open ↗</a>`
+          : "";
         return `
-          <article class="card online-detected-card">
-            <header class="online-card-head">
-              <h3>${escapeHtml(item.label || item.id || "Local API")}</h3>
-              <span class="badge badge-ok">Reachable</span>
+          <article class="card online-api-card" data-detected-api="${escapeHtml(item.id || "")}">
+            <header class="online-api-head">
+              <div class="online-api-id">
+                ${detectedGlyph(item.id)}
+                <div class="online-api-titles">
+                  <h3>${escapeHtml(item.label || item.id || "Local API")}</h3>
+                  <p class="online-api-count muted small">${escapeHtml(countLabel)}</p>
+                </div>
+              </div>
+              ${stateBadge}
             </header>
-            <p class="online-api-meta muted small">
-              <code class="path-value">${escapeHtml(item.url || "")}</code>
-              <span>${escapeHtml(formatNumber(item.modelCount || models.length || 0))} ${(item.modelCount || models.length) === 1 ? "model" : "models"}</span>
-            </p>
+            <code class="online-api-url">${escapeHtml(item.url || "")}</code>
             ${chipsHtml}
             ${item.hint ? `<p class="online-hint muted small">${escapeHtml(item.hint)}</p>` : ""}
-            <footer class="card-actions">${actions.join("")}</footer>
+            <footer class="online-api-actions">${actions.join("")}${externalLink}</footer>
           </article>`;
       })
       .join("");
@@ -238,30 +359,38 @@ export async function mount(root, hydra) {
       : `<span class="online-feature-pill is-muted">Features not listed</span>`;
     const pageUrl = safeUrl(model.pageUrl);
     const context = contextLabel(model.contextLength);
-    const canChat = provider.keyConfigured === true && Boolean(provider.status && provider.status.state === "connected");
+    const statusKey = provider.status && provider.status.state ? provider.status.state : "error";
+    const canChat = provider.keyConfigured === true && statusKey === "connected";
+    const chatHint = provider.keyConfigured
+      ? statusKey === "error" ? "Key not verified" : "Not connected"
+      : "Save a key to chat";
     return `
       <article class="online-model-card">
         <header class="online-model-head">
           <h4 class="online-model-name" title="${escapeHtml(model.id || "")}">${escapeHtml(model.name || model.id || "Model")}</h4>
-          ${model.free === true ? `<span class="badge badge-ok">Free</span>` : ""}
+          ${model.free === true ? `<span class="badge badge-ok online-free-badge">Free</span>` : ""}
         </header>
         <code class="online-model-id">${escapeHtml(model.id || "")}</code>
         <div class="online-feature-pills">${pills}</div>
         <p class="online-model-meta muted small">${context ? `${escapeHtml(context)} context` : "Context size not listed"}</p>
         <footer class="online-model-actions">
-          ${pageUrl ? `<a class="btn btn-ghost btn-small" href="${escapeHtml(pageUrl)}" target="_blank" rel="noopener noreferrer">Open page ↗</a>` : ""}
+          ${pageUrl ? `<a class="btn btn-ghost btn-small online-model-link" href="${escapeHtml(pageUrl)}" target="_blank" rel="noopener noreferrer">Open page ↗</a>` : ""}
           ${canChat
-            ? `<button type="button" class="btn btn-primary btn-small" data-online-action="use-chat" data-provider="${escapeHtml(provider.id)}" data-model="${escapeHtml(model.id || "")}">Use in Chat</button>`
-            : `<span class="muted small">${provider.keyConfigured ? "Key not verified" : "Save a key to chat"}</span>`}
+            ? `<button type="button" class="btn btn-primary btn-small online-model-use" data-online-action="use-chat" data-provider="${escapeHtml(provider.id)}" data-model="${escapeHtml(model.id || "")}">Use in Chat</button>`
+            : `<span class="online-model-hint muted small">${escapeHtml(chatHint)}</span>`}
         </footer>
       </article>`;
   }
 
   function modelResultsHtml(provider) {
-    const { all, list, visible, filter } = filteredModels(provider);
+    const { all, list, visible } = filteredModels(provider);
     if (all.length === 0) return "";
     if (list.length === 0) {
-      return `<p class="online-empty-models muted small">No models match the current filters.</p>`;
+      return `
+        <div class="online-empty-models">
+          <p><strong>No models match your filters.</strong> <span class="muted small">Try a different search or clear the filters.</span></p>
+          <button type="button" class="btn btn-small" data-online-action="clear-filters" data-provider="${escapeHtml(provider.id)}">Clear filters</button>
+        </div>`;
     }
     const cards = visible.map((model) => modelCardHtml(provider, model)).join("");
     const remaining = list.length - visible.length;
@@ -278,47 +407,70 @@ export async function mount(root, hydra) {
     if (body) body.innerHTML = modelResultsHtml(provider);
     const count = root.querySelector(`#online-models-count-${providerId}`);
     if (count) count.textContent = modelCountText(provider);
+    const clear = root.querySelector(`[data-online-filter-clear="${providerId}"]`);
+    if (clear instanceof HTMLElement) clear.hidden = !hasActiveModelFilters(provider);
   }
 
   function modelsSectionHtml(provider) {
     const filter = filterFor(provider);
     const models = Array.isArray(provider.models) ? provider.models : [];
     const status = provider.status || { state: "error", message: "", modelCount: 0 };
+    const stateKey = STATE_LABELS[status.state] ? status.state : "error";
     const hasFree = models.some((model) => model.free === true);
     const hasPaid = models.some((model) => model.free !== true);
     const showFreeToggle = provider.id === "openrouter" || (hasFree && hasPaid);
-    const refreshButton = `<button type="button" class="btn btn-ghost btn-small" data-online-action="refresh-models" data-provider="${escapeHtml(provider.id)}">Refresh models</button>`;
+    const refreshButton = `<button type="button" class="btn btn-ghost btn-small online-models-refresh" data-online-action="refresh-models" data-provider="${escapeHtml(provider.id)}">${ICONS.refresh}<span>Refresh models</span></button>`;
 
     if (models.length === 0) {
       let message;
-      if (status.state === "key-needed") {
+      if (stateKey === "key-needed") {
         message = provider.id === "freellmapi"
           ? "Start FreeLLMAPI and paste its unified key to load models."
           : "Add your API key to load models.";
+      } else if (stateKey === "unreachable") {
+        message = provider.id === "freellmapi"
+          ? "Models will load here once FreeLLMAPI is running. Start it, then press Refresh models."
+          : "Models will load here once the provider answers. Check the message above, then press Refresh models.";
+      } else if (stateKey === "error") {
+        message = provider.keyConfigured
+          ? "Models will load here once the key is accepted. Check the message above, then press Refresh models."
+          : "Models will load here once the provider answers. Check the message above, then press Refresh models.";
       } else {
-        message = provider.error || status.message || "No models to show yet.";
+        message = "No models to show yet. Press Refresh models to try again.";
       }
       return `
         <div class="online-models-head">
-          <h4>Models</h4>
+          <div class="online-models-heading">
+            <h4 class="online-models-title">Models</h4>
+          </div>
           ${refreshButton}
         </div>
-        <p class="online-empty-models muted small">${escapeHtml(message)}</p>`;
+        <div class="online-models-empty">
+          <span class="online-models-empty-icon" aria-hidden="true">${ICONS.cube}</span>
+          <div class="online-models-empty-copy">
+            <strong>No models loaded yet</strong>
+            <p class="muted small">${escapeHtml(message)}</p>
+          </div>
+        </div>`;
     }
 
     const options = Object.entries(FEATURE_LABELS)
       .map(([key, label]) => `<option value="${key}" ${filter.feature === key ? "selected" : ""}>${escapeHtml(label)}</option>`)
       .join("");
+    const showClear = hasActiveModelFilters(provider);
     return `
       <div class="online-models-head">
-        <div>
-          <h4>Models</h4>
-          <p class="online-models-count muted small" id="online-models-count-${escapeHtml(provider.id)}">${escapeHtml(modelCountText(provider))}</p>
+        <div class="online-models-heading">
+          <h4 class="online-models-title">Models</h4>
+          <span class="online-models-count muted small" id="online-models-count-${escapeHtml(provider.id)}">${escapeHtml(modelCountText(provider))}</span>
         </div>
         ${refreshButton}
       </div>
       <div class="online-models-toolbar">
-        <input type="search" data-online-filter="query" data-provider="${escapeHtml(provider.id)}" value="${escapeHtml(filter.query)}" placeholder="Search models" autocomplete="off" spellcheck="false" maxlength="120" aria-label="Search ${escapeHtml(provider.label)} models">
+        <div class="online-search-field">
+          ${ICONS.search}
+          <input type="search" data-online-filter="query" data-provider="${escapeHtml(provider.id)}" value="${escapeHtml(filter.query)}" placeholder="Search models" autocomplete="off" spellcheck="false" maxlength="120" aria-label="Search ${escapeHtml(provider.label)} models">
+        </div>
         ${showFreeToggle ? `<label class="switch online-free-toggle"><input type="checkbox" data-online-filter="freeOnly" data-provider="${escapeHtml(provider.id)}" ${filter.freeOnly ? "checked" : ""}><span>Free only</span></label>` : ""}
         <select data-online-filter="feature" data-provider="${escapeHtml(provider.id)}" aria-label="Filter ${escapeHtml(provider.label)} models by feature">
           <option value="all" ${filter.feature === "all" ? "selected" : ""}>All features</option>
@@ -329,6 +481,7 @@ export async function mount(root, hydra) {
           <option value="context" ${filter.sort === "context" ? "selected" : ""}>Context size</option>
           <option value="free" ${filter.sort === "free" ? "selected" : ""}>Free first</option>
         </select>
+        <button type="button" class="btn btn-ghost btn-small online-clear-filters" data-online-filter-clear="${escapeHtml(provider.id)}" data-online-action="clear-filters" data-provider="${escapeHtml(provider.id)}" ${showClear ? "" : "hidden"}>Clear filters</button>
       </div>
       <div id="online-models-body-${escapeHtml(provider.id)}">${modelResultsHtml(provider)}</div>`;
   }
@@ -353,60 +506,81 @@ export async function mount(root, hydra) {
 
     const keyDraft = state.keyDrafts[provider.id] ?? "";
     const keyError = state.formErrors[`${provider.id}:key`] || "";
-    const keyPlaceholder = provider.keyConfigured && provider.keyMasked ? `Saved: ${provider.keyMasked}` : "Paste API key";
+    const keyPlaceholder = provider.keyConfigured
+      ? "Paste a new key to replace it"
+      : provider.id === "freellmapi"
+        ? "Paste the unified key"
+        : "Paste your API key";
+    const keyPrimary = !provider.keyConfigured || stateKey === "error";
+    const keyNoteId = `online-key-note-${escapeHtml(provider.id)}`;
+    const keyErrorId = `online-key-error-${escapeHtml(provider.id)}`;
+    const savedKey = provider.keyConfigured
+      ? `<span class="online-saved-key" title="Saved key (shown masked)"><span class="online-dot" aria-hidden="true"></span><span>Saved</span><code>${escapeHtml(provider.keyMasked || "••••")}</code></span>`
+      : `<span class="online-key-state muted small">No key saved</span>`;
     const keyForm = `
-      <form class="online-key-form" data-online-form="key" data-provider="${escapeHtml(provider.id)}" novalidate>
-        <label class="online-form-label" for="online-key-${escapeHtml(provider.id)}">API key</label>
-        <div class="online-form-row">
-          <input type="password" id="online-key-${escapeHtml(provider.id)}" data-online-key-input data-provider="${escapeHtml(provider.id)}" placeholder="${escapeHtml(keyPlaceholder)}" value="${escapeHtml(keyDraft)}" autocomplete="off" spellcheck="false" maxlength="512" aria-label="${escapeHtml(provider.label)} API key">
-          <button type="submit" class="btn btn-primary btn-small">Save key</button>
-          ${provider.keyConfigured ? `<button type="button" class="btn btn-ghost btn-small" data-online-action="remove-key" data-provider="${escapeHtml(provider.id)}">Remove key</button>` : ""}
+      <form class="online-key-form online-form-panel" data-online-form="key" data-provider="${escapeHtml(provider.id)}" novalidate>
+        <div class="online-form-head">
+          <label class="online-form-label" for="online-key-${escapeHtml(provider.id)}">API key</label>
+          ${savedKey}
         </div>
-        <span class="online-form-note muted small">${provider.keyConfigured ? `Key saved (${escapeHtml(provider.keyMasked || "••••")}). It is never shown in full.` : "Your key stays in your local config and is never shown in full."}</span>
-        <p class="online-form-error" role="alert">${escapeHtml(keyError)}</p>
+        <div class="online-form-row">
+          <input type="password" id="online-key-${escapeHtml(provider.id)}" data-online-key-input data-provider="${escapeHtml(provider.id)}" placeholder="${escapeHtml(keyPlaceholder)}" value="${escapeHtml(keyDraft)}" autocomplete="off" spellcheck="false" maxlength="512" aria-label="${escapeHtml(provider.label)} API key" aria-describedby="${keyNoteId} ${keyErrorId}" ${keyError ? 'aria-invalid="true"' : ""}>
+          <button type="submit" class="btn btn-small ${keyPrimary ? "btn-primary" : ""}">${provider.keyConfigured ? "Replace key" : "Save key"}</button>
+          ${provider.keyConfigured ? `<button type="button" class="btn btn-ghost btn-small online-remove-key" data-online-action="remove-key" data-provider="${escapeHtml(provider.id)}">Remove key</button>` : ""}
+        </div>
+        <p class="online-form-note muted small" id="${keyNoteId}">${provider.keyConfigured ? "Only a short mask is used for display. Hydra never shows the full key." : "Stored in this app's config on your computer and masked after saving."}</p>
+        <p class="online-form-error" id="${keyErrorId}" role="alert">${escapeHtml(keyError)}</p>
       </form>`;
 
     let urlForm = "";
     if (provider.urlEditable) {
       const urlDraft = state.urlDrafts[provider.id] ?? provider.url ?? "";
       const urlError = state.formErrors[`${provider.id}:url`] || "";
+      const urlPrimary = stateKey === "unreachable" && provider.keyConfigured === true;
+      const urlNoteId = `online-url-note-${escapeHtml(provider.id)}`;
+      const urlErrorId = `online-url-error-${escapeHtml(provider.id)}`;
       urlForm = `
-        <form class="online-url-form" data-online-form="url" data-provider="${escapeHtml(provider.id)}" novalidate>
-          <label class="online-form-label" for="online-url-${escapeHtml(provider.id)}">FreeLLMAPI address</label>
+        <form class="online-url-form online-form-panel" data-online-form="url" data-provider="${escapeHtml(provider.id)}" novalidate>
+          <div class="online-form-head">
+            <label class="online-form-label" for="online-url-${escapeHtml(provider.id)}">FreeLLMAPI address</label>
+            <span class="online-key-state muted small">Local router</span>
+          </div>
           <div class="online-form-row">
-            <input type="url" id="online-url-${escapeHtml(provider.id)}" data-online-url-input data-provider="${escapeHtml(provider.id)}" value="${escapeHtml(urlDraft)}" placeholder="http://127.0.0.1:3001" autocomplete="off" spellcheck="false" maxlength="500">
-            <button type="submit" class="btn btn-primary btn-small">Save URL</button>
+            <input type="url" id="online-url-${escapeHtml(provider.id)}" data-online-url-input data-provider="${escapeHtml(provider.id)}" value="${escapeHtml(urlDraft)}" placeholder="http://127.0.0.1:3001" autocomplete="off" spellcheck="false" maxlength="500" aria-label="FreeLLMAPI address" aria-describedby="${urlNoteId} ${urlErrorId}" ${urlError ? 'aria-invalid="true"' : ""}>
+            <button type="submit" class="btn btn-small ${urlPrimary ? "btn-primary" : ""}">Save URL</button>
             <button type="button" class="btn btn-ghost btn-small" data-online-action="reset-url" data-provider="${escapeHtml(provider.id)}">Reset URL</button>
           </div>
-          <span class="online-form-note muted small">FreeLLMAPI runs on this computer. Default address: http://127.0.0.1:3001.</span>
-          <p class="online-form-error" role="alert">${escapeHtml(urlError)}</p>
+          <p class="online-form-note muted small" id="${urlNoteId}">Runs on this computer. Default address: <code>http://127.0.0.1:3001</code>.</p>
+          <p class="online-form-error" id="${urlErrorId}" role="alert">${escapeHtml(urlError)}</p>
         </form>`;
     }
 
     const kindBadge = provider.kind === "local"
       ? `<span class="badge badge-manual">Local router</span>`
       : `<span class="badge badge-info">Cloud API</span>`;
-    const statusMessage = status.message ? `<span class="muted small">${escapeHtml(status.message)}</span>` : "";
-    const errorLine = provider.error
-      ? `<p class="online-provider-error" role="alert">${escapeHtml(provider.error)}</p>`
-      : "";
+    const errorText = provider.error || status.message || "";
+    let statusBlock = "";
+    if (errorText && (stateKey === "error" || stateKey === "unreachable")) {
+      statusBlock = `<p class="online-provider-notice ${stateKey === "error" ? "is-error" : "is-unreachable"}" role="${stateKey === "error" ? "alert" : "status"}">${escapeHtml(errorText)}</p>`;
+    } else if (status.message && (stateKey !== "connected" || (Array.isArray(provider.models) && provider.models.length === 0))) {
+      statusBlock = `<p class="online-provider-note muted small">${escapeHtml(status.message)}</p>`;
+    }
 
     return `
       <article class="card online-provider-card" id="online-provider-${escapeHtml(provider.id)}" data-online-provider="${escapeHtml(provider.id)}">
-        <header class="online-card-head">
-          <div class="online-title-row">
-            <h3>${escapeHtml(provider.label || provider.id)}</h3>
-            ${kindBadge}
-            <span class="badge ${STATE_BADGES[stateKey]}">${escapeHtml(STATE_LABELS[stateKey])}</span>
+        <header class="online-card-head online-provider-head">
+          <div class="online-provider-id">
+            ${providerGlyph(provider.id)}
+            <div class="online-title-row">
+              <h3>${escapeHtml(provider.label || provider.id)}</h3>
+              ${kindBadge}
+            </div>
           </div>
+          ${stateBadgeHtml(stateKey)}
         </header>
-        <p class="online-provider-desc muted small">${escapeHtml(provider.description || "")}</p>
+        <p class="online-provider-desc">${escapeHtml(provider.description || "")}</p>
         ${links ? `<div class="online-links">${links}</div>` : ""}
-        <div class="online-status-line">
-          <span class="badge ${STATE_BADGES[stateKey]}">${escapeHtml(STATE_LABELS[stateKey])}</span>
-          ${statusMessage}
-        </div>
-        ${errorLine}
+        ${statusBlock}
         ${keyForm}
         ${urlForm}
         <div class="online-models-section">${modelsSectionHtml(provider)}</div>
@@ -428,9 +602,9 @@ export async function mount(root, hydra) {
   }
 
   function jobStatusBadge(job) {
-    if (job.status === "done") return `<span class="badge badge-ok">Done</span>`;
-    if (job.status === "error") return `<span class="badge badge-danger">Failed</span>`;
-    return `<span class="badge badge-info">Running…</span>`;
+    if (job.status === "done") return `<span class="badge badge-ok online-state-badge"><span class="online-dot" aria-hidden="true"></span>Done</span>`;
+    if (job.status === "error") return `<span class="badge badge-danger online-state-badge"><span class="online-dot" aria-hidden="true"></span>Failed</span>`;
+    return `<span class="badge badge-info online-state-badge"><span class="online-dot" aria-hidden="true"></span>Running…</span>`;
   }
 
   function startToolPolling(toolId, jobId) {
@@ -482,12 +656,22 @@ export async function mount(root, hydra) {
     const tools = state.install && Array.isArray(state.install.tools)
       ? state.install.tools.filter((tool) => tool && TOOL_IDS.includes(tool.id))
       : [];
+    const installedCount = tools.filter((tool) => tool.installed).length;
+    const count = tools.length ? `${installedCount} of ${tools.length} installed` : "";
     let body;
     if (tools.length === 0) {
       const message = state.installError
-        ? `Could not read the install list: ${escapeHtml(state.installError)}`
+        ? `Could not read the install list: ${state.installError}`
         : "Tool install options are not available right now.";
-      body = `<p class="online-tools-empty muted small">${message} <button type="button" class="btn btn-ghost btn-small" data-online-action="open-install">Open Install</button></p>`;
+      body = `
+        <div class="online-tools-empty" role="status">
+          <span class="online-models-empty-icon" aria-hidden="true">${ICONS.terminal}</span>
+          <div class="online-tools-empty-copy">
+            <strong>Tool list unavailable</strong>
+            <p class="muted small">${escapeHtml(message)}</p>
+          </div>
+          <button type="button" class="btn btn-small" data-online-action="open-install">Open Install</button>
+        </div>`;
     } else {
       body = `
         <div class="online-tools-grid">
@@ -502,32 +686,38 @@ export async function mount(root, hydra) {
               const job = state.toolJobs[tool.id];
               const running = Boolean(job && job.status === "running");
               const runButton = primary
-                ? `<button type="button" class="btn btn-primary btn-small" data-online-action="run-tool" data-tool="${escapeHtml(tool.id)}" data-method="${escapeHtml(primary.method.id || "")}" ${running ? "disabled" : ""}>${running ? "Running…" : escapeHtml(primary.label)}</button>`
+                ? `<button type="button" class="btn btn-primary btn-small online-tool-run" data-online-action="run-tool" data-tool="${escapeHtml(tool.id)}" data-method="${escapeHtml(primary.method.id || "")}" ${running ? "disabled" : ""}>${running ? `<span class="online-spinner online-spinner-xs" aria-hidden="true"></span><span>Running…</span>` : escapeHtml(primary.label)}</button>`
                 : "";
+              const isOpen = state.jobOutputOpen[tool.id] !== false;
               const jobHtml = job
-                ? `<div class="online-tool-job">
-                    <div class="online-tool-job-head">
-                      ${jobStatusBadge(job)}
-                      <span class="muted small">${escapeHtml(job.label || "")}</span>
-                    </div>
-                    <pre class="online-tool-output" aria-label="Install output for ${escapeHtml(tool.name || tool.id)}">${escapeHtml(job.output ? job.output.slice(-4000) : job.status === "running" ? "Starting…" : "No output.")}</pre>
-                  </div>`
+                ? `<details class="online-tool-job" data-online-job="${escapeHtml(tool.id)}" ${isOpen ? "open" : ""}>
+                    <summary class="online-tool-job-head">
+                      <span class="online-tool-job-chevron" aria-hidden="true">${ICONS.chevron}</span>
+                      <span class="online-tool-job-status" role="status">${jobStatusBadge(job)}</span>
+                      <span class="online-tool-job-label">${escapeHtml(job.label || "Install output")}</span>
+                      ${job.exitCode != null && job.status !== "running" ? `<span class="online-tool-exit muted small">Exit ${escapeHtml(job.exitCode)}</span>` : ""}
+                    </summary>
+                    <pre class="online-tool-output" tabindex="0" aria-label="Install output for ${escapeHtml(tool.name || tool.id)}">${escapeHtml(job.output ? job.output.slice(-4000) : job.status === "running" ? "Starting…" : "No output.")}</pre>
+                  </details>`
                 : "";
               return `
-                <article class="card online-tool-card">
-                  <header class="online-card-head">
-                    <div class="online-title-row">
-                      <h3>${escapeHtml(tool.name || tool.id)}</h3>
-                      ${tool.installed ? `<span class="badge badge-ok">Installed</span>` : `<span class="badge badge-muted">Not found</span>`}
+                <article class="card online-tool-card" data-online-tool="${escapeHtml(tool.id)}">
+                  <header class="online-card-head online-tool-head">
+                    <div class="online-provider-id">
+                      ${toolGlyph(tool.id)}
+                      <div class="online-title-row">
+                        <h3>${escapeHtml(tool.name || tool.id)}</h3>
+                      </div>
                     </div>
+                    <span class="badge ${tool.installed ? "badge-ok" : "badge-muted"} online-state-badge"><span class="online-dot" aria-hidden="true"></span>${tool.installed ? "Installed" : "Not found"}</span>
                   </header>
-                  <p class="muted small">${escapeHtml(tool.summary || "")}</p>
-                  ${tool.installed && tool.foundAt ? `<p class="online-found muted small">Found: <code class="path-value">${escapeHtml(tool.foundAt)}</code></p>` : ""}
-                  ${tool.portHint ? `<p class="muted small">${escapeHtml(tool.portHint)}</p>` : ""}
+                  <p class="online-tool-summary">${escapeHtml(tool.summary || "")}</p>
+                  ${tool.installed && tool.foundAt ? `<div class="online-found"><span class="online-found-label">Found at</span><code class="path-value online-path">${escapeHtml(tool.foundAt)}</code></div>` : ""}
+                  ${tool.portHint ? `<p class="online-tool-hint muted small">${escapeHtml(tool.portHint)}</p>` : ""}
                   <footer class="online-tool-actions">
                     ${runButton}
                     ${links}
-                    <button type="button" class="btn btn-ghost btn-small" data-online-action="open-install">More options</button>
+                    <button type="button" class="btn btn-ghost btn-small online-tool-more" data-online-action="open-install">More options</button>
                   </footer>
                   ${jobHtml}
                 </article>`;
@@ -537,12 +727,7 @@ export async function mount(root, hydra) {
     }
     return `
       <section class="online-section" aria-labelledby="online-tools-title">
-        <div class="online-section-head">
-          <div>
-            <h3 id="online-tools-title">Claude Code, Codex CLI and FreeLLMAPI</h3>
-            <p class="muted small">Install or update these tools here with fixed commands, or open the Install tab for every method and copyable commands.</p>
-          </div>
-        </div>
+        ${sectionHeadHtml("online-tools-title", "Tools", count, "Install or update Claude Code, Codex CLI and FreeLLMAPI. Hydra runs fixed commands and shows the output here.")}
         ${body}
       </section>`;
   }
@@ -553,14 +738,25 @@ export async function mount(root, hydra) {
 
   function render() {
     if (state.loading && !state.snapshot) {
-      root.innerHTML = `${headerHtml()}<p class="loading">Loading online models and local APIs…</p>`;
+      root.innerHTML = `
+        ${headerHtml()}
+        <div class="online-loading card" role="status" aria-live="polite">
+          <span class="online-spinner" aria-hidden="true"></span>
+          <div>
+            <strong>Checking local APIs and provider keys…</strong>
+            <p class="muted small">Hydra checks local ports and online providers. This takes a moment.</p>
+          </div>
+        </div>`;
       return;
     }
     if (state.error && !state.snapshot) {
       root.innerHTML = `
         ${headerHtml()}
-        <div class="notice notice-error" role="alert">
-          <strong>Could not load online providers.</strong> ${escapeHtml(state.error)}
+        <div class="notice notice-error online-error" role="alert">
+          <div class="online-error-copy">
+            <strong>Could not load online providers.</strong>
+            <p>${escapeHtml(state.error)}</p>
+          </div>
           <div class="notice-actions"><button type="button" class="btn btn-small" data-online-action="retry">Try again</button></div>
         </div>`;
       return;
@@ -571,32 +767,23 @@ export async function mount(root, hydra) {
     }
 
     const providers = state.snapshot.providers;
+    const detected = state.snapshot.detected || [];
     const providerCards = providers.length
       ? `<div class="online-provider-grid">${providers.map(providerCardHtml).join("")}</div>`
-      : `<div class="empty-state"><h2>No online providers</h2><p>The server did not list any online providers.</p></div>`;
+      : `<div class="empty-state online-empty-state"><span class="empty-icon online-empty-icon" aria-hidden="true">${ICONS.server}</span><div class="online-empty-copy"><h4>No online providers</h4><p>The server did not list any online providers.</p></div></div>`;
     const refreshError = state.error
-      ? `<div class="notice notice-error" role="alert"><strong>Refresh failed.</strong> ${escapeHtml(state.error)}</div>`
+      ? `<div class="notice notice-error online-error" role="alert"><div class="online-error-copy"><strong>Refresh failed.</strong><p>${escapeHtml(state.error)}</p></div></div>`
       : "";
 
     root.innerHTML = `
       ${headerHtml()}
       ${refreshError}
       <section class="online-section" aria-labelledby="online-local-title">
-        <div class="online-section-head">
-          <div>
-            <h3 id="online-local-title">Running on this machine</h3>
-            <p class="muted small">Local model APIs that answer right now. Pick one in Chat with the buttons below.</p>
-          </div>
-        </div>
+        ${sectionHeadHtml("online-local-title", "Running on this machine", detected.length ? `${detected.length} reachable` : "None found", "Local model APIs that answer right now. Pick one in Chat with the buttons below.")}
         ${detectedHtml()}
       </section>
       <section class="online-section" aria-labelledby="online-providers-title">
-        <div class="online-section-head">
-          <div>
-            <h3 id="online-providers-title">Online providers (BYOK)</h3>
-            <p class="muted small">Save your own API keys, browse models, and use any model in Chat. Saved keys are shown only as a short mask.</p>
-          </div>
-        </div>
+        ${sectionHeadHtml("online-providers-title", "Online providers", providers.length ? `${providers.length} services` : "", "Bring your own key. Keys stay in your local config and are shown only as a short mask.")}
         ${providerCards}
       </section>
       ${toolsHtml()}`;
@@ -662,6 +849,8 @@ export async function mount(root, hydra) {
       state.keyDrafts[providerId] = value;
       state.formErrors[`${providerId}:key`] = error && error.message ? error.message : "Could not save the key.";
       render();
+      const inputAfter = root.querySelector(`#online-key-${providerId}`);
+      if (inputAfter instanceof HTMLInputElement) inputAfter.focus();
     }
   }
 
@@ -690,6 +879,8 @@ export async function mount(root, hydra) {
       state.urlDrafts[providerId] = value;
       state.formErrors[`${providerId}:url`] = error && error.message ? error.message : "Could not save the URL.";
       render();
+      const inputAfter = root.querySelector(`#online-url-${providerId}`);
+      if (inputAfter instanceof HTMLInputElement) inputAfter.focus();
     }
   }
 
@@ -747,11 +938,13 @@ export async function mount(root, hydra) {
     if (target.matches("[data-online-key-input]")) {
       const providerId = target.getAttribute("data-provider") || "";
       if (target instanceof HTMLInputElement) state.keyDrafts[providerId] = target.value;
+      clearFormError(providerId, "key");
       return;
     }
     if (target.matches("[data-online-url-input]")) {
       const providerId = target.getAttribute("data-provider") || "";
       if (target instanceof HTMLInputElement) state.urlDrafts[providerId] = target.value;
+      clearFormError(providerId, "url");
       return;
     }
     if (target.matches('[data-online-filter="query"]')) {
@@ -883,6 +1076,7 @@ export async function mount(root, hydra) {
           exitCode: job.exitCode ?? null,
           failures: 0,
         };
+        state.jobOutputOpen[toolId] = true;
         toast(`${tool.name} started. Output shows in the Tools section.`, "info");
         render();
         startToolPolling(toolId, job.id);
@@ -904,6 +1098,15 @@ export async function mount(root, hydra) {
       card.scrollIntoView({ behavior: "smooth", block: "start" });
       const keyInput = card.querySelector("[data-online-key-input]");
       if (keyInput instanceof HTMLInputElement) keyInput.focus({ preventScroll: true });
+      return;
+    }
+
+    if (action === "clear-filters") {
+      const provider = providerById(providerId);
+      if (!provider) return;
+      state.filters[providerId] = defaultModelFilters(provider);
+      syncFilterToolbar(providerId);
+      updateModelResults(providerId);
       return;
     }
 
@@ -956,6 +1159,17 @@ export async function mount(root, hydra) {
       render();
     }
   });
+
+  root.addEventListener(
+    "toggle",
+    (event) => {
+      const details = event.target instanceof Element && event.target.matches("details[data-online-job]") ? event.target : null;
+      if (!details) return;
+      const toolId = details.getAttribute("data-online-job") || "";
+      if (toolId && details instanceof HTMLDetailsElement) state.jobOutputOpen[toolId] = details.open;
+    },
+    true,
+  );
 
   // Refresh quietly when the user opens the Online tab again.
   registerPanel("online", {

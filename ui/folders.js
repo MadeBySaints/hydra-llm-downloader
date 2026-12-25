@@ -1,10 +1,25 @@
 // Folders panel: per-provider download folders with a directory picker modal.
 
+const PROVIDER_NOTES = {
+  huggingface: "GGUF models downloaded from Hugging Face.",
+  ollama: "Models managed by your Ollama server. Pulls are saved in the Ollama store.",
+  llamacpp: "GGUF files for llama.cpp. LM Studio and Jan can use these files too.",
+  modelscope: "GGUF models downloaded from ModelScope.",
+};
+
+const ICONS = {
+  folder: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>`,
+  chevron: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>`,
+  up: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m6 11 6-6 6 6"/></svg>`,
+  close: `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg>`,
+};
+
 export async function mount(root, hydra) {
   const { api, toast, escapeHtml } = hydra;
 
   let data = null;
   let picker = null;
+  let pickerReturnFocus = null;
   let loadError = "";
 
   const modalRoot = document.getElementById("modal-root");
@@ -22,35 +37,51 @@ export async function mount(root, hydra) {
   }
 
   function cardHtml(provider) {
-    const keptBadge = provider.persistent
-      ? `<span class="badge badge-ok">kept</span>`
-      : `<span class="badge badge-warn">temporary</span>`;
-    const hostValue = provider.hostPath
-      ? `<code class="path-value">${escapeHtml(provider.hostPath)}</code>`
-      : `<span class="muted">${data.inDocker ? "Not inside a host mount" : "—"}</span>`;
-
+    const stateBadges = [
+      provider.isDefault
+        ? `<span class="lib-state is-ok"><span class="lib-dot lib-dot-ok"></span>Default</span>`
+        : `<span class="lib-state is-info"><span class="lib-dot lib-dot-info"></span>Custom</span>`,
+      provider.persistent === false
+        ? `<span class="lib-state is-warn"><span class="lib-dot lib-dot-warn"></span>Temporary</span>`
+        : "",
+    ].filter(Boolean).join("");
+    const hostPath = provider.hostPath || "";
+    const showHost = Boolean(hostPath) && (data.inDocker || hostPath !== provider.path);
+    let hostRow = "";
+    if (showHost) {
+      hostRow = `
+        <div class="folder-path-row">
+          <span class="folder-path-label">On your host</span>
+          <code class="folder-path" title="${escapeHtml(hostPath)}">${escapeHtml(hostPath)}</code>
+        </div>`;
+    } else if (data.inDocker && !hostPath) {
+      hostRow = `
+        <div class="folder-path-row">
+          <span class="folder-path-label">On your host</span>
+          <span class="muted small">Not inside a host mount</span>
+        </div>`;
+    }
+    const note = PROVIDER_NOTES[provider.provider] || "Models and downloads for this provider.";
     return `
-      <article class="card folder-card" data-provider="${escapeHtml(provider.provider)}">
-        <header class="card-head">
-          <div class="card-title">
+      <article class="card folder-card${provider.persistent === false ? " is-temporary" : ""}" data-provider="${escapeHtml(provider.provider)}">
+        <header class="folder-head">
+          <div class="folder-title">
             <span class="provider-dot ${providerBadge(provider.provider)}" aria-hidden="true"></span>
             <h3>${escapeHtml(provider.label)}</h3>
           </div>
-          ${keptBadge}
+          <div class="folder-state-row">${stateBadges}</div>
         </header>
-        <dl class="kv">
-          <div>
-            <dt>Folder in app</dt>
-            <dd><code class="path-value">${escapeHtml(provider.path)}</code></dd>
+        <p class="folder-note muted small">${escapeHtml(note)}</p>
+        <div class="folder-paths">
+          <div class="folder-path-row">
+            <span class="folder-path-label">${data.inDocker ? "In app" : "Folder"}</span>
+            <code class="folder-path" title="${escapeHtml(provider.path)}">${escapeHtml(provider.path)}</code>
           </div>
-          <div>
-            <dt>On your host</dt>
-            <dd>${hostValue}</dd>
-          </div>
-        </dl>
-        <footer class="card-actions">
-          <button type="button" class="btn btn-primary" data-action="change" data-provider="${escapeHtml(provider.provider)}">Change folder</button>
-          <button type="button" class="btn btn-ghost" data-action="reset" data-provider="${escapeHtml(provider.provider)}" ${provider.isDefault ? "disabled" : ""}>Use default</button>
+          ${hostRow}
+        </div>
+        <footer class="folder-foot">
+          <button type="button" class="btn btn-small" data-action="change" data-provider="${escapeHtml(provider.provider)}">${ICONS.folder} Change folder</button>
+          <button type="button" class="btn btn-ghost btn-small" data-action="reset" data-provider="${escapeHtml(provider.provider)}" ${provider.isDefault ? "disabled" : ""}>Use default</button>
         </footer>
       </article>`;
   }
@@ -58,7 +89,7 @@ export async function mount(root, hydra) {
   function render() {
     if (loadError) {
       root.innerHTML = `
-        <div class="notice notice-error">
+        <div class="notice notice-error" role="alert">
           <strong>Could not load folders.</strong> ${escapeHtml(loadError)}
           <div class="notice-actions"><button type="button" class="btn btn-small" data-action="reload">Try again</button></div>
         </div>`;
@@ -75,17 +106,18 @@ export async function mount(root, hydra) {
       : "";
 
     const intro = data.inDocker
-      ? `<div class="notice notice-info">
+      ? `<div class="notice notice-info folders-docker-note">
            <strong>Docker:</strong> folders inside a host mount are kept on your machine. Folders outside a mount are temporary and are lost when the container is rebuilt.
            ${mountChips}
          </div>`
-      : `<div class="notice">
-           <strong>Local mode:</strong> downloads go straight to folders on this computer. Pick any folder on any drive. Each provider keeps its own folder.
+      : `<div class="folders-intro">
+           <span class="lib-dot lib-dot-ok" aria-hidden="true"></span>
+           <span><strong>Local mode.</strong> Downloads go straight to folders on this computer. Pick any folder on any drive; each provider keeps its own folder.</span>
          </div>`;
 
     root.innerHTML = `
       ${intro}
-      <div class="card-grid">
+      <div class="folder-grid">
         ${data.providers.map(cardHtml).join("")}
       </div>`;
   }
@@ -123,15 +155,38 @@ export async function mount(root, hydra) {
   // -------------------------------------------------------------------------
 
   function closePicker() {
+    const returnTo = pickerReturnFocus;
     picker = null;
+    pickerReturnFocus = null;
     modalRoot.innerHTML = "";
     document.removeEventListener("keydown", onModalKey);
+    if (returnTo instanceof HTMLElement && returnTo.isConnected) returnTo.focus();
   }
 
   function onModalKey(event) {
-    if (event.key === "Escape" && picker) {
+    if (!picker) return;
+    if (event.key === "Escape") {
       event.preventDefault();
       closePicker();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const modal = modalRoot.querySelector(".modal");
+    if (!modal) return;
+    const items = Array.from(modal.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+      .filter((element) => element instanceof HTMLElement && element.getClientRects().length > 0);
+    if (items.length === 0) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    const active = document.activeElement;
+    if (event.shiftKey) {
+      if (active === first || !modal.contains(active)) {
+        event.preventDefault();
+        last.focus();
+      }
+    } else if (active === last || !modal.contains(active)) {
+      event.preventDefault();
+      first.focus();
     }
   }
 
@@ -157,9 +212,9 @@ export async function mount(root, hydra) {
     const entriesHtml = state.entries.length
       ? state.entries.map((entry) => `
           <button type="button" class="dir-item" data-action="enter" data-path="${escapeHtml(entry.path)}" ${disabled}>
-            <span class="dir-icon" aria-hidden="true">▸</span>
+            <span class="dir-icon" aria-hidden="true">${ICONS.chevron}</span>
             <span class="dir-name">${escapeHtml(entry.name)}</span>
-            ${entry.persistent ? "" : `<span class="badge badge-warn">temporary</span>`}
+            ${entry.persistent ? "" : `<span class="badge badge-warn">Temporary</span>`}
           </button>`).join("")
       : `<p class="muted empty-dirs">No subfolders here.</p>`;
 
@@ -171,33 +226,34 @@ export async function mount(root, hydra) {
       : "";
 
     const persistenceNote = temporary
-      ? `<div class="picker-warning"><span class="badge badge-warn">temporary</span> This path is outside a host mount. Downloads here are lost when the container is rebuilt.</div>`
+      ? `<div class="picker-warning"><span class="badge badge-warn">Temporary</span> This path is outside a host mount. Downloads here are lost when the container is rebuilt.</div>`
       : "";
 
     modalRoot.innerHTML = `
       <div class="modal-backdrop" data-modal-backdrop>
-        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="picker-title">
+        <div class="modal lib-folder-modal" role="dialog" aria-modal="true" aria-labelledby="picker-title">
           <header class="modal-header">
             <div>
               <p class="eyebrow">Download folder for</p>
               <h2 id="picker-title">${escapeHtml(state.label)}</h2>
             </div>
-            <button type="button" class="icon-btn" data-action="close" aria-label="Close folder picker">✕</button>
+            <button type="button" class="icon-btn" data-action="close" aria-label="Close folder picker">${ICONS.close}</button>
           </header>
           <div class="modal-body">
-            <form class="path-input-row" data-form="go" novalidate>
+            <form class="path-input-row lib-picker-path" data-form="go" novalidate>
               <input type="text" name="path" value="${escapeHtml(state.typedPath)}" placeholder="${escapeHtml(examplePath)}" spellcheck="false" autocomplete="off" aria-label="Folder path" ${disabled}>
               <button type="submit" class="btn" ${disabled}>Go</button>
             </form>
+            <p class="muted small lib-picker-hint">Type a full path and press Go, or pick a folder below.</p>
             ${rootsHtml}
             ${state.error ? `<div class="notice notice-error" role="alert">${escapeHtml(state.error)}</div>` : ""}
             ${state.notice ? `<div class="notice notice-info" role="status">${escapeHtml(state.notice)}</div>` : ""}
             <div class="dir-list" role="list" aria-label="Subfolders">
-              ${state.parent ? `<button type="button" class="dir-item dir-up" data-action="enter" data-path="${escapeHtml(state.parent)}" ${disabled}><span class="dir-icon" aria-hidden="true">↰</span><span class="dir-name">..</span></button>` : ""}
+              ${state.parent ? `<button type="button" class="dir-item dir-up" data-action="enter" data-path="${escapeHtml(state.parent)}" ${disabled}><span class="dir-icon" aria-hidden="true">${ICONS.up}</span><span class="dir-name">..</span></button>` : ""}
               ${entriesHtml}
             </div>
             ${state.truncated ? `<p class="muted small">Only the first 1000 folders are shown. Type a path above to go directly to a folder.</p>` : ""}
-            <p class="muted small selected-line">Selected: <code>${escapeHtml(state.selectedPath)}</code></p>
+            <div class="selected-line"><span class="lib-picker-selected-label">Selected folder</span><code title="${escapeHtml(state.selectedPath)}">${escapeHtml(state.selectedPath)}</code></div>
           </div>
           <footer class="modal-footer">
             <div class="modal-note">${persistenceNote}</div>
@@ -243,6 +299,11 @@ export async function mount(root, hydra) {
         input.focus();
         input.setSelectionRange(input.value.length, input.value.length);
       }
+    }
+    const openModal = modalRoot.querySelector(".modal");
+    if (openModal && !openModal.contains(document.activeElement)) {
+      const target = openModal.querySelector('input:not([disabled]), button:not([disabled])');
+      if (target instanceof HTMLElement) target.focus();
     }
   }
 
@@ -297,6 +358,7 @@ export async function mount(root, hydra) {
       busy: true,
       focusInput: false,
     };
+    pickerReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     document.addEventListener("keydown", onModalKey);
     renderModal();
     await navigateTo(provider.path);

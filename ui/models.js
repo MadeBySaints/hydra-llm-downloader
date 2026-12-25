@@ -13,6 +13,27 @@ const FEATURE_LABELS = {
 const FEATURE_ORDER = ["tools", "vision", "reasoning", "code", "embeddings", "audio"];
 const ACTIVE_JOB_STATUSES = new Set(["queued", "running", "paused"]);
 
+const ICONS = {
+  search: `<svg class="mm-icon" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.5"/><path d="m10.4 10.4 3.6 3.6"/></svg>`,
+  external: `<svg class="mm-icon" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.5 2.5h4v4M13.5 2.5 7.5 8.5M12 9.5v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3"/></svg>`,
+  refresh: `<svg class="mm-icon" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg>`,
+  lock: `<svg class="mm-icon" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5.5a2.5 2.5 0 0 1 5 0V7"/></svg>`,
+  chevron: `<svg class="mm-icon" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m4 6 4 4 4-4"/></svg>`,
+  arrowLeft: `<svg class="mm-icon" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M13 8H3M7 4 3 8l4 4"/></svg>`,
+  alert: `<svg class="mm-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 2 14 13H2L8 2Z"/><path d="M8 6v3.5M8 11.3h.01"/></svg>`,
+  box: `<svg class="mm-icon" viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 1.8 14 5v6L8 14.2 2 11V5l6-3.2ZM2 5l6 3.2L14 5M8 8.2v6"/></svg>`,
+  filter: `<svg class="mm-icon" viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2.5 3h11l-4.2 5v4l-2.6 1v-5L2.5 3Z"/></svg>`,
+};
+
+const FEATURE_ICONS = {
+  tools: `<svg class="mm-icon" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14.5 3.5a4 4 0 0 0-5.6 5.6L3 15l2 2 5.9-5.9a4 4 0 0 0 5.6-5.6l-2.3 2.3-2-2 2.3-2.3Z"/></svg>`,
+  vision: `<svg class="mm-icon" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Z"/><circle cx="8" cy="8" r="2.1"/></svg>`,
+  reasoning: `<svg class="mm-icon" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5.5 11.5h5M6.5 14h3M8 1.5a4.5 4.5 0 0 0-2.8 8 2 2 0 0 1 .8 1.6v.4h4v-.4a2 2 0 0 1 .8-1.6A4.5 4.5 0 0 0 8 1.5Z"/></svg>`,
+  code: `<svg class="mm-icon" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5.5 4 1.5 8l4 4M10.5 4l4 4-4 4"/></svg>`,
+  embeddings: `<svg class="mm-icon" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2.5 2.5h4v4h-4zM9.5 2.5h4v4h-4zM2.5 9.5h4v4h-4zM9.5 9.5h4v4h-4z"/></svg>`,
+  audio: `<svg class="mm-icon" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 6v4M4.5 3.5v9M7 5v6M9.5 2.5v11M12 5v6M14.5 6.5v3"/></svg>`,
+};
+
 export async function mount(root, hydra) {
   const { api, toast, escapeHtml, formatBytes, formatMBps, formatNumber } = hydra;
 
@@ -23,13 +44,13 @@ export async function mount(root, hydra) {
       site: "huggingface.co",
       placeholder: "Search Hugging Face models, or leave empty to browse",
       tokenPlaceholder: "hf_...",
-      tokenHint: "(only needed for gated models)",
+      tokenHint: "only needed for gated models",
       tokenSummary:
-        "Only needed for gated models. Accept the model licence on huggingface.co first. The token is stored in your local Hydra config and is never shown again in full.",
+        "Only needed for gated models. Accept the model licence on huggingface.co first. The token is stored in your local Hydra config and is never shown in full again.",
       gatedNotice: (configured) =>
         configured
           ? ""
-          : `<div class="notice notice-warn"><strong>This model is gated.</strong> Accept its licence on huggingface.co, then save a Hugging Face token under the search box. Without a token the download is refused.</div>`,
+          : `<div class="notice notice-warn"><strong>This model is gated.</strong> Accept its licence on huggingface.co, then save a Hugging Face access token in the toolbar above. Without a token the download is refused.</div>`,
       searchPath: "/api/huggingface/search",
       modelPath: "/api/huggingface/model",
       downloadsPath: "/api/huggingface/downloads",
@@ -53,13 +74,13 @@ export async function mount(root, hydra) {
       site: "modelscope.cn",
       placeholder: "Search ModelScope models, or leave empty to browse",
       tokenPlaceholder: "ModelScope access token",
-      tokenHint: "(only needed for private models)",
+      tokenHint: "only needed for private models",
       tokenSummary:
-        "Only needed for private or restricted models. Create an access token in your ModelScope account settings first. The token is stored in your local Hydra config and is never shown again in full.",
+        "Only needed for private or restricted models. Create an access token in your ModelScope account settings first. The token is stored in your local Hydra config and is never shown in full again.",
       gatedNotice: (configured) =>
         configured
           ? ""
-          : `<div class="notice notice-warn"><strong>This model needs access.</strong> Make sure your ModelScope account can access it, then save a ModelScope token under the search box. Without a token the download may be refused.</div>`,
+          : `<div class="notice notice-warn"><strong>This model needs access.</strong> Make sure your ModelScope account can access it, then save a ModelScope access token in the toolbar above. Without a token the download may be refused.</div>`,
       searchPath: "/api/modelscope/search",
       modelPath: "/api/modelscope/model",
       downloadsPath: "/api/modelscope/downloads",
@@ -117,6 +138,8 @@ export async function mount(root, hydra) {
     detailLoading: false,
     detailError: "",
     detailSeq: 0,
+    detailQuery: "",
+    detailLimit: 80,
     selected: new Set(),
     priority: false,
     submitting: false,
@@ -155,31 +178,40 @@ export async function mount(root, hydra) {
   }
 
   root.innerHTML = `
-    <div class="panel-head">
-      <div>
-        <h2>Models</h2>
-        <p>Browse Hugging Face, ModelScope and the Ollama library for models, pick the files you want and download them from the card. Online APIs (OpenRouter, FreeLLMAPI, Claude, Codex) live in <a href="#online">Online</a>.</p>
+    <div class="panel-head mm-browser-head">
+      <div class="mm-browser-headline">
+        <span class="eyebrow">Browse libraries</span>
+        <h2>Find a model</h2>
+        <p>Search Hugging Face, ModelScope and the Ollama library. Downloads stay in your own library. Online APIs live in <a href="#online">Online</a>.</p>
       </div>
       <div class="hf-provider-switch" id="hf-provider-switch" role="tablist" aria-label="Model source">
-        <button type="button" class="hf-provider-btn is-active" role="tab" aria-selected="true" data-provider="huggingface">Hugging Face</button>
-        <button type="button" class="hf-provider-btn" role="tab" aria-selected="false" data-provider="modelscope">ModelScope</button>
-        <button type="button" class="hf-provider-btn" role="tab" aria-selected="false" data-provider="ollama">Ollama library</button>
+        <button type="button" class="hf-provider-btn is-active" id="hf-provider-tab-huggingface" role="tab" aria-selected="true" aria-controls="hf-view" tabindex="0" data-provider="huggingface"><span class="mm-source-dot mm-source-huggingface" aria-hidden="true"></span>Hugging Face</button>
+        <button type="button" class="hf-provider-btn" id="hf-provider-tab-modelscope" role="tab" aria-selected="false" aria-controls="hf-view" tabindex="-1" data-provider="modelscope"><span class="mm-source-dot mm-source-modelscope" aria-hidden="true"></span>ModelScope</button>
+        <button type="button" class="hf-provider-btn" id="hf-provider-tab-ollama" role="tab" aria-selected="false" aria-controls="hf-view" tabindex="-1" data-provider="ollama"><span class="mm-source-dot mm-source-ollama" aria-hidden="true"></span>Ollama library</button>
       </div>
     </div>
-    <section class="card hf-search-card">
+    <section class="card hf-search-card mm-toolbar-card" aria-label="Search and filter models">
       <form id="hf-search-form" class="hf-search-row" novalidate>
-        <input type="search" id="hf-query" name="q" placeholder="Search Hugging Face models, or leave empty to browse" autocomplete="off" spellcheck="false" maxlength="200" aria-label="Search models">
-        <select id="hf-sort" class="hf-sort-select" aria-label="Sort models"></select>
-        <button type="submit" class="btn btn-primary" id="hf-search-btn">Browse</button>
+        <div class="mm-search-field">
+          ${ICONS.search}
+          <input type="search" id="hf-query" name="q" placeholder="Search Hugging Face models, or leave empty to browse" autocomplete="off" spellcheck="false" maxlength="200" aria-label="Search models">
+        </div>
+        <div class="mm-sort-field">
+          <label class="mm-sort-label" for="hf-sort">Sort</label>
+          <select id="hf-sort" class="hf-sort-select" aria-label="Sort models"></select>
+        </div>
+        <button type="submit" class="btn btn-primary mm-search-btn" id="hf-search-btn">Browse</button>
       </form>
       <div id="mm-filter-area" class="mm-filter-area"></div>
-      <p class="muted small hf-lookup-note" id="hf-lookup-note"></p>
-      <details class="hf-token-details" id="hf-token-details">
-        <summary><span id="hf-token-label">Hugging Face token</span> <span class="muted small" id="hf-token-hint">(only needed for gated models)</span></summary>
-        <div id="hf-token-area" class="hf-token-area"></div>
-      </details>
+      <div class="mm-toolbar-foot">
+        <p class="muted small hf-lookup-note" id="hf-lookup-note"></p>
+        <details class="hf-token-details" id="hf-token-details">
+          <summary>${ICONS.lock}<span id="hf-token-label">Hugging Face token</span><span class="muted small" id="hf-token-hint">only needed for gated models</span>${ICONS.chevron}</summary>
+          <div id="hf-token-area" class="hf-token-area"></div>
+        </details>
+      </div>
     </section>
-    <div id="hf-view" class="hf-view"></div>
+    <div id="hf-view" class="hf-view" role="tabpanel" aria-labelledby="hf-provider-tab-huggingface"></div>
   `;
 
   const providerSwitch = root.querySelector("#hf-provider-switch");
@@ -217,9 +249,21 @@ export async function mount(root, hydra) {
       .join("/");
   }
 
+  function safeHttpUrl(value) {
+    if (typeof value !== "string" || !value.trim()) return "";
+    try {
+      const url = new URL(value);
+      return url.protocol === "http:" || url.protocol === "https:" ? url.href : "";
+    } catch {
+      return "";
+    }
+  }
+
   function pageUrlFor(model, provider = state.provider) {
-    if (model && typeof model.url === "string" && model.url) return model.url;
-    if (model && typeof model.pageUrl === "string" && model.pageUrl) return model.pageUrl;
+    const direct = safeHttpUrl(model && model.url);
+    if (direct) return direct;
+    const listed = safeHttpUrl(model && model.pageUrl);
+    if (listed) return listed;
     if (provider === "huggingface") {
       const id = model && typeof model.repo === "string" ? model.repo : model && model.id;
       return id ? `https://huggingface.co/${encodeRepoSegments(id)}` : "";
@@ -290,26 +334,29 @@ export async function mount(root, hydra) {
 
   function featuresHtml(model) {
     const keys = featureList(model);
-    return `
-      <section class="mm-features" aria-label="Model features">
-        <div class="mm-features-label">Features</div>
-        <div class="mm-features-list">
-          ${keys.length
-            ? keys.map((key) => `<span class="badge mm-feature-badge mm-feature-${key}">${escapeHtml(FEATURE_LABELS[key])}</span>`).join("")
-            : `<span class="muted small">No features listed</span>`}
-        </div>
-      </section>`;
+    if (!keys.length) return "";
+    return `<div class="mm-features" aria-label="Model features">${keys
+      .map((key) => `<span class="badge mm-feature-badge mm-feature-${key}">${FEATURE_ICONS[key] || ""}${escapeHtml(FEATURE_LABELS[key])}</span>`)
+      .join("")}</div>`;
   }
 
-  function specsText(model) {
-    const parts = [];
+  function specItems(model) {
+    const items = [];
     const params = Number(model && model.paramsB);
-    if (Number.isFinite(params) && params > 0) parts.push(`${params}B params`);
+    if (Number.isFinite(params) && params > 0) items.push({ label: "Parameters", short: "Params", value: `${params}B` });
     const size = Number(model && model.estimatedSizeBytes);
-    if (Number.isFinite(size) && size > 0) parts.push(`~${formatBytes(size)} at Q4`);
+    if (Number.isFinite(size) && size > 0) items.push({ label: "Q4 download size", short: "Q4 size", value: `~${formatBytes(size)}` });
     const context = Number(model && model.contextLength);
-    if (Number.isFinite(context) && context > 0) parts.push(`${formatNumber(context)} token context`);
-    return parts.join(" · ");
+    if (Number.isFinite(context) && context > 0) items.push({ label: "Context window", short: "Context", value: `${formatNumber(context)} tokens` });
+    return items;
+  }
+
+  function specsHtml(model, extraClass = "") {
+    const items = specItems(model);
+    if (!items.length) return "";
+    return `<dl class="mm-facts ${extraClass}">${items
+      .map((item) => `<div class="mm-fact" title="${escapeHtml(item.label)}"><dt>${escapeHtml(item.short)}</dt><dd>${escapeHtml(item.value)}</dd></div>`)
+      .join("")}</dl>`;
   }
 
   // -------------------------------------------------------------------------
@@ -332,17 +379,25 @@ export async function mount(root, hydra) {
     const fit = fitsPc(model);
     if (fit === null) return "";
     return fit
-      ? `<span class="badge badge-ok mm-fit-badge">Fits this PC</span>`
-      : `<span class="badge badge-warn mm-fit-badge">May not fit</span>`;
+      ? `<span class="badge badge-ok mm-fit-badge"><span class="mm-dot" aria-hidden="true"></span>Fits this PC</span>`
+      : `<span class="badge badge-warn mm-fit-badge"><span class="mm-dot" aria-hidden="true"></span>May not fit</span>`;
   }
 
   function machineText() {
     if (state.machineLoading && !state.machine) return "Checking this PC…";
     if (!state.machine) return state.machineError ? "PC specs unknown" : "";
     const machine = state.machine;
-    const memory = machine.memoryLabel || `${machine.usableMemoryGB} GB ${machine.memorySource === "gpu" ? "VRAM" : "RAM"}`;
+    const memory = `${machine.usableMemoryGB} GB ${machine.memorySource === "gpu" ? "VRAM" : "RAM"}`;
     const free = Number(machine.freeDiskGB) > 0 ? ` · ${formatBytes(Number(machine.freeDiskGB) * 1024 ** 3)} free disk` : "";
     return `${memory}${free}`;
+  }
+
+  function machineTitle() {
+    if (state.machine && state.machine.memoryLabel) {
+      const free = Number(state.machine.freeDiskGB) > 0 ? ` · ${formatBytes(Number(state.machine.freeDiskGB) * 1024 ** 3)} free disk` : "";
+      return `${state.machine.memoryLabel}${free}`;
+    }
+    return state.machineError || "Machine specs used for the Fits this PC filter.";
   }
 
   async function loadMachine() {
@@ -367,19 +422,23 @@ export async function mount(root, hydra) {
   function renderFilters() {
     const info = providerInfo();
     const parts = [];
+    const hasMachine = Boolean(state.machine);
+    const machineDot = hasMachine && state.machine.memorySource === "gpu" ? "mm-dot-info" : "mm-dot-muted";
     parts.push(`<div class="mm-filter-row">`);
+    parts.push(`<div class="mm-toggles">`);
     parts.push(
       `<label class="switch mm-fit-toggle" title="Show models whose estimated Q4 size fits this PC's memory and free disk. Models with no size estimate stay visible."><input type="checkbox" id="mm-fits" ${state.fitsOnly ? "checked" : ""}><span>Fits this PC</span></label>`,
     );
-    parts.push(`<span class="mm-machine muted small" id="mm-machine">${escapeHtml(machineText())}</span>`);
     if (info.supportsGguf) {
       parts.push(
-        `<label class="switch mm-gguf-toggle"><input type="checkbox" id="hf-gguf" ${state.ggufOnly ? "checked" : ""}><span>GGUF only</span></label>`,
+        `<label class="switch mm-gguf-toggle" title="Show GGUF files only. Other model formats stay hidden."><input type="checkbox" id="hf-gguf" ${state.ggufOnly ? "checked" : ""}><span>GGUF only</span></label>`,
       );
     }
     parts.push(`</div>`);
-    parts.push(`<div class="mm-feature-row" role="group" aria-label="Filter by feature">`);
-    parts.push(`<span class="mm-filter-label">Features</span>`);
+    parts.push(`<span class="mm-machine" id="mm-machine" title="${escapeHtml(machineTitle())}"><span class="mm-dot ${machineDot}" aria-hidden="true"></span><span>${escapeHtml(machineText())}</span></span>`);
+    parts.push(`</div>`);
+    parts.push(`<div class="mm-feature-row" role="group" aria-label="Filter by feature" title="Models must support every selected feature.">`);
+    parts.push(`<span class="mm-filter-label">Features${state.features.size > 0 ? `<span class="mm-filter-count">${state.features.size}</span>` : ""}</span>`);
     parts.push(
       `<button type="button" class="mm-chip ${state.features.size === 0 ? "is-active" : ""}" data-mm-feature="" aria-pressed="${state.features.size === 0 ? "true" : "false"}">All</button>`,
     );
@@ -550,7 +609,7 @@ export async function mount(root, hydra) {
     return `
       <div class="mm-progress-block" data-batch-size="${fillJobs}">
         <div class="mm-progress-head">
-          <span class="badge ${badgeClass}">${escapeHtml(label)}</span>
+          <span class="badge ${badgeClass}"><span class="mm-dot" aria-hidden="true"></span>${escapeHtml(label)}</span>
           ${meta ? `<span class="muted small mm-progress-meta">${escapeHtml(meta)}</span>` : ""}
         </div>
         <div class="mm-progress ${indeterminate ? "is-indeterminate" : ""}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${roundedPct}" aria-label="Download progress for ${escapeHtml(repo)}">
@@ -664,7 +723,7 @@ export async function mount(root, hydra) {
     return `
       <div class="mm-progress-block mm-pull-progress">
         <div class="mm-progress-head">
-          <span class="badge ${badgeClass}">${escapeHtml(label)}</span>
+          <span class="badge ${badgeClass}"><span class="mm-dot" aria-hidden="true"></span>${escapeHtml(label)}</span>
           ${metaParts.length ? `<span class="muted small mm-progress-meta">${escapeHtml(metaParts.join(" · "))}</span>` : ""}
         </div>
         <div class="mm-progress ${indeterminate ? "is-indeterminate" : ""}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(width)}" aria-label="Pull progress for ${escapeHtml(pull.model || "model")}">
@@ -811,13 +870,15 @@ export async function mount(root, hydra) {
       const active = button.dataset.provider === state.provider;
       button.classList.toggle("is-active", active);
       button.setAttribute("aria-selected", active ? "true" : "false");
+      button.tabIndex = active ? 0 : -1;
     }
+    view.setAttribute("aria-labelledby", `hf-provider-tab-${state.provider}`);
     qInput.placeholder = info.placeholder;
     qInput.setAttribute("aria-label", `Search ${info.label} models`);
     constraintSortSelect(info);
     tokenDetails.hidden = !info.hasToken;
     if (info.hasToken) {
-      tokenLabel.textContent = `${info.label} token`;
+      tokenLabel.textContent = `${info.label} access token`;
       tokenHint.textContent = info.tokenHint;
     }
     renderFilters();
@@ -888,15 +949,33 @@ export async function mount(root, hydra) {
     return total;
   }
 
+  function cardTagsHtml(model, limit = 4) {
+    const seen = new Set();
+    const all = [];
+    for (const value of [model.pipelineTag, ...(Array.isArray(model.tags) ? model.tags : [])]) {
+      const tag = String(value || "").trim();
+      if (!tag || seen.has(tag)) continue;
+      seen.add(tag);
+      all.push(tag);
+    }
+    if (all.length === 0) return "";
+    const shown = all.slice(0, limit);
+    const rest = all.length - shown.length;
+    return `<div class="mm-card-tags">${shown
+      .map((tag) => `<span class="badge badge-muted mm-tag-pill">${escapeHtml(tag)}</span>`)
+      .join("")}${rest > 0 ? `<span class="badge badge-muted mm-tag-pill">+${rest}</span>` : ""}</div>`;
+  }
+
   function searchCardHtml(model) {
     const url = pageUrlFor(model);
     const gated = gatedLabel(model.gated);
-    const specs = specsText(model);
-    const tags = (model.tags || []).slice(0, 4).map((tag) => `<span class="badge badge-muted">${escapeHtml(tag)}</span>`).join(" ");
+    const tags = cardTagsHtml(model);
     const busyQueue = state.queueing.has(model.id);
     const openLink = url
-      ? `<a class="btn btn-ghost btn-small mm-open-link" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Open page ↗</a>`
+      ? `<a class="btn btn-ghost btn-small mm-open-link" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" title="Open ${escapeHtml(model.id)} on ${escapeHtml(providerInfo().site)}">Open page ${ICONS.external}</a>`
       : "";
+    const metaParts = [`${formatNumber(model.downloads)} downloads`, `${formatNumber(model.likes)} likes`];
+    if (model.lastModified) metaParts.push(`updated ${String(model.lastModified).slice(0, 10)}`);
     return `
       <article class="card mm-model-card">
         <header class="mm-card-head">
@@ -906,19 +985,16 @@ export async function mount(root, hydra) {
             ${fitBadge(model)}
           </div>
         </header>
-        <p class="muted small mm-meta">
-          ${formatNumber(model.downloads)} downloads · ${formatNumber(model.likes)} likes${model.lastModified ? ` · updated ${escapeHtml(String(model.lastModified).slice(0, 10))}` : ""}
-        </p>
-        ${specs ? `<p class="mm-spec-line small">${escapeHtml(specs)}</p>` : ""}
+        <p class="mm-card-meta">${escapeHtml(metaParts.join(" · "))}</p>
+        ${specsHtml(model)}
         ${featuresHtml(model)}
-        <div class="hf-result-tags">
-          ${model.pipelineTag ? `<span class="badge badge-info">${escapeHtml(model.pipelineTag)}</span>` : ""}
-          ${tags}
-        </div>
+        ${tags}
         ${progressSlotHtml(model.id)}
         <footer class="card-actions mm-card-actions">
-          <button type="button" class="btn btn-primary btn-small" data-action="quick-download" data-repo="${escapeHtml(model.id)}" ${busyQueue ? "disabled" : ""}>${busyQueue ? "Checking…" : "Download"}</button>
-          <button type="button" class="btn btn-small" data-action="view-files" data-repo="${escapeHtml(model.id)}">Files</button>
+          <div class="mm-card-primary">
+            <button type="button" class="btn btn-primary btn-small" data-action="quick-download" data-repo="${escapeHtml(model.id)}" ${busyQueue ? "disabled" : ""}>${busyQueue ? "Preparing…" : "Download"}</button>
+            <button type="button" class="btn btn-small" data-action="view-files" data-repo="${escapeHtml(model.id)}">View files</button>
+          </div>
           ${openLink}
         </footer>
       </article>`;
@@ -945,19 +1021,22 @@ export async function mount(root, hydra) {
   function tagsPanelHtml(name) {
     let body;
     if (state.ollamaTagsLoading) {
-      body = `<p class="loading mm-tags-loading">Loading sizes for ${escapeHtml(name)}…</p>`;
+      body = `<p class="mm-loading mm-tags-loading" role="status"><span class="mm-spinner" aria-hidden="true"></span>Loading sizes for ${escapeHtml(name)}…</p>`;
     } else if (state.ollamaTagsError) {
-      body = `<div class="notice notice-error" role="alert"><strong>Could not load sizes.</strong> ${escapeHtml(state.ollamaTagsError)}</div>`;
+      body = `<div class="notice notice-error mm-alert" role="alert"><span class="mm-alert-icon">${ICONS.alert}</span><div class="mm-alert-body"><strong>Could not load sizes.</strong> ${escapeHtml(state.ollamaTagsError)}</div></div>`;
     } else if (!Array.isArray(state.ollamaTags) || state.ollamaTags.length === 0) {
-      body = `<p class="muted small">No sizes listed for ${escapeHtml(name)} on ollama.com.</p>`;
+      body = `<p class="muted small">No sizes are listed for ${escapeHtml(name)} on ollama.com.</p>`;
     } else {
       body = `<div class="mm-tag-grid">${state.ollamaTags.map(tagCardHtml).join("")}</div>`;
     }
     return `
       <div class="mm-tags-panel">
         <div class="mm-tags-head">
-          <strong>Sizes for ${escapeHtml(name)}</strong>
-          <span class="muted small">Pick a size that fits your disk and memory. Pull progress shows here and on the card.</span>
+          <div>
+            <h4 class="mm-tags-title">Sizes for ${escapeHtml(name)}</h4>
+            <p class="muted small">Pick a size that fits your disk and memory. Pull progress shows here and on the card.</p>
+          </div>
+          <button type="button" class="btn btn-ghost btn-small" data-action="toggle-sizes" data-name="${escapeHtml(name)}">Hide sizes</button>
         </div>
         ${body}
       </div>`;
@@ -968,16 +1047,18 @@ export async function mount(root, hydra) {
     const running = Boolean(pullForTag(tag.tag) && pullForTag(tag.tag).status === "running");
     const busy = pulling || running;
     const size = tag.sizeLabel ? escapeHtml(tag.sizeLabel) : tag.sizeBytes ? escapeHtml(formatBytes(tag.sizeBytes)) : "Size unknown";
+    const metaParts = [tag.context ? `${tag.context} context` : "Context unknown"];
+    if (tag.digest) metaParts.push(tag.digest);
     return `
       <article class="mm-tag-card">
         <div class="mm-tag-head">
           <code class="mm-tag-name">${escapeHtml(tag.tag)}</code>
           ${tagInstalledBadge(tag.tag)}
         </div>
-        <p class="muted small mm-tag-meta">${tag.context ? `${escapeHtml(tag.context)} context` : "Context unknown"}${tag.digest ? ` · ${escapeHtml(tag.digest)}` : ""}</p>
+        <p class="muted small mm-tag-meta">${escapeHtml(metaParts.join(" · "))}</p>
         <p class="mm-tag-size">${size}</p>
         ${tagPullSlotHtml(tag.tag)}
-        <button type="button" class="btn btn-primary btn-small" data-action="pull-tag" data-model="${escapeHtml(tag.tag)}" ${busy ? "disabled" : ""}>${pulling ? "Starting…" : running ? "Pulling…" : "Pull"}</button>
+        <button type="button" class="btn btn-primary btn-small mm-tag-pull" data-action="pull-tag" data-model="${escapeHtml(tag.tag)}" ${busy ? "disabled" : ""}>${pulling ? "Starting…" : running ? "Pulling…" : "Pull"}</button>
       </article>`;
   }
 
@@ -985,12 +1066,23 @@ export async function mount(root, hydra) {
     const url = pageUrlFor(model);
     const open = state.selectedOllama === model.name;
     const pulls = model.pullLabel || (typeof model.pulls === "number" ? formatNumber(model.pulls) : null);
-    const sizes = (model.sizes || []).slice(0, 8).map((size) => `<span class="badge badge-muted">${escapeHtml(size)}</span>`).join(" ");
+    const allSizes = Array.isArray(model.sizes) ? model.sizes.map((size) => String(size)) : [];
+    const shownSizes = allSizes.slice(0, 6);
+    const extraSizes = allSizes.length - shownSizes.length;
     const latest = `${model.name}:latest`;
     const pullingLatest = state.pulling.has(latest);
     const running = pullsForModel(model.name).some((pull) => pull.status === "running");
     const openLink = url
-      ? `<a class="btn btn-ghost btn-small mm-open-link" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Open page ↗</a>`
+      ? `<a class="btn btn-ghost btn-small mm-open-link" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" title="Open ${escapeHtml(model.name)} on ollama.com">Open page ${ICONS.external}</a>`
+      : "";
+    const metaParts = [];
+    if (pulls) metaParts.push(`${pulls} pulls`);
+    if (typeof model.tagsCount === "number") metaParts.push(`${model.tagsCount} ${model.tagsCount === 1 ? "tag" : "tags"}`);
+    const metaLine = metaParts.length ? `<p class="mm-card-meta">${escapeHtml(metaParts.join(" · "))}</p>` : "";
+    const sizesHtml = shownSizes.length
+      ? `<div class="mm-sizes-row"><span class="mm-inline-label">Sizes</span><div class="mm-chip-list">${shownSizes
+          .map((size) => `<span class="mm-size-chip">${escapeHtml(size)}</span>`)
+          .join("")}${extraSizes > 0 ? `<span class="mm-size-chip mm-size-chip-more">+${extraSizes}</span>` : ""}</div></div>`
       : "";
     return `
       <article class="card mm-model-card mm-ollama-card${open ? " is-tags-open" : ""}">
@@ -1000,20 +1092,31 @@ export async function mount(root, hydra) {
             ${ollamaInstalledBadge(model.name)}
           </div>
         </header>
-        <p class="mm-desc">${escapeHtml(model.description || "No description on ollama.com.")}</p>
+        <p class="mm-desc">${escapeHtml(model.description || "No description listed on ollama.com.")}</p>
         ${featuresHtml(model)}
-        <p class="muted small mm-meta">
-          ${pulls ? `${escapeHtml(pulls)} pulls` : "Pulls unknown"}${typeof model.tagsCount === "number" ? ` · ${model.tagsCount} ${model.tagsCount === 1 ? "tag" : "tags"}` : ""}
-        </p>
-        ${sizes ? `<div class="mm-chip-list">${sizes}</div>` : ""}
+        ${metaLine}
+        ${sizesHtml}
         ${modelPullSlotHtml(model.name)}
         <footer class="card-actions mm-card-actions">
-          <button type="button" class="btn btn-primary btn-small" data-action="pull-latest" data-name="${escapeHtml(model.name)}" ${pullingLatest || running ? "disabled" : ""}>${pullingLatest ? "Starting…" : running ? "Pulling…" : "Pull latest"}</button>
-          <button type="button" class="btn btn-small" data-action="toggle-sizes" data-name="${escapeHtml(model.name)}" aria-expanded="${open ? "true" : "false"}">${open ? "Hide sizes" : "Sizes"}</button>
+          <div class="mm-card-primary">
+            <button type="button" class="btn btn-primary btn-small" data-action="pull-latest" data-name="${escapeHtml(model.name)}" ${pullingLatest || running ? "disabled" : ""}>${pullingLatest ? "Starting…" : running ? "Pulling…" : "Pull latest"}</button>
+            <button type="button" class="btn btn-small mm-sizes-toggle" data-action="toggle-sizes" data-name="${escapeHtml(model.name)}" aria-expanded="${open ? "true" : "false"}">${open ? "Hide sizes" : "View sizes"}${ICONS.chevron}</button>
+          </div>
           ${openLink}
         </footer>
         ${open ? tagsPanelHtml(model.name) : ""}
       </article>`;
+  }
+
+  function skeletonCardsHtml(count = 6) {
+    const card = `<div class="card mm-model-card mm-skeleton-card" aria-hidden="true">
+      <div class="mm-skeleton-line w75"></div>
+      <div class="mm-skeleton-line w35 thin"></div>
+      <div class="mm-skeleton-grid"><span></span><span></span></div>
+      <div class="mm-skeleton-line w90"></div>
+      <div class="mm-skeleton-line w45 thin"></div>
+    </div>`;
+    return `<div class="mm-grid" aria-hidden="true">${Array.from({ length: count }, () => card).join("")}</div>`;
   }
 
   function renderResults() {
@@ -1021,71 +1124,103 @@ export async function mount(root, hydra) {
     const query = state.query;
     if (state.searchLoading && !state.loadingMore) {
       const line = query
-        ? `Searching ${escapeHtml(info.label)} for “${escapeHtml(query)}”…`
-        : `Loading models from ${escapeHtml(info.label)}…`;
-      return `<div class="card hf-loading-card"><p class="loading">${line}</p></div>`;
+        ? `Searching ${info.label} for “${query}”…`
+        : `Loading models from ${info.label}…`;
+      return `${skeletonCardsHtml()}<p class="mm-sr-only" role="status">${escapeHtml(line)}</p>`;
     }
     if (state.searchError && (!state.results || state.results.length === 0)) {
       return `
-        <div class="notice notice-error" role="alert">
-          <strong>${query ? "Search" : "Browse"} failed.</strong> ${escapeHtml(state.searchError)}
-          <div class="notice-actions"><button type="button" class="btn btn-small" data-action="retry-search">Try again</button></div>
+        <div class="notice notice-error mm-alert" role="alert">
+          <span class="mm-alert-icon">${ICONS.alert}</span>
+          <div class="mm-alert-body">
+            <strong>${query ? "Search" : "Browse"} failed.</strong> ${escapeHtml(state.searchError)}
+            <div class="mm-alert-actions"><button type="button" class="btn btn-small" data-action="retry-search">Try again</button></div>
+          </div>
         </div>`;
     }
     if (!state.results || state.results.length === 0) {
       if (state.hasMore) {
         return `
-          <div class="notice notice-info">
-            <strong>No matching models on this page.</strong> ${escapeHtml(info.label)} filters results after the lookup. Press Load more to check the next page.
-          </div>
-          <div class="hf-more"><button type="button" class="btn" data-action="load-more" ${state.loadingMore ? "disabled" : ""}>${state.loadingMore ? "Loading more…" : "Load more"}</button></div>`;
+          <div class="empty-state mm-empty-state">
+            <div class="mm-empty-icon" aria-hidden="true">${ICONS.filter}</div>
+            <div class="mm-empty-copy">
+              <h3 class="mm-empty-title">No matching models on this page</h3>
+              <p>${escapeHtml(info.label)} applies some filters after the lookup. Load the next page to keep looking.</p>
+              <div class="mm-empty-actions"><button type="button" class="btn btn-primary btn-small" data-action="load-more" ${state.loadingMore ? "disabled" : ""}>${state.loadingMore ? "Loading more…" : "Load more"}</button></div>
+            </div>
+          </div>`;
       }
+      const canTurnOffGguf = info.supportsGguf && state.ggufOnly;
       let emptyLine;
       if (info.id === "ollama") {
         emptyLine = query
-          ? `Nothing matched “${escapeHtml(query)}” on the Ollama library. Try a shorter search.`
-          : "No models came back from the Ollama library. Press Browse to try again.";
+          ? `Nothing matched “${query}” on the Ollama library. Try a shorter search.`
+          : "The Ollama library returned no models. Browse again to retry.";
+      } else if (query) {
+        emptyLine = `Nothing matched “${query}” on ${info.label}${state.ggufOnly ? " with “GGUF only” on" : ""}. Try a shorter search${state.ggufOnly ? " or turn off the GGUF filter" : ""}.`;
       } else {
-        emptyLine = query
-          ? `Nothing matched “${escapeHtml(query)}” on ${escapeHtml(info.label)}${state.ggufOnly ? " with the GGUF filter" : ""}. Try a shorter search or turn off “GGUF only”.`
-          : `No models came back from ${escapeHtml(info.label)}${state.ggufOnly ? " with the GGUF filter" : ""}. Press Browse again or turn off “GGUF only”.`;
+        emptyLine = `${info.label} returned no models${state.ggufOnly ? " with “GGUF only” on" : ""}. ${state.ggufOnly ? "Turn off the GGUF filter" : "Browse again"} to see more.`;
       }
+      const actions = [];
+      if (query) {
+        actions.push(`<button type="button" class="btn ${canTurnOffGguf ? "" : "btn-primary "}btn-small" data-action="clear-search">Clear search</button>`);
+      }
+      if (canTurnOffGguf) {
+        actions.push(`<button type="button" class="btn btn-primary btn-small" data-action="show-all-files">Turn off GGUF only</button>`);
+      }
+      actions.push(`<button type="button" class="btn ${!query && !canTurnOffGguf ? "btn-primary " : ""}btn-small" data-action="retry-search">${query ? "Search again" : "Browse again"}</button>`);
       return `
-        <div class="empty-state">
-          <h2>No models found</h2>
-          <p>${emptyLine}</p>
+        <div class="empty-state mm-empty-state">
+          <div class="mm-empty-icon" aria-hidden="true">${ICONS.box}</div>
+          <div class="mm-empty-copy">
+            <h3 class="mm-empty-title">No models found</h3>
+            <p>${escapeHtml(emptyLine)}</p>
+            <div class="mm-empty-actions">${actions.join("")}</div>
+          </div>
         </div>`;
     }
 
     const all = state.results;
     const list = visibleResults();
-    const scope = query
-      ? `${list.length}${list.length !== all.length ? ` of ${all.length}` : ""} ${all.length === 1 ? "model" : "models"} for “${escapeHtml(query)}” on ${escapeHtml(info.label)}`
-      : `Popular models on ${escapeHtml(info.label)}${state.total !== null ? ` (${formatNumber(state.total)} total)` : ""}${list.length !== all.length ? ` · ${list.length} of ${all.length} loaded match your filters` : ""}`;
-
-    const filterNote =
-      info.id === "modelscope" && state.ggufOnly
-        ? `<p class="muted small mm-filter-note">ModelScope's GGUF filter runs after the list load, so a page can show fewer models.</p>`
-        : "";
-    const fitNote = state.fitsOnly && !state.machine && !state.machineLoading
-      ? `<p class="muted small mm-filter-note">PC specs could not be read, so the fit filter is not hiding any models.</p>`
+    const shown = list.length;
+    const loaded = all.length;
+    const noun = loaded === 1 ? "model" : "models";
+    const countHtml = query
+      ? `Showing <strong>${shown}</strong>${shown !== loaded ? ` of ${loaded} loaded` : ""} ${noun} for “${escapeHtml(query)}” on ${escapeHtml(info.label)}`
+      : `Showing <strong>${shown}</strong>${shown !== loaded ? ` of ${loaded} loaded` : ""} ${noun} on ${escapeHtml(info.label)}${state.total !== null ? ` · ${escapeHtml(formatNumber(state.total))} total` : ""}`;
+    const customFilters = state.features.size > 0 || !state.fitsOnly || (info.supportsGguf && !state.ggufOnly);
+    const resetBtn = customFilters
+      ? `<button type="button" class="btn btn-ghost btn-small mm-reset-filters" data-action="reset-filters">Reset filters</button>`
       : "";
+    const notes = [];
+    if (info.id === "modelscope" && state.ggufOnly) {
+      notes.push("ModelScope's GGUF filter runs after the list loads, so a page can show fewer models.");
+    }
+    if (state.fitsOnly && !state.machine && !state.machineLoading) {
+      notes.push("PC specs could not be read, so “Fits this PC” is not hiding any models.");
+    }
     const moreError = state.loadMoreError
-      ? `<div class="notice notice-error" role="alert"><strong>Could not load more.</strong> ${escapeHtml(state.loadMoreError)}</div>`
+      ? `<div class="notice notice-error mm-alert" role="alert"><span class="mm-alert-icon">${ICONS.alert}</span><div class="mm-alert-body"><strong>Could not load more.</strong> ${escapeHtml(state.loadMoreError)}</div></div>`
       : "";
 
     let cardsHtml;
     if (list.length === 0) {
-      const filterHint = state.features.size > 0 || state.fitsOnly
-        ? `<p>${state.fitsOnly ? "Turn off “Fits this PC”" : ""}${state.fitsOnly && state.features.size > 0 ? " or " : ""}${state.features.size > 0 ? "clear the feature chips" : ""} to see more of the loaded models.</p>`
-        : "";
+      const reasons = [];
+      if (state.fitsOnly) reasons.push("“Fits this PC”");
+      if (state.features.size > 0) reasons.push(`${state.features.size} feature ${state.features.size === 1 ? "filter" : "filters"}`);
+      const hint = reasons.length
+        ? `Your ${reasons.join(" and ")} hide all ${loaded} loaded ${loaded === 1 ? "model" : "models"}.`
+        : "The loaded page has no models to show.";
       cardsHtml = `
-        <div class="empty-state mm-empty-filtered">
-          <h2>No loaded models match these filters</h2>
-          ${filterHint}
-          <div class="mm-empty-actions">
-            <button type="button" class="btn btn-small" data-action="clear-filters">Clear filters</button>
-            ${state.hasMore ? `<button type="button" class="btn btn-small" data-action="load-more" ${state.loadingMore ? "disabled" : ""}>${state.loadingMore ? "Loading more…" : "Load more"}</button>` : ""}
+        <div class="empty-state mm-empty-state">
+          <div class="mm-empty-icon" aria-hidden="true">${ICONS.filter}</div>
+          <div class="mm-empty-copy">
+            <h3 class="mm-empty-title">No loaded models match these filters</h3>
+            <p>${escapeHtml(hint)} Show all loaded models, or load more to check the next page.</p>
+            <div class="mm-empty-actions">
+              <button type="button" class="btn btn-primary btn-small" data-action="clear-filters">Show all loaded models</button>
+              ${state.hasMore ? `<button type="button" class="btn btn-small" data-action="load-more" ${state.loadingMore ? "disabled" : ""}>${state.loadingMore ? "Loading more…" : "Load more"}</button>` : ""}
+            </div>
           </div>
         </div>`;
     } else {
@@ -1099,11 +1234,11 @@ export async function mount(root, hydra) {
         : `<p class="muted small hf-end-note">End of results.</p>`;
 
     return `
-      <div class="hf-results-head">
-        <p class="muted small hf-result-count">${scope}</p>
+      <div class="mm-results-head hf-results-head">
+        <p class="mm-result-count hf-result-count" aria-live="polite">${countHtml}</p>
+        ${resetBtn}
       </div>
-      ${filterNote}
-      ${fitNote}
+      ${notes.map((note) => `<p class="mm-inline-note muted small">${escapeHtml(note)}</p>`).join("")}
       ${moreError}
       ${cardsHtml}
       ${moreBlock}`;
@@ -1111,22 +1246,32 @@ export async function mount(root, hydra) {
 
   function renderDetail() {
     const info = providerInfo();
+    const backBtn = `<button type="button" class="btn btn-small mm-back-btn" data-action="back">${ICONS.arrowLeft}Back to results</button>`;
     if (state.detailLoading) {
       return `
-        <div class="hf-detail-bar"><button type="button" class="btn btn-ghost btn-small" data-action="back">← Back to results</button></div>
-        <div class="card hf-loading-card"><p class="loading">Loading files for ${escapeHtml(state.detailRepo)}…</p></div>`;
+        <div class="hf-detail-bar">${backBtn}</div>
+        <div class="card hf-loading-card"><p class="mm-loading" role="status"><span class="mm-spinner" aria-hidden="true"></span>Loading files for ${escapeHtml(state.detailRepo)}…</p></div>`;
     }
     if (state.detailError) {
       return `
-        <div class="hf-detail-bar"><button type="button" class="btn btn-ghost btn-small" data-action="back">← Back to results</button></div>
-        <div class="notice notice-error" role="alert">
-          <strong>Could not load ${escapeHtml(state.detailRepo)}.</strong> ${escapeHtml(state.detailError)}
-          <div class="notice-actions"><button type="button" class="btn btn-small" data-action="retry-detail">Try again</button></div>
+        <div class="hf-detail-bar">${backBtn}</div>
+        <div class="notice notice-error mm-alert" role="alert">
+          <span class="mm-alert-icon">${ICONS.alert}</span>
+          <div class="mm-alert-body">
+            <strong>Could not load ${escapeHtml(state.detailRepo)}.</strong> ${escapeHtml(state.detailError)}
+            <div class="mm-alert-actions"><button type="button" class="btn btn-small" data-action="retry-detail">Try again</button></div>
+          </div>
         </div>`;
     }
     const detail = state.detail;
     if (!detail) return "";
     const files = Array.isArray(detail.files) ? detail.files : [];
+    const fileQuery = state.detailQuery.trim();
+    const fileQueryLower = fileQuery.toLowerCase();
+    const matchingFiles = fileQueryLower
+      ? files.filter((file) => `${file.path || ""} ${file.quant || ""} ${file.type || ""}`.toLowerCase().includes(fileQueryLower))
+      : files;
+    const visibleFiles = matchingFiles.slice(0, state.detailLimit);
     const gated = gatedLabel(detail.gated);
     const mainGguf = files.filter((file) => file.isGguf && !file.isMmproj);
     const selectedCount = state.selected.size;
@@ -1134,19 +1279,21 @@ export async function mount(root, hydra) {
     const canDownload = selectedCount > 0 && !state.submitting;
     const gatedNotice = detail.gated ? info.gatedNotice(token().configured) : "";
     const page = pageUrlFor(detail);
-    const specs = specsText(detail);
+    const licence = detail.license
+      ? `Licence <span class="badge badge-muted">${escapeHtml(detail.license)}</span>`
+      : "Licence not listed";
     const folderNotice =
       detail.targetFolderPersistent === false
         ? `<span class="badge badge-warn">temporary</span> <span class="muted small">This folder is outside a host mount. Files saved there are lost when the container is rebuilt.</span>`
         : "";
 
-    const rows = files
+    const rows = visibleFiles
       .map((file) => {
         const checked = state.selected.has(file.path);
         return `
         <tr class="${checked ? "is-selected" : ""}">
           <td class="hf-check-cell"><input type="checkbox" data-file="${escapeHtml(file.path)}" ${checked ? "checked" : ""} aria-label="Select ${escapeHtml(file.path)}"></td>
-          <td>
+          <td class="hf-file-cell">
             <div class="hf-file-name">${escapeHtml(baseName(file.path))}</div>
             ${file.path.includes("/") ? `<div class="hf-file-sub muted small"><code>${escapeHtml(file.path)}</code></div>` : ""}
           </td>
@@ -1156,6 +1303,28 @@ export async function mount(root, hydra) {
       })
       .join("");
 
+    const fileCountLabel = fileQuery
+      ? `${visibleFiles.length} of ${matchingFiles.length} matching (${files.length} total)`
+      : visibleFiles.length < files.length
+        ? `Showing ${visibleFiles.length} of ${files.length}`
+        : `${files.length} ${files.length === 1 ? "file" : "files"}`;
+    const tableBlock = visibleFiles.length > 0
+      ? `<div class="hf-files-wrap">
+          <table class="hf-files" aria-label="Files in ${escapeHtml(detail.repo)}">
+            <thead><tr><th></th><th>File</th><th>Type</th><th class="hf-size-cell">Size</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>`
+      : `<div class="hf-file-empty" role="status">
+          <p class="muted small">No files match “${escapeHtml(fileQuery)}”.</p>
+          <button type="button" class="btn btn-small" data-action="clear-file-filter">Clear filter</button>
+        </div>`;
+    const moreFiles = matchingFiles.length > visibleFiles.length
+      ? `<div class="hf-files-more">
+          <span class="muted small">Showing ${visibleFiles.length} of ${matchingFiles.length} files</span>
+          <button type="button" class="btn btn-small" data-action="show-more-files">Show ${Math.min(120, matchingFiles.length - visibleFiles.length)} more files</button>
+        </div>`
+      : "";
     const filesBlock =
       files.length === 0
         ? `<div class="notice notice-warn">This repository lists no downloadable files. It may use a format Hydra does not handle yet.</div>`
@@ -1166,19 +1335,22 @@ export async function mount(root, hydra) {
             ${mainGguf.length > 0 ? `<button type="button" class="btn btn-ghost btn-small" data-action="select-gguf">Select GGUF files</button>` : ""}
             <button type="button" class="btn btn-ghost btn-small" data-action="select-none">Clear</button>
           </div>
-          <span class="muted small">${files.length} ${files.length === 1 ? "file" : "files"}${detail.totalGgufBytes > 0 ? ` · GGUF total ${escapeHtml(formatBytes(detail.totalGgufBytes))}` : ""}</span>
-        </div>
-        <div class="hf-files-wrap">
-          <table class="hf-files">
-            <thead><tr><th></th><th>File</th><th>Type</th><th class="hf-size-cell">Size</th></tr></thead>
-            <tbody>${rows}</tbody>
-          </table>
-        </div>
-        <div class="hf-download-bar">
-          <div class="hf-selection muted small">
-            <strong>${selectedCount}</strong> selected · <strong>${escapeHtml(formatBytes(selectedBytes))}</strong>
+          <div class="hf-file-filter">
+            <span class="hf-file-filter-icon" aria-hidden="true">${ICONS.search}</span>
+            <input type="search" id="hf-file-filter" placeholder="Filter files by name, quant or type" aria-label="Filter files" autocomplete="off" spellcheck="false" maxlength="200" value="${escapeHtml(state.detailQuery)}">
+            ${state.detailQuery ? `<button type="button" class="btn btn-ghost btn-small" data-action="clear-file-filter">Clear</button>` : ""}
           </div>
-          <label class="switch hf-priority-toggle">
+          <span class="hf-file-count muted small">${fileCountLabel}${detail.totalGgufBytes > 0 ? ` · GGUF total ${escapeHtml(formatBytes(detail.totalGgufBytes))}` : ""}</span>
+        </div>
+        ${fileQuery ? `<p class="sr-only" role="status">${visibleFiles.length} of ${matchingFiles.length} files match your filter.</p>` : ""}
+        ${tableBlock}
+        ${moreFiles}
+        <div class="hf-download-bar">
+          <div class="hf-selection">
+            <span class="hf-selection-count"><strong>${selectedCount}</strong> selected</span>
+            <span class="hf-selection-size">${escapeHtml(formatBytes(selectedBytes))}</span>
+          </div>
+          <label class="switch hf-priority-toggle" title="Priority jobs start first and use the priority rate.">
             <input type="checkbox" id="hf-priority" ${state.priority ? "checked" : ""}>
             <span>Priority download</span>
           </label>
@@ -1186,32 +1358,33 @@ export async function mount(root, hydra) {
             ${state.submitting ? "Queueing…" : `Download selected${selectedCount > 0 ? ` (${selectedCount})` : ""}`}
           </button>
         </div>
-        <p class="muted small">Priority jobs start first and use the priority rate (2× the per-download rate by default). Change limits in <a href="#downloads">Downloads</a>. Download progress shows on the model card.</p>`;
+        <p class="muted small mm-detail-note">Priority jobs start first and use the priority rate (2× the per-download rate by default). Change limits in <a href="#downloads">Downloads</a>. Progress shows on the model card.</p>`;
 
     return `
       <div class="hf-detail-bar">
-        <button type="button" class="btn btn-ghost btn-small" data-action="back">← Back to results</button>
+        ${backBtn}
         <div class="mm-detail-actions">
-          <button type="button" class="btn btn-ghost btn-small" data-action="retry-detail">Refresh files</button>
-          ${page ? `<a class="btn btn-ghost btn-small" href="${escapeHtml(page)}" target="_blank" rel="noopener noreferrer">Open page ↗</a>` : ""}
+          <button type="button" class="btn btn-ghost btn-small" data-action="retry-detail">${ICONS.refresh}Refresh files</button>
+          ${page ? `<a class="btn btn-ghost btn-small" href="${escapeHtml(page)}" target="_blank" rel="noopener noreferrer">Open page ${ICONS.external}</a>` : ""}
         </div>
       </div>
       <section class="card hf-detail-card">
         <header class="hf-detail-head">
-          <div>
+          <div class="hf-detail-title-block">
+            <span class="eyebrow">${escapeHtml(info.label)} model files</span>
             <h3 class="hf-detail-title">${escapeHtml(detail.repo)}</h3>
-            <p class="muted small">Revision <code>${escapeHtml(detail.revision)}</code>${detail.license ? ` · Licence: <span class="badge badge-muted">${escapeHtml(detail.license)}</span>` : " · Licence not listed"}</p>
+            <p class="hf-detail-meta muted small">Revision <code>${escapeHtml(detail.revision)}</code> · ${licence}</p>
           </div>
           <div class="hf-detail-badges">
             ${gated ? `<span class="badge badge-warn">${escapeHtml(gated)}</span>` : ""}
-            ${mainGguf.length > 0 ? `<span class="badge badge-ok">GGUF ready</span>` : `<span class="badge badge-muted">no GGUF</span>`}
+            ${mainGguf.length > 0 ? `<span class="badge badge-ok"><span class="mm-dot" aria-hidden="true"></span>GGUF ready</span>` : `<span class="badge badge-muted">No GGUF files</span>`}
             ${fitBadge(detail)}
           </div>
         </header>
-        ${specs ? `<p class="mm-spec-line small">${escapeHtml(specs)}</p>` : ""}
+        ${specsHtml(detail, "mm-facts-detail")}
         ${featuresHtml(detail)}
         ${gatedNotice}
-        <p class="muted small hf-target-line">Saves to <code class="path-value">${escapeHtml(detail.targetFolder || "")}</code> ${folderNotice}</p>
+        <p class="hf-target-line muted small"><span class="mm-target-label">Saves to</span> <code class="path-value">${escapeHtml(detail.targetFolder || "")}</code> ${folderNotice}</p>
         ${filesBlock}
       </section>`;
   }
@@ -1219,6 +1392,7 @@ export async function mount(root, hydra) {
   function renderView() {
     searchBtn.disabled = state.searchLoading;
     searchBtn.textContent = state.searchLoading ? "Loading…" : qInput.value.trim() ? "Search" : "Browse";
+    view.setAttribute("aria-busy", state.searchLoading || state.detailLoading || state.loadingMore ? "true" : "false");
     if (state.detailRepo) {
       view.innerHTML = renderDetail();
       return;
@@ -1238,8 +1412,8 @@ export async function mount(root, hydra) {
     }
     const current = token();
     const status = current.configured
-      ? `Saved token: <code>${escapeHtml(current.masked || "••••")}</code>`
-      : "No token saved.";
+      ? `<span class="mm-dot mm-dot-ok" aria-hidden="true"></span><span>Saved token <code>${escapeHtml(current.masked || "••••")}</code></span>`
+      : `<span class="mm-dot mm-dot-muted" aria-hidden="true"></span><span>No token saved.</span>`;
     tokenArea.innerHTML = `
       <p class="muted small">${escapeHtml(info.tokenSummary)}</p>
       <div class="hf-token-status" id="hf-token-status">${status}</div>
@@ -1336,6 +1510,8 @@ export async function mount(root, hydra) {
     state.detail = null;
     state.detailLoading = false;
     state.detailError = "";
+    state.detailQuery = "";
+    state.detailLimit = 80;
     state.selected = new Set();
     state.priority = false;
     state.submitting = false;
@@ -1468,6 +1644,10 @@ export async function mount(root, hydra) {
     const info = PROVIDERS[provider];
     if (!info || !info.modelPath) return;
     const seq = ++state.detailSeq;
+    if (repo !== state.detailRepo) {
+      state.detailQuery = "";
+      state.detailLimit = 80;
+    }
     state.detailRepo = repo;
     state.detail = null;
     state.detailError = "";
@@ -1636,6 +1816,26 @@ export async function mount(root, hydra) {
     if (button) switchProvider(button.dataset.provider || "");
   });
 
+  providerSwitch.addEventListener("keydown", (event) => {
+    const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"];
+    if (!keys.includes(event.key)) return;
+    const buttons = Array.from(providerSwitch.querySelectorAll("[data-provider]"));
+    if (!buttons.length) return;
+    event.preventDefault();
+    const current = buttons.findIndex((button) => button.dataset.provider === state.provider);
+    let next = current < 0 ? 0 : current;
+    if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = buttons.length - 1;
+    else if (event.key === "ArrowLeft" || event.key === "ArrowUp") next = (current - 1 + buttons.length) % buttons.length;
+    else next = (current + 1) % buttons.length;
+    const nextButton = buttons[next];
+    if (nextButton && nextButton.dataset.provider !== state.provider) {
+      switchProvider(nextButton.dataset.provider || "");
+      const activeButton = providerSwitch.querySelector("[data-provider].is-active");
+      if (activeButton instanceof HTMLElement) activeButton.focus();
+    }
+  });
+
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     void loadModels();
@@ -1701,6 +1901,24 @@ export async function mount(root, hydra) {
     if (button && button.dataset.tokenAction === "remove") void removeToken();
   });
 
+  view.addEventListener("input", (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement) || target.id !== "hf-file-filter") return;
+    state.detailQuery = target.value;
+    state.detailLimit = 80;
+    const position = target.selectionStart;
+    renderView();
+    const next = view.querySelector("#hf-file-filter");
+    if (next instanceof HTMLInputElement) {
+      next.focus();
+      try {
+        next.setSelectionRange(position, position);
+      } catch {
+        // Ignore inputs that do not support selection ranges.
+      }
+    }
+  });
+
   view.addEventListener("click", (event) => {
     const button = event.target instanceof Element ? event.target.closest("[data-action]") : null;
     if (!button) return;
@@ -1714,8 +1932,19 @@ export async function mount(root, hydra) {
       state.detail = null;
       state.detailError = "";
       state.detailLoading = false;
+      state.detailQuery = "";
+      state.detailLimit = 80;
       state.selected = new Set();
       state.submitting = false;
+      renderView();
+    } else if (action === "clear-file-filter") {
+      state.detailQuery = "";
+      state.detailLimit = 80;
+      renderView();
+      const input = view.querySelector("#hf-file-filter");
+      if (input instanceof HTMLInputElement) input.focus();
+    } else if (action === "show-more-files") {
+      state.detailLimit += 120;
       renderView();
     } else if (action === "retry-search") void loadModels();
     else if (action === "load-more") void loadModels({ append: true });
@@ -1739,6 +1968,22 @@ export async function mount(root, hydra) {
       state.fitsOnly = false;
       renderFilters();
       renderView();
+    } else if (action === "reset-filters") {
+      const info = providerInfo();
+      const ggufChanged = info.supportsGguf && !state.ggufOnly;
+      state.features.clear();
+      state.fitsOnly = true;
+      if (info.supportsGguf) state.ggufOnly = true;
+      renderFilters();
+      if (ggufChanged) void loadModels();
+      else renderView();
+    } else if (action === "clear-search") {
+      qInput.value = "";
+      void loadModels();
+    } else if (action === "show-all-files") {
+      state.ggufOnly = false;
+      renderFilters();
+      void loadModels();
     } else if (action === "toggle-sizes") void toggleSizes(button.dataset.name || "");
     else if (action === "pull-tag") void pullOllama(button.dataset.model || "");
     else if (action === "pull-latest") {
