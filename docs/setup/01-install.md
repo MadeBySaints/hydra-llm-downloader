@@ -42,7 +42,7 @@ The app keeps your data outside the install folder, in a per-user data folder: `
 A console window opens when the app starts. It shows a line like:
 
 ```text
-HydraLLMStudio v0.2.0 listening on http://127.0.0.1:8080
+HydraLLMStudio v0.2.0 listening on http://127.0.0.1:18765
 ```
 
 Keep this window open while you use the app. Close the window or press `Ctrl+C` to stop the app. Your browser tab stops working when the app stops.
@@ -75,7 +75,7 @@ To use the portable copy:
 1. Extract the whole zip into one folder, for example `D:\HydraLLMStudio`.
 2. Keep `HydraLLMStudio.exe` and the `ui` folder together. Do not move the exe alone.
 3. Double-click `HydraLLMStudio.exe`.
-4. Open <http://127.0.0.1:8080> in your browser.
+4. Open <http://127.0.0.1:18765> in your browser.
 
 The portable exe also keeps its data in the per-user data folder (see section 1.3), not in the folder you extracted it to. Set `HYDRA_DATA_DIR` to an absolute path to keep data beside the exe instead.
 
@@ -90,7 +90,7 @@ bun install
 bun run start
 ```
 
-Open <http://127.0.0.1:8080>. The app saves data in `./hydrallmstudio-data` under the folder where you ran the command.
+Open <http://127.0.0.1:18765>. The app saves data in `./hydrallmstudio-data` under the folder where you ran the command.
 
 For development, use watch mode:
 
@@ -174,13 +174,13 @@ docker compose up -d --build
 
 On Windows, use `copy .env.example .env` in Command Prompt or PowerShell.
 
-Open <http://127.0.0.1:8080>. If you changed `HYDRA_PORT` in `.env`, use that port instead.
+Open <http://127.0.0.1:18765>. If you changed `HYDRA_PORT` in `.env`, use that port instead.
 
 What `.env` controls:
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `HYDRA_PORT` | `8080` | Port on `127.0.0.1` that Docker publishes. The app always listens on port `8080` inside the container |
+| `HYDRA_PORT` | `18765` | Port on `127.0.0.1` that Docker publishes. The app always listens on port `18765` inside the container |
 | `HYDRA_DATA_DIR` | `./hydrallmstudio-data` | Host folder that is mounted at `/data` in the container |
 | `HYDRA_MOUNTS` | `/data=<HYDRA_DATA_DIR>` | Maps container paths to real host paths for the UI and copy-paste commands |
 | `HYDRA_HOST_OS` | empty | Host OS name shown in the System tab, for example `Windows 11` |
@@ -224,21 +224,21 @@ Stop the app with:
 docker compose down
 ```
 
-Your files and settings stay in the host data folder (`./hydrallmstudio-data` by default). Run `docker compose ps` and `curl http://127.0.0.1:8080/api/health` to check the container. The image also has a built-in health check.
+Your files and settings stay in the host data folder (`./hydrallmstudio-data` by default). Run `docker compose ps` and `curl http://127.0.0.1:18765/api/health` to check the container. The image also has a built-in health check.
 
 ## 1.8 First start, ports and the data folder
 
 Open the URL in your browser:
 
 ```text
-http://127.0.0.1:8080
+http://127.0.0.1:18765
 ```
 
 You can change these settings for a direct run (exe or source):
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `PORT` | `8080` | Port for the browser UI. If it is in use, pick another free port |
+| `PORT` | `18765` | Port for the browser UI. If it is in use, pick another free port |
 | `HOST` | `127.0.0.1` | Listen address. Keep the default for local-only use |
 | `HYDRA_DATA_DIR` | `./hydrallmstudio-data` from source; `%LOCALAPPDATA%\HydraLLMStudio` for the exe | Folder for settings, chats, backups and model folders |
 | `HYDRA_UI_DIR` | empty | Folder with the UI files. Useful when `ui` is not beside the exe |
@@ -249,21 +249,21 @@ Examples for a direct run:
 
 ```powershell
 # PowerShell (Windows)
-$env:PORT = "8081"
+$env:PORT = "18766"
 $env:HYDRA_DATA_DIR = "D:/HydraLLMStudio/data"
 .\HydraLLMStudio.exe
 ```
 
 ```bat
 :: Command Prompt (Windows)
-set PORT=8081
+set PORT=18766
 set HYDRA_DATA_DIR=D:\HydraLLMStudio\data
 HydraLLMStudio.exe
 ```
 
 ```bash
 # macOS or Linux
-PORT=8081 HYDRA_DATA_DIR=/home/you/hydrallmstudio-data ./HydraLLMStudio
+PORT=18766 HYDRA_DATA_DIR=/home/you/hydrallmstudio-data ./HydraLLMStudio
 ```
 
 In a batch file or shortcut, set the variables before the exe starts. Environment variables set in one terminal window apply only to that window.
@@ -289,12 +289,12 @@ Where the operating system supports file permissions, the app creates the data f
 
 ## 1.9 Check it works
 
-1. Look at the console window. It must show `HydraLLMStudio v0.2.0 listening on http://127.0.0.1:8080` (or your chosen port).
-2. Open <http://127.0.0.1:8080>. The page title shows **HydraLLMStudio**. The main tabs are: Chat, Models, Online, Library, Downloads, Folders, Install, System and Backup.
-3. Open <http://127.0.0.1:8080/api/health> in the browser, or run:
+1. Look at the console window. It must show `HydraLLMStudio v0.2.0 listening on http://127.0.0.1:18765` (or your chosen port).
+2. Open <http://127.0.0.1:18765>. The page title shows **HydraLLMStudio**. The main tabs are: Chat, Models, Online, Library, Downloads, Folders, Install, System and Backup.
+3. Open <http://127.0.0.1:18765/api/health> in the browser, or run:
 
    ```bash
-   curl http://127.0.0.1:8080/api/health
+   curl http://127.0.0.1:18765/api/health
    ```
 
    A working app answers with JSON like this:
@@ -304,7 +304,7 @@ Where the operating system supports file permissions, the app creates the data f
    ```
 
 4. If the page does not load, check that the app is still running and that the port is free.
-5. If port `8080` is already in use, start the app with another port (for example `PORT=8081`), then open `http://127.0.0.1:8081`.
+5. If port `18765` is already in use, start the app with another port (for example `PORT=18766`), then open `http://127.0.0.1:18766`.
 6. In Docker, run `docker compose ps`. The `hydra` service must show `healthy`.
 
 ## 1.10 Next steps

@@ -8,7 +8,7 @@ Requirements: Bun 1.4 or newer and Docker (for the container smoke test).
 
 ```bash
 bun install
-bun run dev        # http://127.0.0.1:8080, data in ./hydrallmstudio-data
+bun run dev        # http://127.0.0.1:18765, data in ./hydrallmstudio-data
 bun test
 bun run typecheck
 ```
@@ -27,7 +27,7 @@ Without Inno Setup, `scripts/build-installer.ps1` writes a portable zip in `dist
 ```bash
 cp .env.example .env
 docker compose up -d --build
-curl http://127.0.0.1:8080/api/health
+curl http://127.0.0.1:18765/api/health
 docker compose down
 ```
 

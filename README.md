@@ -2,7 +2,7 @@
 
 HydraLLMStudio (package name `hydrallmstudio`) is a local app to download local LLMs, browse online model libraries, manage your model library and disk space, chat with local or online models using your own API keys, detect model APIs already running on your computer, start a local llama-server, compact long chats, back up your data, and install local model tools.
 
-Run it on your own computer with the Windows installer or standalone exe, from source with Bun, or in Docker. The browser UI is served on `127.0.0.1:8080` and only your local user can reach it.
+Run it on your own computer with the Windows installer or standalone exe, from source with Bun, or in Docker. The browser UI is served on `127.0.0.1:18765` and only your local user can reach it.
 
 > **Status: version 0.2.0.** All features below are ready. For step-by-step instructions, read the **[HydraLLMStudio Setup Guide](docs/SETUP.md)**.
 
@@ -42,7 +42,7 @@ This creates `dist\installer\HydraLLMStudio-Setup-0.2.0.exe`. Run it to install 
 
 - Installer script: `installer/windows/HydraLLMStudio.iss`. Run `bun run build:installer` or `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-installer.ps1`. It builds the exe, copies `ui` and docs, and compiles the installer. Without Inno Setup it writes `dist\installer\HydraLLMStudio-0.2.0-win-x64-portable.zip` instead and prints how to get Inno Setup.
 - Exe only: `bun run build:exe` writes `dist/HydraLLMStudio.exe` (or `dist/HydraLLMStudio` on macOS/Linux) and copies `ui/` to `dist/ui`. Keep the exe and `ui` folder together.
-- After install, open <http://127.0.0.1:8080>. The app keeps your data outside the install folder, in a per-user folder: `%LOCALAPPDATA%\HydraLLMStudio` on Windows (`~/Library/Application Support/HydraLLMStudio` on macOS, `~/.local/share/hydrallmstudio` on Linux). Set `HYDRA_DATA_DIR` to an absolute path if you want your data elsewhere.
+- After install, open <http://127.0.0.1:18765>. The app keeps your data outside the install folder, in a per-user folder: `%LOCALAPPDATA%\HydraLLMStudio` on Windows (`~/Library/Application Support/HydraLLMStudio` on macOS, `~/.local/share/hydrallmstudio` on Linux). Set `HYDRA_DATA_DIR` to an absolute path if you want your data elsewhere.
 
 The installer and exe are not code-signed yet. Windows SmartScreen may ask you to confirm.
 
@@ -55,7 +55,7 @@ bun install
 bun run start
 ```
 
-Open <http://127.0.0.1:8080>. If port 8080 is in use, start with `PORT=8081 bun run start`. Stop the app with Ctrl+C. Server messages and errors print in the console.
+Open <http://127.0.0.1:18765>. If port 18765 is in use, start with `PORT=18766 bun run start`. Stop the app with Ctrl+C. Server messages and errors print in the console.
 
 The app runs on your machine and serves the browser UI itself. It can see files anywhere: the folder picker can open any drive or folder. Downloads, harness checks and host commands use real paths. It reads your real RAM, CPU, GPU and disks. Ollama is found at `http://127.0.0.1:11434` unless you set `HYDRA_OLLAMA_URL`. Chat looks for an OpenAI-compatible server at `http://127.0.0.1:8081` unless you change it under **Chat → Server** or set `HYDRA_LLAMACPP_URL`. Online APIs use the official endpoints unless a test or local mirror sets `HYDRA_OPENROUTER_URL`, `HYDRA_FREELLMAPI_URL`, `HYDRA_ANTHROPIC_URL` or `HYDRA_OPENAI_URL`.
 
@@ -76,7 +76,7 @@ To include the bundled Ollama server (pulls obey the total bandwidth limit):
 docker compose --profile ollama up -d --build
 ```
 
-Open <http://127.0.0.1:8080>. Stop it with `docker compose down`. Files and settings stay in `./hydrallmstudio-data` (or the folder you set as `HYDRA_DATA_DIR`).
+Open <http://127.0.0.1:18765>. Stop it with `docker compose down`. Files and settings stay in `./hydrallmstudio-data` (or the folder you set as `HYDRA_DATA_DIR`).
 
 Tabs in the UI:
 
@@ -265,9 +265,9 @@ Backups do **not** copy model files or workspace folder contents, and they strip
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `PORT` | `8080` | Port the app listens on (desktop/exe/source) |
+| `PORT` | `18765` | Port the app listens on (desktop/exe/source) |
 | `HOST` | `127.0.0.1` | Listen address. The server warns when this is not loopback. Keep the default for local use |
-| `HYDRA_PORT` | `8080` | Docker Compose only: host port published on `127.0.0.1`, mapped to container port 8080 |
+| `HYDRA_PORT` | `18765` | Docker Compose only: host port published on `127.0.0.1`, mapped to container port 18765 |
 | `HYDRA_DATA_DIR` | `./hydrallmstudio-data` from source; `%LOCALAPPDATA%\HydraLLMStudio` for the packaged exe; `/data` in Compose | Data folder: `config.json`, `chats.json`, `backups/`, default provider folders. Compose mounts `${HYDRA_DATA_DIR:-./hydrallmstudio-data}` at `/data` |
 | `HYDRA_UI_DIR` | empty | UI folder override. Otherwise the app looks beside the executable/module (`ui/`) |
 | `HYDRA_ALLOWED_HOSTS` | empty | Extra host names the request guard accepts (comma or space separated, no scheme or port). For a trusted local reverse proxy or VPN only |
@@ -310,7 +310,7 @@ Requirements: Bun 1.4 or newer.
 
 ```bash
 bun install
-bun run dev         # http://127.0.0.1:8080, data in ./hydrallmstudio-data
+bun run dev         # http://127.0.0.1:18765, data in ./hydrallmstudio-data
 bun test            # unit and API tests (no internet needed)
 bun run typecheck   # strict TypeScript check
 bun run build:exe   # standalone executable in dist/ with dist/ui

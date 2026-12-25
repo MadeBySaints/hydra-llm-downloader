@@ -4,7 +4,7 @@
 
 HydraLLMStudio is a local tool for the user who runs it. It has no login and no user accounts. It is not built to be exposed to a network or the internet.
 
-- **Local bind.** The server listens on `127.0.0.1:8080` by default (`HOST` and `PORT` change this). If `HOST` is not a loopback address, the server prints a warning at startup. Docker Compose publishes the port on `127.0.0.1` only. Do not expose it to the internet or an untrusted network.
+- **Local bind.** The server listens on `127.0.0.1:18765` by default (`HOST` and `PORT` change this). If `HOST` is not a loopback address, the server prints a warning at startup. Docker Compose publishes the port on `127.0.0.1` only. Do not expose it to the internet or an untrusted network.
 - **Request guard.** Every request (API and UI files) passes `checkRequest()` in `src/core/request-guard.ts`:
   - The `Host` header must be a loopback name: `localhost`, `*.localhost`, `127.x.x.x` or `[::1]`. Other names are accepted only when listed in `HYDRA_ALLOWED_HOSTS` (for a trusted local reverse proxy or VPN). This blocks DNS-rebinding tricks and LAN access by host name.
   - If the browser sends an `Origin` header, it must match the `Host` header exactly. `Origin: null` and non-http(s) origins are refused.

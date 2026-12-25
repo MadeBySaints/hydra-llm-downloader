@@ -15,7 +15,7 @@ This file describes the core contracts of HydraLLMStudio (package `hydrallmstudi
 
 | Variable | Read by | Meaning |
 |---|---|---|
-| `PORT` | server | listen port, default 8080 |
+| `PORT` | server | listen port, default 18765 |
 | `HOST` | server | listen address, default `127.0.0.1` (Docker sets `0.0.0.0`) |
 | `HYDRA_DATA_DIR` | config | data folder. Default `./hydrallmstudio-data` from source; the packaged exe uses a per-user folder (`userDataDir()`, section 9.1); Docker sets `/data` |
 | `HYDRA_MOUNTS` | mounts | host path map, `containerPath=hostPath` pairs separated by `;` or newline |
@@ -292,7 +292,7 @@ Inputs (`input[type=text|number|password|search]`, `select`, `textarea`) are sty
 
 ## 8. Docker/dev conventions for agents
 
-- One compose project per agent: `HYDRA_PORT=1808X HYDRA_DATA_DIR=./hydrallmstudio-data-test docker compose -p hydra-mX up -d --build`, then `docker compose -p hydra-mX down` when done. Never use the default `8080` port for tests.
+- One compose project per agent: `HYDRA_PORT=1808X HYDRA_DATA_DIR=./hydrallmstudio-data-test docker compose -p hydra-mX up -d --build`, then `docker compose -p hydra-mX down` when done. Never use the default `18765` port for tests.
 - Docker image build runs `bun run typecheck`; keep it green. The app runs as non-root `bun`; `/data` and `/tmp` are the only writable places. `HOME=/tmp`.
 - The compose service has `read_only: true`. Do not write inside `/app` at runtime. Anything you persist belongs under `getDataDir()`.
 - When M2 adds the Ollama service profile, give it a shared volume on `/data/ollama`, `OLLAMA_MODELS=/data/ollama`, and (for throttled pulls) `HTTPS_PROXY=http://hydra:8888` pointing at the app's tunnel. Do not publish Ollama's port beyond `127.0.0.1`.

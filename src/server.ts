@@ -5,8 +5,8 @@ import { getDownloadManager } from "./engine/queue.ts";
 import { startTunnelFromEnv } from "./engine/tunnel.ts";
 
 function parsePort(raw: string | undefined): number {
-  const parsed = Number(raw ?? "8080");
-  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65535) return 8080;
+  const parsed = Number(raw ?? "18765");
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65535) return 18765;
   return parsed;
 }
 

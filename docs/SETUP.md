@@ -1,6 +1,6 @@
 # HydraLLMStudio Setup Guide
 
-HydraLLMStudio is a local app for Windows, macOS and Linux. Use it to download local LLMs, browse the online model libraries, manage your model library and disk space, chat with local models using per-chat settings and an optional scoped workspace, start a local llama-server, compact long chats, and back up your data. The app serves its browser UI on `http://127.0.0.1:8080` and is reachable only from your computer.
+HydraLLMStudio is a local app for Windows, macOS and Linux. Use it to download local LLMs, browse the online model libraries, manage your model library and disk space, chat with local models using per-chat settings and an optional scoped workspace, start a local llama-server, compact long chats, and back up your data. The app serves its browser UI on `http://127.0.0.1:18765` and is reachable only from your computer.
 
 This guide has four chapters. Each chapter is also a separate file in `docs/setup/`.
 
@@ -57,7 +57,7 @@ The app keeps your data outside the install folder, in a per-user data folder: `
 A console window opens when the app starts. It shows a line like:
 
 ```text
-HydraLLMStudio v0.2.0 listening on http://127.0.0.1:8080
+HydraLLMStudio v0.2.0 listening on http://127.0.0.1:18765
 ```
 
 Keep this window open while you use the app. Close the window or press `Ctrl+C` to stop the app. Your browser tab stops working when the app stops.
@@ -90,7 +90,7 @@ To use the portable copy:
 1. Extract the whole zip into one folder, for example `D:\HydraLLMStudio`.
 2. Keep `HydraLLMStudio.exe` and the `ui` folder together. Do not move the exe alone.
 3. Double-click `HydraLLMStudio.exe`.
-4. Open <http://127.0.0.1:8080> in your browser.
+4. Open <http://127.0.0.1:18765> in your browser.
 
 The portable exe also keeps its data in the per-user data folder (see section 1.3), not in the folder you extracted it to. Set `HYDRA_DATA_DIR` to an absolute path to keep data beside the exe instead.
 
@@ -105,7 +105,7 @@ bun install
 bun run start
 ```
 
-Open <http://127.0.0.1:8080>. The app saves data in `./hydrallmstudio-data` under the folder where you ran the command.
+Open <http://127.0.0.1:18765>. The app saves data in `./hydrallmstudio-data` under the folder where you ran the command.
 
 For development, use watch mode:
 
@@ -189,13 +189,13 @@ docker compose up -d --build
 
 On Windows, use `copy .env.example .env` in Command Prompt or PowerShell.
 
-Open <http://127.0.0.1:8080>. If you changed `HYDRA_PORT` in `.env`, use that port instead.
+Open <http://127.0.0.1:18765>. If you changed `HYDRA_PORT` in `.env`, use that port instead.
 
 What `.env` controls:
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `HYDRA_PORT` | `8080` | Port on `127.0.0.1` that Docker publishes. The app always listens on port `8080` inside the container |
+| `HYDRA_PORT` | `18765` | Port on `127.0.0.1` that Docker publishes. The app always listens on port `18765` inside the container |
 | `HYDRA_DATA_DIR` | `./hydrallmstudio-data` | Host folder that is mounted at `/data` in the container |
 | `HYDRA_MOUNTS` | `/data=<HYDRA_DATA_DIR>` | Maps container paths to real host paths for the UI and copy-paste commands |
 | `HYDRA_HOST_OS` | empty | Host OS name shown in the System tab, for example `Windows 11` |
@@ -239,21 +239,21 @@ Stop the app with:
 docker compose down
 ```
 
-Your files and settings stay in the host data folder (`./hydrallmstudio-data` by default). Run `docker compose ps` and `curl http://127.0.0.1:8080/api/health` to check the container. The image also has a built-in health check.
+Your files and settings stay in the host data folder (`./hydrallmstudio-data` by default). Run `docker compose ps` and `curl http://127.0.0.1:18765/api/health` to check the container. The image also has a built-in health check.
 
 ## 1.8 First start, ports and the data folder
 
 Open the URL in your browser:
 
 ```text
-http://127.0.0.1:8080
+http://127.0.0.1:18765
 ```
 
 You can change these settings for a direct run (exe or source):
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `PORT` | `8080` | Port for the browser UI. If it is in use, pick another free port |
+| `PORT` | `18765` | Port for the browser UI. If it is in use, pick another free port |
 | `HOST` | `127.0.0.1` | Listen address. Keep the default for local-only use |
 | `HYDRA_DATA_DIR` | `./hydrallmstudio-data` from source; `%LOCALAPPDATA%\HydraLLMStudio` for the exe | Folder for settings, chats, backups and model folders |
 | `HYDRA_UI_DIR` | empty | Folder with the UI files. Useful when `ui` is not beside the exe |
@@ -264,21 +264,21 @@ Examples for a direct run:
 
 ```powershell
 # PowerShell (Windows)
-$env:PORT = "8081"
+$env:PORT = "18766"
 $env:HYDRA_DATA_DIR = "D:/HydraLLMStudio/data"
 .\HydraLLMStudio.exe
 ```
 
 ```bat
 :: Command Prompt (Windows)
-set PORT=8081
+set PORT=18766
 set HYDRA_DATA_DIR=D:\HydraLLMStudio\data
 HydraLLMStudio.exe
 ```
 
 ```bash
 # macOS or Linux
-PORT=8081 HYDRA_DATA_DIR=/home/you/hydrallmstudio-data ./HydraLLMStudio
+PORT=18766 HYDRA_DATA_DIR=/home/you/hydrallmstudio-data ./HydraLLMStudio
 ```
 
 In a batch file or shortcut, set the variables before the exe starts. Environment variables set in one terminal window apply only to that window.
@@ -304,12 +304,12 @@ Where the operating system supports file permissions, the app creates the data f
 
 ## 1.9 Check it works
 
-1. Look at the console window. It must show `HydraLLMStudio v0.2.0 listening on http://127.0.0.1:8080` (or your chosen port).
-2. Open <http://127.0.0.1:8080>. The page title shows **HydraLLMStudio**. The main tabs are: Chat, Models, Online, Library, Downloads, Folders, Install, System and Backup.
-3. Open <http://127.0.0.1:8080/api/health> in the browser, or run:
+1. Look at the console window. It must show `HydraLLMStudio v0.2.0 listening on http://127.0.0.1:18765` (or your chosen port).
+2. Open <http://127.0.0.1:18765>. The page title shows **HydraLLMStudio**. The main tabs are: Chat, Models, Online, Library, Downloads, Folders, Install, System and Backup.
+3. Open <http://127.0.0.1:18765/api/health> in the browser, or run:
 
    ```bash
-   curl http://127.0.0.1:8080/api/health
+   curl http://127.0.0.1:18765/api/health
    ```
 
    A working app answers with JSON like this:
@@ -319,7 +319,7 @@ Where the operating system supports file permissions, the app creates the data f
    ```
 
 4. If the page does not load, check that the app is still running and that the port is free.
-5. If port `8080` is already in use, start the app with another port (for example `PORT=8081`), then open `http://127.0.0.1:8081`.
+5. If port `18765` is already in use, start the app with another port (for example `PORT=18766`), then open `http://127.0.0.1:18766`.
 6. In Docker, run `docker compose ps`. The `hydra` service must show `healthy`.
 
 ## 1.10 Next steps
@@ -915,12 +915,12 @@ HydraLLMStudio is a local app. It has **no login and no user accounts**. It is b
 
 ### Network binding
 
-- By default the server listens on `127.0.0.1:8080`. Other computers cannot connect.
+- By default the server listens on `127.0.0.1:18765`. Other computers cannot connect.
 - `HOST` changes the listen address and `PORT` changes the port.
 - If `HOST` is not a loopback address, the server prints a warning in its console. The request guard still applies.
 - Do **not** expose the app to the internet. Do **not** forward its port on your router.
 
-Docker publishes the UI only on `127.0.0.1`: the port line in `compose.yaml` is `127.0.0.1:${HYDRA_PORT:-8080}:8080`. The bundled Ollama service is not published to the host at all. The Ollama tunnel port is also never published.
+Docker publishes the UI only on `127.0.0.1`: the port line in `compose.yaml` is `127.0.0.1:${HYDRA_PORT:-18765}:18765`. The bundled Ollama service is not published to the host at all. The Ollama tunnel port is also never published.
 
 ### Request guard
 
@@ -936,7 +936,7 @@ Every request, for the API and for the browser UI files, passes a guard. The gua
 
 Notes:
 
-- `http://localhost:8080` and `http://127.0.0.1:8080` are different host names. Open the app with one address and stay on it.
+- `http://localhost:18765` and `http://127.0.0.1:18765` are different host names. Open the app with one address and stay on it.
 - `HYDRA_ALLOWED_HOSTS` takes host names only, separated by commas or spaces. Do not add `http://`, a port or a path. Use it only for a trusted local reverse proxy or VPN, for example `HYDRA_ALLOWED_HOSTS=llm.my-vpn.internal`. The `Origin` must then use that same name.
 - Most JSON clients, the built-in UI and `curl -H "Content-Type: application/json"` follow these rules without extra work.
 
@@ -987,8 +987,8 @@ Set environment variables in the shell that starts the app, or in `.env` for Doc
 |---|---|---|---|
 | `HYDRA_DATA_DIR` | `./hydrallmstudio-data` from source; `%LOCALAPPDATA%\HydraLLMStudio` for the exe | App | Data folder for `config.json`, `chats.json`, `backups/` and default provider folders. Docker sets `/data`. Use an absolute path for a fixed place. |
 | `HOST` | `127.0.0.1` | App | Listen address. The Docker image sets `0.0.0.0` inside the container only. The server warns when this is not loopback. |
-| `PORT` | `8080` | App | Port the app listens on. |
-| `HYDRA_PORT` | `8080` | Compose | Host port published on `127.0.0.1`. It maps to port `8080` in the container. |
+| `PORT` | `18765` | App | Port the app listens on. |
+| `HYDRA_PORT` | `18765` | Compose | Host port published on `127.0.0.1`. It maps to port `18765` in the container. |
 | `HYDRA_ALLOWED_HOSTS` | empty | App | Extra host names the request guard accepts, separated by commas or spaces. No scheme or port. Only for a trusted local reverse proxy or VPN. |
 | `HYDRA_LLAMACPP_URL` | `http://127.0.0.1:8081` (`http://host.docker.internal:8081` in Docker) | App | OpenAI-compatible chat server: llama.cpp, LM Studio or Jan. Takes priority over the URL saved in Chat → Server. |
 | `HYDRA_LLAMA_SERVER_BIN` | empty | App | Full path to a `llama-server` or `llama` binary. Takes priority over the saved path, `PATH` and known folders. |
@@ -1026,7 +1026,7 @@ Use this table to find and fix common problems.
 
 | Problem | What to check and do |
 |---|---|
-| **Port 8080 is already in use** | Close another copy of HydraLLMStudio. Or start with another port: `PORT=8081` for the exe or source, or `HYDRA_PORT=8081` in `.env` for Compose. Open `http://127.0.0.1:8081`. |
+| **Port 18765 is already in use** | Close another copy of HydraLLMStudio. Or start with another port: `PORT=18766` for the exe or source, or `HYDRA_PORT=18766` in `.env` for Compose. Open `http://127.0.0.1:18766`. |
 | **Ollama is not reachable** | Start Ollama (`ollama serve` or the desktop app). Test `http://127.0.0.1:11434/api/tags`. Set `HYDRA_OLLAMA_URL` if Ollama is elsewhere. In Docker, use `--profile ollama` or set `HYDRA_OLLAMA_URL=http://host.docker.internal:11434` and start host Ollama with `OLLAMA_HOST=0.0.0.0:11434`. |
 | **No models in the Chat picker** | Ollama needs a chat model; embedding-only models are hidden. Pull one in Library or Models. For the llama.cpp group, start a server with a model loaded, or press **Start llama-server** with a GGUF model from Library. Then press **Refresh models**. |
 | **Start llama-server says the binary was not found** | Install llama.cpp (Install tab or official builds). Enter the full path under Chat → Server → llama-server binary path, or set `HYDRA_LLAMA_SERVER_BIN`. The app looks for `llama-server`, then `llama`, in `PATH`, then in known folders. On Windows: `%LOCALAPPDATA%\Microsoft\WinGet\Links`, `~/.local/bin` and `~/.llama-app`. On macOS and Linux: `~/.local/bin`, `~/.llama-app`, `/usr/local/bin`, `/opt/homebrew/bin` and `/usr/bin`. |
@@ -1040,11 +1040,11 @@ Use this table to find and fix common problems.
 | **Ollama library tab does not load** | This tab reads public pages on `ollama.com` and needs internet access. If the site is blocked, offline or changed its page layout, the tab shows an error. Try again later. You can still pull a model from the Ollama library source in Models or from the Ollama tab, or use the local models in Library. |
 | **Restore did not bring back a token or a model** | Tokens are stripped from backups on purpose. Enter Hugging Face and ModelScope tokens again in Models. Model files, Ollama models and workspace folder contents are never in a backup, so download or copy them separately. |
 | **A backup shows as Unreadable** | The file is not valid JSON, is not a HydraLLMStudio backup, is incomplete, or comes from a newer version. Restore refuses it. Use another backup or the safety backup. |
-| **Errors 403: localhost only** | Open `http://127.0.0.1:8080` or `http://localhost:8080`. Do not use a LAN IP or machine name. If you use a reverse proxy or VPN, add its exact host name to `HYDRA_ALLOWED_HOSTS` and use that same name in the browser. Do not mix `localhost` and `127.0.0.1`. |
+| **Errors 403: localhost only** | Open `http://127.0.0.1:18765` or `http://localhost:18765`. Do not use a LAN IP or machine name. If you use a reverse proxy or VPN, add its exact host name to `HYDRA_ALLOWED_HOSTS` and use that same name in the browser. Do not mix `localhost` and `127.0.0.1`. |
 | **Errors 403: cross-site requests are not allowed** | Open the app from its own address. Do not embed it in another page or frame. A proxy must keep the `Host` header and send a matching `Origin`. Browser extensions that rewrite headers can cause this. |
 | **Error 415: Content-Type must be application/json** | Custom scripts and `curl` calls that send a body must add `-H "Content-Type: application/json"`. The built-in UI does this for you. Requests without a body do not need the header. |
 | **Windows SmartScreen warning** | The installer and exe are not code-signed. If you downloaded them from a source you trust, press **More info**, then **Run anyway**. If you are not sure, build from source or check the file hash with the publisher. |
-| **Where do I see logs?** | Server messages and security warnings print in the console that started the app. llama-server output shows in the Chat panel. Install output shows in the Install tab. For Docker use `docker compose logs -f hydra`. For a bug report, include the version from `http://127.0.0.1:8080/api/health`. |
+| **Where do I see logs?** | Server messages and security warnings print in the console that started the app. llama-server output shows in the Chat panel. Install output shows in the Install tab. For Docker use `docker compose logs -f hydra`. For a bug report, include the version from `http://127.0.0.1:18765/api/health`. |
 | **Docker: files are marked temporary or vanish** | A container sees only mounted folders. Keep models inside `${HYDRA_DATA_DIR:-./hydrallmstudio-data}` or another mounted folder. Set `HYDRA_MOUNTS` so the UI shows real host paths. Do not use a folder that is not mounted. |
 | **App refuses to start after moving folders (exe)** | Keep the `ui` folder beside `HydraLLMStudio.exe`, or set `HYDRA_UI_DIR` to the folder that holds `index.html`. |
 
@@ -1052,12 +1052,12 @@ Use this table to find and fix common problems.
 
 Run these checks after setup or after a change:
 
-1. Open `http://127.0.0.1:8080/api/health`. The answer shows `"ok":true`, `"name":"hydrallmstudio"` and `"version":"0.2.0"`.
+1. Open `http://127.0.0.1:18765/api/health`. The answer shows `"ok":true`, `"name":"hydrallmstudio"` and `"version":"0.2.0"`.
 2. Open the **Backup** tab and press **Back up now**. A new backup appears with the current date, a size and the chat count.
 3. Press **Download**. Your browser saves the JSON file. Open it in a text editor and check that no token or password is inside.
 4. Change a chat title, then press **Restore** on the backup and confirm. The page reloads, the old title is back, and a new backup with reason **Safety backup before restore** is in the list.
 5. Press **Delete** on a test backup and confirm. It leaves the list.
-6. Guard checks: open the app with `http://127.0.0.1:8080`. A request with another `Host` name gets `403`. A `POST` with `Content-Type: text/plain` gets `415`. A call with `-H "Content-Type: application/json"` works.
+6. Guard checks: open the app with `http://127.0.0.1:18765`. A request with another `Host` name gets `403`. A `POST` with `Content-Type: text/plain` gets `415`. A call with `-H "Content-Type: application/json"` works.
 7. Open the **System** tab and confirm the app shows your disks. Start the app once with `HYDRA_DATA_DIR` set to an absolute test folder and confirm that `config.json` and `chats.json` are created there.
 8. If you use a workspace folder, ask the model to list the folder. Confirm the reply shows the tool result and that the file list matches the folder. Delete the workspace selection when you are done.
 
