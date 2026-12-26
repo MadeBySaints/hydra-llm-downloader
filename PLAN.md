@@ -1,10 +1,10 @@
-# HydraLLMStudio: Plan
+# Hydra LLM Studio: Plan
 
 ## Goal
 
 A local app that downloads LLMs from safe sources, enforces bandwidth limits, remembers a download folder per provider, suggests models that fit the machine, and checks that model harnesses can find what was downloaded. It runs on your computer (Windows installer or standalone exe, or Bun) or in Docker with a browser UI on `127.0.0.1:18765`. The repo is meant to become an open source project.
 
-**Version 0.2.0** adds the HydraLLMStudio name, a Windows installer and exe build, a chat tab with per-chat model settings, estimates, scoped workspaces and compaction, the Start llama-server button, an online Ollama library browser, a local model library with space stats and safe deletes, all-disk space details, a local-only request guard, and backup/restore. See [README.md](README.md) and [docs/SETUP.md](docs/SETUP.md).
+**Version 0.2.0** adds the Hydra LLM Studio name, a Windows installer and exe build, a chat tab with per-chat model settings, estimates, scoped workspaces and compaction, the Start llama-server button, an online Ollama library browser, a local model library with space stats and safe deletes, all-disk space details, a local-only request guard, and backup/restore. See [README.md](README.md) and [docs/SETUP.md](docs/SETUP.md).
 
 ## Rules for sources
 

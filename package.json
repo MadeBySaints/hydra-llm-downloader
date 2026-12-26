@@ -2,7 +2,7 @@
   "name": "hydrallmstudio",
   "version": "0.2.0",
   "private": true,
-  "description": "HydraLLMStudio: local app (optional Docker) to download local LLMs, browse model libraries, chat with per-chat settings and workspaces, and back up your data.",
+  "description": "Hydra LLM Studio: local app (optional Docker) to download local LLMs, browse model libraries, chat with per-chat settings and workspaces, and back up your data.",
   "license": "MIT",
   "type": "module",
   "scripts": {

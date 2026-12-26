@@ -451,7 +451,7 @@ function modelsRequest(provider: OnlineProviderId, base: string, key: string | n
   }
   const headers: Record<string, string> = { Accept: "application/json" };
   if (key) headers.Authorization = `Bearer ${key}`;
-  if (provider === "openrouter") headers["X-Title"] = "HydraLLMStudio";
+  if (provider === "openrouter") headers["X-Title"] = "Hydra LLM Studio";
   return { url: `${withV1(base)}/models`, headers };
 }
 
@@ -548,7 +548,7 @@ export async function loadOnlineProvider(
   if (provider === "openrouter") {
     const keyProbe = await fetchProbe(
       `${withV1(url)}/key`,
-      { Accept: "application/json", Authorization: `Bearer ${key}`, "X-Title": "HydraLLMStudio" },
+      { Accept: "application/json", Authorization: `Bearer ${key}`, "X-Title": "Hydra LLM Studio" },
       fetchImpl,
       timeoutMs,
     );

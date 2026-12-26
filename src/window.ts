@@ -153,14 +153,14 @@ export function openAppWindow(url: string, profileDir: string, options: AppWindo
   };
 }
 
-/** True when a JSON body is the health reply of a HydraLLMStudio server. */
+/** True when a JSON body is the health reply of a Hydra LLM Studio server. */
 export function isHydraHealthResponse(body: unknown): boolean {
   if (!body || typeof body !== "object" || Array.isArray(body)) return false;
   const record = body as Record<string, unknown>;
   return record.ok === true && typeof record.name === "string" && record.name.toLowerCase() === "hydrallmstudio";
 }
 
-/** Check whether a HydraLLMStudio server already answers at this base URL. */
+/** Check whether a Hydra LLM Studio server already answers at this base URL. */
 export async function probeExistingInstance(
   baseUrl: string,
   options: { timeoutMs?: number; fetchImpl?: typeof fetch } = {},

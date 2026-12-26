@@ -1,6 +1,6 @@
 # Contracts
 
-This file describes the core contracts of HydraLLMStudio (package `hydrallmstudio`). Keep these contracts stable; add new fields instead of changing existing ones. Section 9 lists the additions in version 0.2.0.
+This file describes the core contracts of Hydra LLM Studio (package `hydrallmstudio`). Keep these contracts stable; add new fields instead of changing existing ones. Section 9 lists the additions in version 0.2.0.
 
 ## 1. Runtime and layout
 
@@ -629,9 +629,9 @@ Backends (`src/chat/backends.ts`):
 - Install: card per tool with installed badge and found path, method rows with a kind badge, **Copy** for commands, **Open download page** for GUI methods, **Run install** with a confirmation dialog, and a live output console polled from `/api/install/jobs/:id`. Output stays after the job ends until **Hide output**. The catalog refreshes when the panel opens and after a job ends, so installed badges update.
 - CSS is at the end of `ui/styles.css` under the M6 header (`.chat-*`, `.inst-*`). Tests: `tests/chat.test.ts` and `tests/install.test.ts`.
 
-## 9. HydraLLMStudio 0.2.0 additions
+## 9. Hydra LLM Studio 0.2.0 additions
 
-Version 0.2.0 renames the app to **HydraLLMStudio** (package `hydrallmstudio`, `APP_NAME = "hydrallmstudio"`, `APP_TITLE = "HydraLLMStudio"`, version `0.2.0` in `src/core/version.ts`). Existing `HYDRA_*` environment variables and the `window.Hydra` UI global stay for compatibility. The default data folder is `./hydrallmstudio-data` from source. The packaged executable uses a per-user data folder (`userDataDir()` in `src/core/config.ts`): `%LOCALAPPDATA%\HydraLLMStudio` on Windows, `~/Library/Application Support/HydraLLMStudio` on macOS, and `$XDG_DATA_HOME/hydrallmstudio` or `~/.local/share/hydrallmstudio` on Linux. `HYDRA_DATA_DIR` overrides both. Where sections above show the old name or default folder, this section wins.
+Version 0.2.0 renames the app to **Hydra LLM Studio** (package `hydrallmstudio`, `APP_NAME = "hydrallmstudio"`, `APP_TITLE = "Hydra LLM Studio"`, version `0.2.0` in `src/core/version.ts`). Existing `HYDRA_*` environment variables and the `window.Hydra` UI global stay for compatibility. The default data folder is `./hydrallmstudio-data` from source. The packaged executable uses a per-user data folder (`userDataDir()` in `src/core/config.ts`): `%LOCALAPPDATA%\HydraLLMStudio` on Windows, `~/Library/Application Support/HydraLLMStudio` on macOS, and `$XDG_DATA_HOME/hydrallmstudio` or `~/.local/share/hydrallmstudio` on Linux. `HYDRA_DATA_DIR` overrides both. Where sections above show the old name or default folder, this section wins.
 
 ### 9.1 Environment variables added in 0.2.0
 
@@ -645,7 +645,7 @@ Version 0.2.0 renames the app to **HydraLLMStudio** (package `hydrallmstudio`, `
 
 `isPackagedExecutable()` returns true when the running file is named `HydraLLMStudio.exe` or `hydrallmstudio`; only then does `getDataDir()` use `userDataDir()`. Source runs, tests and Docker keep their existing defaults.
 
-Single instance (`src/server.ts`, `src/window.ts`): when HydraLLMStudio already runs on the target port, a new start opens (or reopens) the app window at the running server URL and exits 0. It does not start a second server or fail with a port error. If the new start runs with `HYDRA_NO_WINDOW=1` or in Docker, it only prints the running URL and exits without opening a window. A port held by another program still fails normally. In a normally launched instance, closing the app window still shuts it down (`onWindowClosed`), but an early exit of the browser launcher no longer triggers shutdown by mistake.
+Single instance (`src/server.ts`, `src/window.ts`): when Hydra LLM Studio already runs on the target port, a new start opens (or reopens) the app window at the running server URL and exits 0. It does not start a second server or fail with a port error. If the new start runs with `HYDRA_NO_WINDOW=1` or in Docker, it only prints the running URL and exits without opening a window. A port held by another program still fails normally. In a normally launched instance, closing the app window still shuts it down (`onWindowClosed`), but an early exit of the browser launcher no longer triggers shutdown by mistake.
 
 ### 9.2 Request guard (`src/core/request-guard.ts`)
 

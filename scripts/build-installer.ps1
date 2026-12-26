@@ -1,4 +1,4 @@
-# Build the HydraLLMStudio executable and the Windows installer.
+# Build the Hydra LLM Studio executable and the Windows installer.
 #
 # Usage (from the repository root):
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-installer.ps1

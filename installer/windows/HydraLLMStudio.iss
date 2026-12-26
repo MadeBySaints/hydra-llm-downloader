@@ -1,4 +1,4 @@
-; HydraLLMStudio Windows installer (Inno Setup 6).
+; Hydra LLM Studio Windows installer (Inno Setup 6).
 ;
 ; Build the single-file exe first with `bun run build:exe`, then compile this
 ; file with `scripts/build-installer.ps1` or:
@@ -11,10 +11,10 @@
   #define AppVersion "0.2.0"
 #endif
 
-#define AppName "HydraLLMStudio"
+#define AppName "Hydra LLM Studio"
 #define AppExeName "HydraLLMStudio.exe"
-#define AppPublisher "HydraLLMStudio"
-#define AppUrl "https://github.com/MadeBySaints/HydraLLMDownloader"
+#define AppPublisher "Hydra LLM Studio"
+#define AppUrl "https://github.com/MadeBySaints/hydra-llm-studio"
 
 [Setup]
 AppId={{7C3D9E1A-2B5F-4E6D-9A8B-5F1C2D3E4A6B}
@@ -34,7 +34,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\..\dist\installer
-OutputBaseFilename={#AppName}-Setup-{#AppVersion}
+OutputBaseFilename=HydraLLMStudio-Setup-{#AppVersion}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern

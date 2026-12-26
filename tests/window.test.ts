@@ -6,8 +6,8 @@ import {
   shouldNotifyWindowClosed,
 } from "../src/window.ts";
 
-describe("HydraLLMStudio instance probe", () => {
-  test("recognises the HydraLLMStudio health reply only", () => {
+describe("Hydra LLM Studio instance probe", () => {
+  test("recognises the Hydra LLM Studio health reply only", () => {
     expect(isHydraHealthResponse({ ok: true, name: "hydrallmstudio", version: "0.2.0", uptime: 1.5 })).toBe(true);
     expect(isHydraHealthResponse({ ok: true, name: "HydraLLMStudio" })).toBe(true);
     expect(isHydraHealthResponse({ ok: false, name: "hydrallmstudio" })).toBe(false);
@@ -19,7 +19,7 @@ describe("HydraLLMStudio instance probe", () => {
     expect(isHydraHealthResponse([{ ok: true, name: "hydrallmstudio" }])).toBe(false);
   });
 
-  test("probe finds a running HydraLLMStudio server", async () => {
+  test("probe finds a running Hydra LLM Studio server", async () => {
     const server = Bun.serve({
       port: 0,
       hostname: "127.0.0.1",

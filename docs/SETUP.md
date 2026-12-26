@@ -1,10 +1,10 @@
-# HydraLLMStudio Setup Guide
+# Hydra LLM Studio Setup Guide
 
-HydraLLMStudio is a local app for Windows, macOS and Linux. Use it to download local LLMs, browse the online model libraries, manage your model library and disk space, chat with local models using per-chat settings and an optional scoped workspace, start a local llama-server, compact long chats, and back up your data. The app serves its browser UI on `http://127.0.0.1:18765` and is reachable only from your computer.
+Hydra LLM Studio is a local app for Windows, macOS and Linux. Use it to download local LLMs, browse the online model libraries, manage your model library and disk space, chat with local models using per-chat settings and an optional scoped workspace, start a local llama-server, compact long chats, and back up your data. The app serves its browser UI on `http://127.0.0.1:18765` and is reachable only from your computer.
 
 This guide has four chapters. Each chapter is also a separate file in `docs/setup/`.
 
-- [1. Install and start HydraLLMStudio](#1-install-and-start-hydrallmstudio)
+- [1. Install and start Hydra LLM Studio](#1-install-and-start-hydrallmstudio)
 - [2. Models, libraries and disk space](#2-models-libraries-and-disk-space)
 - [3. Chat, settings, workspaces and llama-server](#3-chat-settings-workspaces-and-llama-server)
 - [4. Backups, security and troubleshooting](#4-backups-security-and-troubleshooting)
@@ -13,9 +13,9 @@ Quick links: [README](../README.md) | [Security](../SECURITY.md) | [API contract
 
 ---
 
-# 1. Install and start HydraLLMStudio
+# 1. Install and start Hydra LLM Studio
 
-HydraLLMStudio is a local app. It downloads local language models, shows your model library and lets you chat with models on your own computer. The app starts a small web server on `127.0.0.1` and serves its user interface in your browser. It has no login. Only your local user can open it.
+Hydra LLM Studio is a local app. It downloads local language models, shows your model library and lets you chat with models on your own computer. The app starts a small web server on `127.0.0.1` and serves its user interface in your browser. It has no login. Only your local user can open it.
 
 This chapter shows how to install the app, how to start it and where it keeps your data.
 
@@ -38,7 +38,7 @@ You can use more than one method on the same computer. Each copy uses its own da
 - **Docker:** Docker Engine or Docker Desktop with Compose v2.
 - **Browser:** a current version of Chrome, Edge, Firefox or Safari. JavaScript must be on.
 - **Disk space:** models need several gigabytes or more. The app itself needs much less.
-- **GPU:** you do not need a GPU to run HydraLLMStudio. The app only talks to local model servers. Ollama and llama.cpp use your GPU when they are installed with GPU support.
+- **GPU:** you do not need a GPU to run Hydra LLM Studio. The app only talks to local model servers. Ollama and llama.cpp use your GPU when they are installed with GPU support.
 
 The app listens on `127.0.0.1` by default. Keep it that way. Do not publish it to the internet.
 
@@ -48,24 +48,24 @@ The app listens on `127.0.0.1` by default. Keep it that way. Do not publish it t
 2. Follow the wizard. The installer is per-user. It does not ask for administrator rights.
 3. Optional: tick **Create a desktop icon** on the tasks page.
 4. Press **Install**. The setup copies the app and the docs.
-5. Leave **Launch HydraLLMStudio** ticked to start the app when the setup ends.
+5. Leave **Launch Hydra LLM Studio** ticked to start the app when the setup ends.
 
-The default install folder is `%LOCALAPPDATA%\Programs\HydraLLMStudio`. The setup adds a Start Menu entry for **HydraLLMStudio**.
+The default install folder is `%LOCALAPPDATA%\Programs\Hydra LLM Studio`. The setup adds a Start Menu entry for **Hydra LLM Studio**.
 
 The app keeps your data outside the install folder, in a per-user data folder: `%LOCALAPPDATA%\HydraLLMStudio` on Windows, `~/Library/Application Support/HydraLLMStudio` on macOS and `~/.local/share/hydrallmstudio` on Linux (or `$XDG_DATA_HOME/hydrallmstudio` when `XDG_DATA_HOME` is set). Updates and uninstall do not touch it. Set `HYDRA_DATA_DIR` to an absolute path to use a different folder.
 
 A console window opens when the app starts, and the app opens in its own window. The console shows lines like:
 
 ```text
-HydraLLMStudio v0.2.0 listening on http://127.0.0.1:18765
-HydraLLMStudio opened in its own window (Microsoft Edge). Close the window to quit.
+Hydra LLM Studio v0.2.0 listening on http://127.0.0.1:18765
+Hydra LLM Studio opened in its own window (Microsoft Edge). Close the window to quit.
 ```
 
 Keep the console window open while you use the app. Close the app window or press `Ctrl+C` to stop the app. The app window uses Microsoft Edge or Google Chrome in app mode, with no browser tabs or address bar. If neither browser is found, it opens in your default browser. Set `HYDRA_NO_WINDOW=1` to skip the window and use a browser yourself.
 
-If HydraLLMStudio is already running, start it again to open (or reopen) its app window at the running address. The second start exits and does not start a second copy. If the second start runs with `HYDRA_NO_WINDOW=1` or in Docker, it only prints the running URL and exits without opening a window. An early exit of the browser launcher does not stop the server by mistake. Closing the app window of a normally started app quits it.
+If Hydra LLM Studio is already running, start it again to open (or reopen) its app window at the running address. The second start exits and does not start a second copy. If the second start runs with `HYDRA_NO_WINDOW=1` or in Docker, it only prints the running URL and exits without opening a window. An early exit of the browser launcher does not stop the server by mistake. Closing the app window of a normally started app quits it.
 
-**Uninstall:** open **Settings → Apps → Installed apps**, select **HydraLLMStudio** and press **Uninstall**. You can also run `unins000.exe` in the install folder. The uninstaller removes the app files and shortcuts. It does not remove your data folder in `%LOCALAPPDATA%\HydraLLMStudio`. Back up your data first if you plan to delete the app completely. See [4. Backup, security and troubleshooting](#4-backups-security-and-troubleshooting).
+**Uninstall:** open **Settings → Apps → Installed apps**, select **Hydra LLM Studio** and press **Uninstall**. You can also run `unins000.exe` in the install folder. The uninstaller removes the app files and shortcuts. It does not remove your data folder in `%LOCALAPPDATA%\HydraLLMStudio`. Back up your data first if you plan to delete the app completely. See [4. Backup, security and troubleshooting](#4-backups-security-and-troubleshooting).
 
 **Silent install (optional):** run the setup file with `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART`. Add `/DIR="D:\Apps\HydraLLMStudio"` to pick another folder. The launch step is skipped in silent mode.
 
@@ -75,7 +75,7 @@ The build makes one executable with the UI files inside:
 
 ```text
 dist/
-  HydraLLMStudio.exe   (or HydraLLMStudio on macOS and Linux)
+  HydraLLMStudio.exe   (or Hydra LLM Studio on macOS and Linux)
   README.md, SETUP.md, SECURITY.md, LICENSE   optional docs
 ```
 
@@ -96,7 +96,7 @@ To use the portable copy:
 
 The portable exe also keeps its data in the per-user data folder (see section 1.3), not in the folder you extracted it to. Set `HYDRA_DATA_DIR` to an absolute path to keep data beside the exe instead.
 
-The UI files are embedded in the exe, so the exe runs on its own. HydraLLMStudio opens in its own window with Microsoft Edge or Google Chrome in app mode, with no browser tabs or address bar. Set `HYDRA_NO_WINDOW=1` to skip the window, or `HYDRA_UI_DIR` to load UI files from a folder (for development). Start the exe again while HydraLLMStudio is running to reopen its app window; it does not start a second copy.
+The UI files are embedded in the exe, so the exe runs on its own. Hydra LLM Studio opens in its own window with Microsoft Edge or Google Chrome in app mode, with no browser tabs or address bar. Set `HYDRA_NO_WINDOW=1` to skip the window, or `HYDRA_UI_DIR` to load UI files from a folder (for development). Start the exe again while Hydra LLM Studio is running to reopen its app window; it does not start a second copy.
 
 ## 1.5 Run from source
 
@@ -255,7 +255,7 @@ You can change these settings for a direct run (exe or source):
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `PORT` | `18765` | Port for the browser UI. If HydraLLMStudio already uses it, a second start reopens the app window instead. If another program uses it, pick another free port |
+| `PORT` | `18765` | Port for the browser UI. If Hydra LLM Studio already uses it, a second start reopens the app window instead. If another program uses it, pick another free port |
 | `HOST` | `127.0.0.1` | Listen address. Keep the default for local-only use |
 | `HYDRA_DATA_DIR` | `./hydrallmstudio-data` from source; `%LOCALAPPDATA%\HydraLLMStudio` for the exe | Folder for settings, chats, backups and model folders |
 | `HYDRA_UI_DIR` | empty | Optional folder with custom UI files. Otherwise the exe uses the UI embedded in it (or `ui/` from source) |
@@ -284,7 +284,7 @@ HydraLLMStudio.exe
 PORT=18766 HYDRA_DATA_DIR=/home/you/hydrallmstudio-data ./HydraLLMStudio
 ```
 
-In a batch file or shortcut, set the variables before the exe starts. Environment variables set in one terminal window apply only to that window. A Start Menu or Desktop shortcut starts the exe the same way: if HydraLLMStudio is already running, the shortcut opens its app window instead of a second copy.
+In a batch file or shortcut, set the variables before the exe starts. Environment variables set in one terminal window apply only to that window. A Start Menu or Desktop shortcut starts the exe the same way: if Hydra LLM Studio is already running, the shortcut opens its app window instead of a second copy.
 
 Use an absolute path for `HYDRA_DATA_DIR` in scripts and shortcuts. Without it, the packaged exe uses the per-user data folder (`%LOCALAPPDATA%\HydraLLMStudio` on Windows), and `bun run start` uses `./hydrallmstudio-data` under the folder where you ran the command.
 
@@ -307,8 +307,8 @@ Where the operating system supports file permissions, the app creates the data f
 
 ## 1.9 Check it works
 
-1. Look at the console window. It must show `HydraLLMStudio v0.2.0 listening on http://127.0.0.1:18765` (or your chosen port).
-2. Open <http://127.0.0.1:18765>. The page title shows **HydraLLMStudio**. The main tabs are: Chat, Models, Online, Library, Downloads, Folders, Install, System and Backup.
+1. Look at the console window. It must show `Hydra LLM Studio v0.2.0 listening on http://127.0.0.1:18765` (or your chosen port).
+2. Open <http://127.0.0.1:18765>. The page title shows **Hydra LLM Studio**. The main tabs are: Chat, Models, Online, Library, Downloads, Folders, Install, System and Backup.
 3. Open <http://127.0.0.1:18765/api/health> in the browser, or run:
 
    ```bash
@@ -322,7 +322,7 @@ Where the operating system supports file permissions, the app creates the data f
    ```
 
 4. If the page does not load, check that the app is still running and that the port is free.
-5. If HydraLLMStudio is already running on port `18765`, start it again to reopen its app window. If another program uses port `18765`, start the app with another port (for example `PORT=18766`), then open `http://127.0.0.1:18766`.
+5. If Hydra LLM Studio is already running on port `18765`, start it again to reopen its app window. If another program uses port `18765`, start the app with another port (for example `PORT=18766`), then open `http://127.0.0.1:18766`.
 6. In Docker, run `docker compose ps`. The `hydra` service must show `healthy`.
 
 ## 1.10 Next steps
@@ -335,7 +335,7 @@ Where the operating system supports file permissions, the app creates the data f
 
 # 2. Models, libraries and disk space
 
-HydraLLMStudio helps you find models, download them, see what is on your disks, and remove models you no longer need.
+Hydra LLM Studio helps you find models, download them, see what is on your disks, and remove models you no longer need.
 
 This chapter covers:
 
@@ -435,7 +435,7 @@ Ollama has no public search API. The app reads the public pages on ollama.com in
 
 Use the **Installed only** switch and the capability filter to narrow large lists. The **Ollama library** source in the **Models** tab also lists sizes and starts pulls from the card.
 
-A pull runs through your Ollama server. The model must be reachable. HydraLLMStudio does not download Ollama models by itself.
+A pull runs through your Ollama server. The model must be reachable. Hydra LLM Studio does not download Ollama models by itself.
 
 The Ollama library needs an internet connection. If ollama.com cannot be reached, the tab shows an error with a **Try again** button.
 
@@ -507,7 +507,7 @@ The app lists every disk or volume it can see:
 - Free space and total space.
 - Used space and used percent.
 
-The volume that holds your data folder has a **holds data folder** badge. Use it to see where HydraLLMStudio saves chats, settings and backups.
+The volume that holds your data folder has a **holds data folder** badge. Use it to see where Hydra LLM Studio saves chats, settings and backups.
 
 How the disks are found:
 
@@ -758,7 +758,7 @@ The **Start llama-server** button in the model row opens the **Managed llama-ser
    - Context size: whole number from 512 to 1048576. It is pre-filled from the current chat's **Context size** setting.
 4. Press **Start llama-server**. The status badge goes from **Starting…** to **Running**, or to **Failed**.
 5. When it is running, the app saves the chat server URL `http://127.0.0.1:<port>`, refreshes the model list and shows a message. Pick the model in the **Model** row and chat.
-6. Press **Stop llama-server** to stop it. Closing HydraLLMStudio also stops a managed server. A server you started yourself in a terminal is not stopped by the app.
+6. Press **Stop llama-server** to stop it. Closing Hydra LLM Studio also stops a managed server. A server you started yourself in a terminal is not stopped by the app.
 
 How the app starts the model:
 
@@ -836,7 +836,7 @@ This chapter covers backups, who can reach the app, all settings and environment
 
 ## 4.1 Back up your data
 
-HydraLLMStudio saves your chats and settings in the **data folder**. Use the **Backup** tab to keep safe copies.
+Hydra LLM Studio saves your chats and settings in the **data folder**. Use the **Backup** tab to keep safe copies.
 
 ### What a backup holds
 
@@ -896,7 +896,7 @@ Make a backup before you:
 
 - Compact a long chat. Compaction replaces older messages with a summary.
 - Change folders or restore another backup.
-- Update or reinstall HydraLLMStudio.
+- Update or reinstall Hydra LLM Studio.
 - Let a model work in a workspace folder with write access.
 
 ### Where backups live
@@ -916,7 +916,7 @@ Set `HYDRA_DATA_DIR` to an absolute path if you want your data in a fixed place,
 
 ## 4.2 Local-only access
 
-HydraLLMStudio is a local app. It has **no login and no user accounts**. It is built to be used by the person who runs it on their own computer.
+Hydra LLM Studio is a local app. It has **no login and no user accounts**. It is built to be used by the person who runs it on their own computer.
 
 ### Network binding
 
@@ -1032,7 +1032,7 @@ Use this table to find and fix common problems.
 
 | Problem | What to check and do |
 |---|---|
-| **Port 18765 is already in use** | If HydraLLMStudio already runs on the port, start HydraLLMStudio again to reopen its app window. If the second start has `HYDRA_NO_WINDOW=1` set, it only prints the running URL; open that URL in a browser. If another program holds the port, start with another port: `PORT=18766` for the exe or source, or `HYDRA_PORT=18766` in `.env` for Compose. Open `http://127.0.0.1:18766`. |
+| **Port 18765 is already in use** | If Hydra LLM Studio already runs on the port, start Hydra LLM Studio again to reopen its app window. If the second start has `HYDRA_NO_WINDOW=1` set, it only prints the running URL; open that URL in a browser. If another program holds the port, start with another port: `PORT=18766` for the exe or source, or `HYDRA_PORT=18766` in `.env` for Compose. Open `http://127.0.0.1:18766`. |
 | **Ollama is not reachable** | Start Ollama (`ollama serve` or the desktop app). Test `http://127.0.0.1:11434/api/tags`. Set `HYDRA_OLLAMA_URL` if Ollama is elsewhere. In Docker, use `--profile ollama` or set `HYDRA_OLLAMA_URL=http://host.docker.internal:11434` and start host Ollama with `OLLAMA_HOST=0.0.0.0:11434`. |
 | **No models in the Chat picker** | Ollama needs a chat model; embedding-only models are hidden. Pull one in Library or Models. For the llama.cpp group, start a server with a model loaded, or press **Start llama-server** with a GGUF model from Library. Then press **Refresh models**. |
 | **Start llama-server says the binary was not found** | Install llama.cpp (Install tab or official builds). Enter the full path under Chat → Server → llama-server binary path, or set `HYDRA_LLAMA_SERVER_BIN`. The app looks for `llama-server`, then `llama`, in `PATH`, then in known folders. On Windows: `%LOCALAPPDATA%\Microsoft\WinGet\Links`, `~/.local/bin` and `~/.llama-app`. On macOS and Linux: `~/.local/bin`, `~/.llama-app`, `/usr/local/bin`, `/opt/homebrew/bin` and `/usr/bin`. |
@@ -1041,11 +1041,11 @@ Use this table to find and fix common problems.
 | **This chat is already getting a reply (409)** | One reply or compaction runs at a time for each chat. Wait, or press **Stop**. You can still use other chats while this one is busy. |
 | **Older messages are dropped or the context is full** | Each chat keeps a token budget set by **Context size**. The app keeps the newest messages that fit and drops older ones first. Raise **Context size** in Chat settings or press **Compact** to replace older messages with a summary. The slider shows a usage estimate before you save. |
 | **Compact fails** | The chat needs a model, and at least one message more than the number of recent messages to keep (with the default 2, you need at least 3 messages). The model must be reachable. If the model returns an empty summary, try again. A chat that is already busy returns 409. |
-| **Workspace folder is rejected** | Pick an existing folder with **Choose folder**. The path must be absolute and must not contain `..`. The user that runs HydraLLMStudio must be able to read and write it. If the folder is deleted later, tools turn off for that chat until you pick a valid folder or clear the workspace. |
+| **Workspace folder is rejected** | Pick an existing folder with **Choose folder**. The path must be absolute and must not contain `..`. The user that runs Hydra LLM Studio must be able to read and write it. If the folder is deleted later, tools turn off for that chat until you pick a valid folder or clear the workspace. |
 | **A workspace tool failed** | Open the reply's tool line. Errors such as `Path leaves the workspace folder`, `File is too large` or `File not found` are returned to the model and shown in the chat. Paths must be relative to the workspace, reads are limited to 64 KB and writes to 128 KB. |
 | **Ollama library tab does not load** | This tab reads public pages on `ollama.com` and needs internet access. If the site is blocked, offline or changed its page layout, the tab shows an error. Try again later. You can still pull a model from the Ollama library source in Models or from the Ollama tab, or use the local models in Library. |
 | **Restore did not bring back a token or a model** | Tokens are stripped from backups on purpose. Enter Hugging Face and ModelScope tokens again in Models. Model files, Ollama models and workspace folder contents are never in a backup, so download or copy them separately. |
-| **A backup shows as Unreadable** | The file is not valid JSON, is not a HydraLLMStudio backup, is incomplete, or comes from a newer version. Restore refuses it. Use another backup or the safety backup. |
+| **A backup shows as Unreadable** | The file is not valid JSON, is not a Hydra LLM Studio backup, is incomplete, or comes from a newer version. Restore refuses it. Use another backup or the safety backup. |
 | **Errors 403: localhost only** | Open `http://127.0.0.1:18765` or `http://localhost:18765`. Do not use a LAN IP or machine name. If you use a reverse proxy or VPN, add its exact host name to `HYDRA_ALLOWED_HOSTS` and use that same name in the browser. Do not mix `localhost` and `127.0.0.1`. |
 | **Errors 403: cross-site requests are not allowed** | Open the app from its own address. Do not embed it in another page or frame. A proxy must keep the `Host` header and send a matching `Origin`. Browser extensions that rewrite headers can cause this. |
 | **Error 415: Content-Type must be application/json** | Custom scripts and `curl` calls that send a body must add `-H "Content-Type: application/json"`. The built-in UI does this for you. Requests without a body do not need the header. |

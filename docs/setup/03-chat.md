@@ -180,7 +180,7 @@ The **Start llama-server** button in the model row opens the **Managed llama-ser
    - Context size: whole number from 512 to 1048576. It is pre-filled from the current chat's **Context size** setting.
 4. Press **Start llama-server**. The status badge goes from **Starting…** to **Running**, or to **Failed**.
 5. When it is running, the app saves the chat server URL `http://127.0.0.1:<port>`, refreshes the model list and shows a message. Pick the model in the **Model** row and chat.
-6. Press **Stop llama-server** to stop it. Closing HydraLLMStudio also stops a managed server. A server you started yourself in a terminal is not stopped by the app.
+6. Press **Stop llama-server** to stop it. Closing Hydra LLM Studio also stops a managed server. A server you started yourself in a terminal is not stopped by the app.
 
 How the app starts the model:
 

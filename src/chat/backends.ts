@@ -863,7 +863,7 @@ export async function streamChatRound(
     };
     if (provider === "openrouter") {
       headers["HTTP-Referer"] = "http://localhost";
-      headers["X-Title"] = "HydraLLMStudio";
+      headers["X-Title"] = "Hydra LLM Studio";
     }
     return streamOpenAiRound({
       url: openAiEndpoint(base, "chat/completions"),

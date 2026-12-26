@@ -1,10 +1,10 @@
-# HydraLLMStudio
+# Hydra LLM Studio
 
-HydraLLMStudio (package name `hydrallmstudio`) is a local app to download local LLMs, browse online model libraries, manage your model library and disk space, chat with local or online models using your own API keys, detect model APIs already running on your computer, start a local llama-server, compact long chats, back up your data, and install local model tools.
+Hydra LLM Studio (package name `hydrallmstudio`) is a local app to download local LLMs, browse online model libraries, manage your model library and disk space, chat with local or online models using your own API keys, detect model APIs already running on your computer, start a local llama-server, compact long chats, back up your data, and install local model tools.
 
 Run it on your own computer with the Windows installer or standalone exe, from source with Bun, or in Docker. The browser UI is served on `127.0.0.1:18765` and only your local user can reach it.
 
-> **Status: version 0.2.0.** All features below are ready. For step-by-step instructions, read the **[HydraLLMStudio Setup Guide](docs/SETUP.md)**.
+> **Status: version 0.2.0.** All features below are ready. For step-by-step instructions, read the **[Hydra LLM Studio Setup Guide](docs/SETUP.md)**.
 
 ## Features
 
@@ -19,7 +19,7 @@ Run it on your own computer with the Windows installer or standalone exe, from s
 - **Online tab with smart detection.** **Detect** finds local APIs that answer right now (Ollama, llama.cpp, LM Studio, Jan, vLLM, FreeLLMAPI) with a model count and one-click **Use in Chat**. Provider cards take an API key and show a masked saved key, model browser (search, **Free only**, feature filter, context sort), and a **Use in Chat** button on every model. The **Tools** section installs or updates **Claude Code**, **Codex CLI** and **FreeLLMAPI** through the fixed install catalog; keys stay on this computer and are never shown in full.
 - **Per-chat model settings.** Each chat has its own system prompt, temperature, top P, top K, max tokens, context size, seed and max tool steps. A new chat uses defaults; you can change settings before the first message. **Context size** and **Max tool steps** are sliders that show estimates before you save: current chat tokens and percent full for the chosen context, and the tool rounds with a rough token estimate.
 - **Optional scoped workspace per chat.** Give a chat a folder. The model can then use three server-side tools: `workspace_list`, `workspace_read` (text up to 64 KB) and `workspace_write` (up to 128 KB, creates folders). Paths must be relative, absolute paths and `..` are refused, symlinks that leave the folder are refused, and stops at the chat's **Max tool steps**. Without a workspace, no tools are sent.
-- **Start llama-server button.** Pick a GGUF model from your library, port and context size, then press **Start llama-server**. HydraLLMStudio finds `llama-server` or the newer `llama` command (`HYDRA_LLAMA_SERVER_BIN`, a saved path, `PATH`, or common install folders), runs it with a fixed argument list (`llama-server -m <model> --host 127.0.0.1 --port <port> -c <context>`, or `llama serve ...`), waits until `/v1/models` answers, and points the chat's server URL at it. One managed server at a time; it stops when the app closes.
+- **Start llama-server button.** Pick a GGUF model from your library, port and context size, then press **Start llama-server**. Hydra LLM Studio finds `llama-server` or the newer `llama` command (`HYDRA_LLAMA_SERVER_BIN`, a saved path, `PATH`, or common install folders), runs it with a fixed argument list (`llama-server -m <model> --host 127.0.0.1 --port <port> -c <context>`, or `llama serve ...`), waits until `/v1/models` answers, and points the chat's server URL at it. One managed server at a time; it stops when the app closes.
 - **Compact long chats.** **Compact** asks the chat's model to summarize older messages and replaces them with one **Chat summary** message, keeping the last 2 messages. The next messages send the summary instead of the old history.
 - **Backups.** The **Backup** tab saves chats and settings to JSON files in `<data folder>/backups/` (newest 20 kept). Download a backup, restore it (a safety backup of current data is made first), or delete it. Model files are not copied and saved tokens, passwords and API keys are stripped on purpose; enter them again after a restore.
 - **Model suggestions.** **Models** starts with suggested models scored against usable memory (GPU VRAM when a usable GPU is present, else RAM) and free disk, labelled Great, Fits, Tight or Too large. The browser uses the same memory and disk values for **Fits this PC**.
@@ -38,11 +38,11 @@ bun install
 bun run build:installer
 ```
 
-This creates `dist\installer\HydraLLMStudio-Setup-0.2.0.exe`. Run it to install for your user (no admin rights, Start Menu shortcut, optional Desktop shortcut) and launch HydraLLMStudio.
+This creates `dist\installer\HydraLLMStudio-Setup-0.2.0.exe`. Run it to install for your user (no admin rights, Start Menu shortcut, optional Desktop shortcut) and launch Hydra LLM Studio.
 
 - Installer script: `installer/windows/HydraLLMStudio.iss`. Run `bun run build:installer` or `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-installer.ps1`. It builds the single-file exe, copies the docs, and compiles the installer. Without Inno Setup it writes `dist\installer\HydraLLMStudio-0.2.0-win-x64-portable.zip` instead and prints how to get Inno Setup.
 - Exe only: `bun run build:exe` writes `dist/HydraLLMStudio.exe` (or `dist/HydraLLMStudio` on macOS/Linux) with the UI embedded. The exe runs on its own; no `ui` folder is needed. It opens in its own app window, or in your default browser when Edge and Chrome are not found.
-- After install, the app opens in its own window and listens on <http://127.0.0.1:18765>. Start HydraLLMStudio again while it is running to reopen its app window; it does not start a second copy. The app keeps your data outside the install folder, in a per-user folder: `%LOCALAPPDATA%\HydraLLMStudio` on Windows (`~/Library/Application Support/HydraLLMStudio` on macOS, `~/.local/share/hydrallmstudio` on Linux). Set `HYDRA_DATA_DIR` to an absolute path if you want your data elsewhere.
+- After install, the app opens in its own window and listens on <http://127.0.0.1:18765>. Start Hydra LLM Studio again while it is running to reopen its app window; it does not start a second copy. The app keeps your data outside the install folder, in a per-user folder: `%LOCALAPPDATA%\HydraLLMStudio` on Windows (`~/Library/Application Support/HydraLLMStudio` on macOS, `~/.local/share/hydrallmstudio` on Linux). Set `HYDRA_DATA_DIR` to an absolute path if you want your data elsewhere.
 
 The installer and exe are not code-signed yet. Windows SmartScreen may ask you to confirm.
 
@@ -55,7 +55,7 @@ bun install
 bun run start
 ```
 
-The app opens in its own window and listens on <http://127.0.0.1:18765>. Set `HYDRA_NO_WINDOW=1` to skip the window and open the address in a browser yourself. If HydraLLMStudio is already running on the port, start it again to open (or reopen) its app window at the running address and exit; it does not start a second copy. If you start the second copy with `HYDRA_NO_WINDOW=1` or in Docker, it only prints the running URL and exits. If another program holds port 18765, start with `PORT=18766 bun run start`. Close the app window or press Ctrl+C to stop. Server messages and errors print in the console.
+The app opens in its own window and listens on <http://127.0.0.1:18765>. Set `HYDRA_NO_WINDOW=1` to skip the window and open the address in a browser yourself. If Hydra LLM Studio is already running on the port, start it again to open (or reopen) its app window at the running address and exit; it does not start a second copy. If you start the second copy with `HYDRA_NO_WINDOW=1` or in Docker, it only prints the running URL and exits. If another program holds port 18765, start with `PORT=18766 bun run start`. Close the app window or press Ctrl+C to stop. Server messages and errors print in the console.
 
 The app runs on your machine and serves the browser UI itself. It can see files anywhere: the folder picker can open any drive or folder. Downloads, harness checks and host commands use real paths. It reads your real RAM, CPU, GPU and disks. Ollama is found at `http://127.0.0.1:11434` unless you set `HYDRA_OLLAMA_URL`. Chat looks for an OpenAI-compatible server at `http://127.0.0.1:8081` unless you change it under **Chat → Server** or set `HYDRA_LLAMACPP_URL`. Online APIs use the official endpoints unless a test or local mirror sets `HYDRA_OPENROUTER_URL`, `HYDRA_FREELLMAPI_URL`, `HYDRA_ANTHROPIC_URL` or `HYDRA_OPENAI_URL`.
 
@@ -231,9 +231,9 @@ Press **Start llama-server** in the model row to open the **Managed llama-server
 1. Pick a GGUF model from your local library (vision projector files are left out).
 2. Pick the **Port** (1024–65535; prefilled from the saved local URL or 8081) and **Context size** (512–1048576; prefilled from the chat's context setting).
 3. Press **Start llama-server**. The status badge shows **Starting…**, then **Running** or **Failed**. The panel shows the binary path, the last 4,000 characters of output (color codes removed), and errors.
-4. When running, the saved chat URL becomes `http://127.0.0.1:<port>`, the model list refreshes, and you can pick the model in the **Model** row. Press **Stop llama-server** to stop it. Closing HydraLLMStudio stops a managed server; a server you started yourself is not stopped.
+4. When running, the saved chat URL becomes `http://127.0.0.1:<port>`, the model list refreshes, and you can pick the model in the **Model** row. Press **Stop llama-server** to stop it. Closing Hydra LLM Studio stops a managed server; a server you started yourself is not stopped.
 
-HydraLLMStudio runs a fixed argument list without a shell: `llama-server -m <model path> --host 127.0.0.1 --port <port> -c <context>`, or with the newer `llama` command `llama serve -m <model path> --host 127.0.0.1 --port <port> -c <context>`. It polls `http://127.0.0.1:<port>/v1/models` for up to 30 seconds. One managed server runs at a time. The binary is found in this order: `HYDRA_LLAMA_SERVER_BIN`, the saved **llama-server binary path** under Server, `llama-server` then `llama` on `PATH`, then known install folders (`%LOCALAPPDATA%\Microsoft\WinGet\Links`, `~/.local/bin`, `~/.llama-app` on Windows; `~/.local/bin`, `~/.llama-app`, `/usr/local/bin`, `/opt/homebrew/bin`, `/usr/bin` on macOS/Linux). In Docker the image has no llama-server, so run it on your computer or set a reachable URL.
+Hydra LLM Studio runs a fixed argument list without a shell: `llama-server -m <model path> --host 127.0.0.1 --port <port> -c <context>`, or with the newer `llama` command `llama serve -m <model path> --host 127.0.0.1 --port <port> -c <context>`. It polls `http://127.0.0.1:<port>/v1/models` for up to 30 seconds. One managed server runs at a time. The binary is found in this order: `HYDRA_LLAMA_SERVER_BIN`, the saved **llama-server binary path** under Server, `llama-server` then `llama` on `PATH`, then known install folders (`%LOCALAPPDATA%\Microsoft\WinGet\Links`, `~/.local/bin`, `~/.llama-app` on Windows; `~/.local/bin`, `~/.llama-app`, `/usr/local/bin`, `/opt/homebrew/bin`, `/usr/bin` on macOS/Linux). In Docker the image has no llama-server, so run it on your computer or set a reachable URL.
 
 ## Installing tools
 
@@ -243,7 +243,7 @@ Open the **Install** tab. Each card shows whether the tool is installed and wher
 - **Command line** shows the install command with a **Copy** button. On Windows the PowerShell methods also have **Run install**.
 - **winget** (Windows only) installs with package IDs `Ollama.Ollama`, `ggml.llamacpp`, `ElementLabs.LMStudio`, `Jan.Jan`.
 
-**Run install** asks for confirmation, starts the fixed command, shows its output under the card, and keeps the output when the job ends. HydraLLMStudio allows one running install per tool. The browser never sends command text.
+**Run install** asks for confirmation, starts the fixed command, shows its output under the card, and keeps the output when the job ends. Hydra LLM Studio allows one running install per tool. The browser never sends command text.
 
 - Ollama: on Windows, winget and the PowerShell script install for your user; winget may show a UAC prompt. On macOS and Linux the shell script can ask for your password, so it is copy-only.
 - llama.cpp: on Windows use winget (Vulkan build for NVIDIA, AMD and Intel GPUs) or the llama.app PowerShell installer. On macOS and Linux the llama.app script installs to `~/.local/bin` without admin rights; Homebrew is copy-only.
@@ -302,7 +302,7 @@ Provider folders, bandwidth limits, priority rate, parallel download count, save
 
 ## System awareness
 
-When you run the app directly on your computer, it reads the real CPU, memory, GPU and all disks. In Docker, a container sees only part of the machine. HydraLLMStudio handles this in two ways:
+When you run the app directly on your computer, it reads the real CPU, memory, GPU and all disks. In Docker, a container sees only part of the machine. Hydra LLM Studio handles this in two ways:
 
 1. **Measured values.** CPU count and memory respect container limits (cgroups). Disk cards use the mounted data volume and any other visible volumes. An NVIDIA GPU is detected only when the container is given one (`nvidia-smi`), for example with Docker Desktop's GPU support or the NVIDIA Container Toolkit.
 2. **Manual details.** In the **System** tab, turn on **Use manual details** and enter GPU name, VRAM, GPU backend (CUDA, ROCm, Metal, Vulkan, CPU), host RAM and host OS. Manual values replace the measured ones, are marked *manual* in the UI, and drive model suggestions. They do not change disk measurements.

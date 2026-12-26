@@ -207,10 +207,10 @@ function readBackup(nameInput: unknown): { name: string; path: string; payload: 
   }
   const record = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
   if (!record || record.format !== BACKUP_FORMAT) {
-    throw new BackupError("This file is not a HydraLLMStudio backup.", 400);
+    throw new BackupError("This file is not a Hydra LLM Studio backup.", 400);
   }
   if (typeof record.version !== "number" || record.version > BACKUP_VERSION) {
-    throw new BackupError("This backup was made by a newer version of HydraLLMStudio.", 400);
+    throw new BackupError("This backup was made by a newer version of Hydra LLM Studio.", 400);
   }
   if (!Array.isArray(record.chats) || !record.config || typeof record.config !== "object" || Array.isArray(record.config)) {
     throw new BackupError("This backup is incomplete: settings or chats are missing.", 400);

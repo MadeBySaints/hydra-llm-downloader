@@ -94,7 +94,7 @@ async function api(path, options = {}) {
   try {
     response = await fetch(path, init);
   } catch {
-    throw new Error("Could not reach the HydraLLMStudio server. Is it still running?");
+    throw new Error("Could not reach the Hydra LLM Studio server. Is it still running?");
   }
 
   const text = await response.text();
@@ -187,7 +187,7 @@ function activatePanel(id, { updateHash = true, scroll = true } = {}) {
   }
   if (activeButton) {
     const label = activeButton.textContent.trim() || panelId;
-    document.title = `HydraLLMStudio — ${label}`;
+    document.title = `Hydra LLM Studio — ${label}`;
     activeButton.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
   if (scroll) {

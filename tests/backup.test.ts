@@ -172,7 +172,7 @@ describe("backups", () => {
       wrongFormat = error;
     }
     expect(wrongFormat).toBeInstanceOf(BackupError);
-    expect((wrongFormat as BackupError).message).toContain("not a HydraLLMStudio backup");
+    expect((wrongFormat as BackupError).message).toContain("not a Hydra LLM Studio backup");
 
     const newer = "backup-newer.json";
     writeFileSync(

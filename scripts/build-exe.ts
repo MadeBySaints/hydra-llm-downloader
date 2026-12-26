@@ -1,5 +1,5 @@
 /**
- * Build the standalone, single-file HydraLLMStudio executable with Bun. The
+ * Build the standalone, single-file Hydra LLM Studio executable with Bun. The
  * UI files (ui/) are embedded inside the executable, so it runs on its own
  * with no ui folder beside it. It opens in its own app window (Edge or
  * Chrome) when one is available.

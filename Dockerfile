@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# HydraLLMStudio: one image with the Bun server and the browser UI.
+# Hydra LLM Studio: one image with the Bun server and the browser UI.
 ARG BUN_IMAGE=oven/bun:1.4-alpine
 
 # ---- Stage 1: typecheck and bundle check --------------------------------------

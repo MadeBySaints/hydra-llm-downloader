@@ -94,7 +94,7 @@ export function normalizeFolderPath(input: string): string {
   return out;
 }
 
-/** True when the running file is the packaged HydraLLMStudio exe/binary. */
+/** True when the running file is the packaged Hydra LLM Studio exe/binary. */
 export function isPackagedExecutable(execPath: string = process.execPath): boolean {
   const base = String(execPath || "").replace(/\\/g, "/").split("/").pop()?.toLowerCase() ?? "";
   return base === "hydrallmstudio.exe" || base === "hydrallmstudio";

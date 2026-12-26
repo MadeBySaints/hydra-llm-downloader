@@ -275,7 +275,7 @@ export async function mount(root, hydra) {
               <button type="button" class="btn btn-danger btn-small" id="chat-llama-stop" hidden>Stop llama-server</button>
             </div>
           </div>
-          <p class="muted small chat-llama-help">HydraLLMStudio starts <code>llama-server -m &lt;model&gt; --host 127.0.0.1 --port &lt;port&gt; -c &lt;context&gt;</code> (or <code>llama serve</code> when the new llama command is installed). Chat switches to the new local URL when the server is ready. The server stops when HydraLLMStudio closes.</p>
+          <p class="muted small chat-llama-help">Hydra LLM Studio starts <code>llama-server -m &lt;model&gt; --host 127.0.0.1 --port &lt;port&gt; -c &lt;context&gt;</code> (or <code>llama serve</code> when the new llama command is installed). Chat switches to the new local URL when the server is ready. The server stops when Hydra LLM Studio closes.</p>
           <pre class="chat-llama-output" id="chat-llama-output" hidden></pre>
         </div>
 
@@ -1699,7 +1699,7 @@ export async function mount(root, hydra) {
         return;
       }
       if (!response.body) {
-        await finishStream(chatId, "The HydraLLMStudio server sent an empty reply stream.", selection);
+        await finishStream(chatId, "The Hydra LLM Studio server sent an empty reply stream.", selection);
         return;
       }
       const reader = response.body.getReader();
@@ -1755,7 +1755,7 @@ export async function mount(root, hydra) {
         await sleep(250);
         await finishStream(chatId, "", selection);
       } else {
-        await finishStream(chatId, error && error.message ? error.message : "The connection to the HydraLLMStudio server was lost.", selection);
+        await finishStream(chatId, error && error.message ? error.message : "The connection to the Hydra LLM Studio server was lost.", selection);
       }
     }
   }

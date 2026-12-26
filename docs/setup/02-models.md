@@ -1,6 +1,6 @@
 # 2. Models, libraries and disk space
 
-HydraLLMStudio helps you find models, download them, see what is on your disks, and remove models you no longer need.
+Hydra LLM Studio helps you find models, download them, see what is on your disks, and remove models you no longer need.
 
 This chapter covers:
 
@@ -100,7 +100,7 @@ Ollama has no public search API. The app reads the public pages on ollama.com in
 
 Use the **Installed only** switch and the capability filter to narrow large lists. The **Ollama library** source in the **Models** tab also lists sizes and starts pulls from the card.
 
-A pull runs through your Ollama server. The model must be reachable. HydraLLMStudio does not download Ollama models by itself.
+A pull runs through your Ollama server. The model must be reachable. Hydra LLM Studio does not download Ollama models by itself.
 
 The Ollama library needs an internet connection. If ollama.com cannot be reached, the tab shows an error with a **Try again** button.
 
@@ -172,7 +172,7 @@ The app lists every disk or volume it can see:
 - Free space and total space.
 - Used space and used percent.
 
-The volume that holds your data folder has a **holds data folder** badge. Use it to see where HydraLLMStudio saves chats, settings and backups.
+The volume that holds your data folder has a **holds data folder** badge. Use it to see where Hydra LLM Studio saves chats, settings and backups.
 
 How the disks are found:
 

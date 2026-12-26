@@ -4,7 +4,7 @@ This chapter covers backups, who can reach the app, all settings and environment
 
 ## 4.1 Back up your data
 
-HydraLLMStudio saves your chats and settings in the **data folder**. Use the **Backup** tab to keep safe copies.
+Hydra LLM Studio saves your chats and settings in the **data folder**. Use the **Backup** tab to keep safe copies.
 
 ### What a backup holds
 
@@ -64,7 +64,7 @@ Make a backup before you:
 
 - Compact a long chat. Compaction replaces older messages with a summary.
 - Change folders or restore another backup.
-- Update or reinstall HydraLLMStudio.
+- Update or reinstall Hydra LLM Studio.
 - Let a model work in a workspace folder with write access.
 
 ### Where backups live
@@ -84,7 +84,7 @@ Set `HYDRA_DATA_DIR` to an absolute path if you want your data in a fixed place,
 
 ## 4.2 Local-only access
 
-HydraLLMStudio is a local app. It has **no login and no user accounts**. It is built to be used by the person who runs it on their own computer.
+Hydra LLM Studio is a local app. It has **no login and no user accounts**. It is built to be used by the person who runs it on their own computer.
 
 ### Network binding
 
@@ -200,7 +200,7 @@ Use this table to find and fix common problems.
 
 | Problem | What to check and do |
 |---|---|
-| **Port 18765 is already in use** | If HydraLLMStudio already runs on the port, start HydraLLMStudio again to reopen its app window. If the second start has `HYDRA_NO_WINDOW=1` set, it only prints the running URL; open that URL in a browser. If another program holds the port, start with another port: `PORT=18766` for the exe or source, or `HYDRA_PORT=18766` in `.env` for Compose. Open `http://127.0.0.1:18766`. |
+| **Port 18765 is already in use** | If Hydra LLM Studio already runs on the port, start Hydra LLM Studio again to reopen its app window. If the second start has `HYDRA_NO_WINDOW=1` set, it only prints the running URL; open that URL in a browser. If another program holds the port, start with another port: `PORT=18766` for the exe or source, or `HYDRA_PORT=18766` in `.env` for Compose. Open `http://127.0.0.1:18766`. |
 | **Ollama is not reachable** | Start Ollama (`ollama serve` or the desktop app). Test `http://127.0.0.1:11434/api/tags`. Set `HYDRA_OLLAMA_URL` if Ollama is elsewhere. In Docker, use `--profile ollama` or set `HYDRA_OLLAMA_URL=http://host.docker.internal:11434` and start host Ollama with `OLLAMA_HOST=0.0.0.0:11434`. |
 | **No models in the Chat picker** | Ollama needs a chat model; embedding-only models are hidden. Pull one in Library or Models. For the llama.cpp group, start a server with a model loaded, or press **Start llama-server** with a GGUF model from Library. Then press **Refresh models**. |
 | **Start llama-server says the binary was not found** | Install llama.cpp (Install tab or official builds). Enter the full path under Chat → Server → llama-server binary path, or set `HYDRA_LLAMA_SERVER_BIN`. The app looks for `llama-server`, then `llama`, in `PATH`, then in known folders. On Windows: `%LOCALAPPDATA%\Microsoft\WinGet\Links`, `~/.local/bin` and `~/.llama-app`. On macOS and Linux: `~/.local/bin`, `~/.llama-app`, `/usr/local/bin`, `/opt/homebrew/bin` and `/usr/bin`. |
@@ -209,11 +209,11 @@ Use this table to find and fix common problems.
 | **This chat is already getting a reply (409)** | One reply or compaction runs at a time for each chat. Wait, or press **Stop**. You can still use other chats while this one is busy. |
 | **Older messages are dropped or the context is full** | Each chat keeps a token budget set by **Context size**. The app keeps the newest messages that fit and drops older ones first. Raise **Context size** in Chat settings or press **Compact** to replace older messages with a summary. The slider shows a usage estimate before you save. |
 | **Compact fails** | The chat needs a model, and at least one message more than the number of recent messages to keep (with the default 2, you need at least 3 messages). The model must be reachable. If the model returns an empty summary, try again. A chat that is already busy returns 409. |
-| **Workspace folder is rejected** | Pick an existing folder with **Choose folder**. The path must be absolute and must not contain `..`. The user that runs HydraLLMStudio must be able to read and write it. If the folder is deleted later, tools turn off for that chat until you pick a valid folder or clear the workspace. |
+| **Workspace folder is rejected** | Pick an existing folder with **Choose folder**. The path must be absolute and must not contain `..`. The user that runs Hydra LLM Studio must be able to read and write it. If the folder is deleted later, tools turn off for that chat until you pick a valid folder or clear the workspace. |
 | **A workspace tool failed** | Open the reply's tool line. Errors such as `Path leaves the workspace folder`, `File is too large` or `File not found` are returned to the model and shown in the chat. Paths must be relative to the workspace, reads are limited to 64 KB and writes to 128 KB. |
 | **Ollama library tab does not load** | This tab reads public pages on `ollama.com` and needs internet access. If the site is blocked, offline or changed its page layout, the tab shows an error. Try again later. You can still pull a model from the Ollama library source in Models or from the Ollama tab, or use the local models in Library. |
 | **Restore did not bring back a token or a model** | Tokens are stripped from backups on purpose. Enter Hugging Face and ModelScope tokens again in Models. Model files, Ollama models and workspace folder contents are never in a backup, so download or copy them separately. |
-| **A backup shows as Unreadable** | The file is not valid JSON, is not a HydraLLMStudio backup, is incomplete, or comes from a newer version. Restore refuses it. Use another backup or the safety backup. |
+| **A backup shows as Unreadable** | The file is not valid JSON, is not a Hydra LLM Studio backup, is incomplete, or comes from a newer version. Restore refuses it. Use another backup or the safety backup. |
 | **Errors 403: localhost only** | Open `http://127.0.0.1:18765` or `http://localhost:18765`. Do not use a LAN IP or machine name. If you use a reverse proxy or VPN, add its exact host name to `HYDRA_ALLOWED_HOSTS` and use that same name in the browser. Do not mix `localhost` and `127.0.0.1`. |
 | **Errors 403: cross-site requests are not allowed** | Open the app from its own address. Do not embed it in another page or frame. A proxy must keep the `Host` header and send a matching `Origin`. Browser extensions that rewrite headers can cause this. |
 | **Error 415: Content-Type must be application/json** | Custom scripts and `curl` calls that send a body must add `-H "Content-Type: application/json"`. The built-in UI does this for you. Requests without a body do not need the header. |
