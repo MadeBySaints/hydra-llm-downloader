@@ -4,16 +4,25 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#060a10">
   <meta name="description" content="HydraLLMStudio: download local LLMs, chat with them in scoped workspaces, manage your model library, and install tools like Ollama and llama.cpp.">
   <title>HydraLLMStudio</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/styles-models.css">
+  <link rel="stylesheet" href="/styles-library.css">
+  <link rel="stylesheet" href="/styles-online.css">
+  <link rel="stylesheet" href="/styles-downloads.css">
+  <link rel="stylesheet" href="/styles-chat.css">
+  <link rel="stylesheet" href="/styles-pages.css">
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
   <header class="topbar">
     <div class="brand">
       <span class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 64 64" width="26" height="26" focusable="false">
+        <svg viewBox="0 0 64 64" width="24" height="24" focusable="false">
           <path d="M32 8c9 11 15 18 15 26a15 15 0 0 1-30 0c0-8 6-15 15-26Z" fill="currentColor"/>
           <path d="M24 36c0 5 3.5 8.5 8 9.5" fill="none" stroke="#04201d" stroke-width="3.2" stroke-linecap="round" opacity=".75"/>
         </svg>
@@ -27,6 +36,7 @@
     <nav class="tabs" role="tablist" aria-label="Sections">
       <button type="button" class="tab" role="tab" data-panel="chat" aria-controls="panel-chat" aria-selected="false">Chat</button>
       <button type="button" class="tab" role="tab" data-panel="models" aria-controls="panel-models" aria-selected="false">Models</button>
+      <button type="button" class="tab" role="tab" data-panel="online" aria-controls="panel-online" aria-selected="false">Online</button>
       <button type="button" class="tab" role="tab" data-panel="library" aria-controls="panel-library" aria-selected="false">Library</button>
       <button type="button" class="tab" role="tab" data-panel="downloads" aria-controls="panel-downloads" aria-selected="false">Downloads</button>
       <button type="button" class="tab" role="tab" data-panel="folders" aria-controls="panel-folders" aria-selected="false">Folders</button>
@@ -40,7 +50,7 @@
     </div>
   </header>
 
-  <main>
+  <main id="main" tabindex="-1">
     <section id="panel-chat" class="panel" role="tabpanel" aria-label="Chat" hidden>
       <div id="chat-root">
         <p class="loading">Loading chat…</p>
@@ -54,6 +64,12 @@
       </div>
     </section>
 
+    <section id="panel-online" class="panel" role="tabpanel" aria-label="Online models and APIs" hidden>
+      <div id="online-root">
+        <p class="loading">Loading online models and local APIs…</p>
+      </div>
+    </section>
+
     <section id="panel-library" class="panel" role="tabpanel" aria-label="Library" hidden>
       <div id="library-root">
         <p class="loading">Loading library…</p>
@@ -61,7 +77,6 @@
     </section>
 
     <section id="panel-downloads" class="panel" role="tabpanel" aria-label="Downloads" hidden>
-      <div id="ollama-root"></div>
       <div id="downloads-root">
         <p class="loading">Loading downloads…</p>
       </div>
@@ -70,6 +85,7 @@
     <section id="panel-folders" class="panel" role="tabpanel" aria-label="Folders" hidden>
       <div class="panel-head">
         <div>
+          <span class="eyebrow">Storage</span>
           <h2>Model folders</h2>
           <p>Each provider keeps its own download folder. The choice is saved in the app config and remembered across restarts.</p>
         </div>
@@ -89,6 +105,7 @@
     <section id="panel-system" class="panel" role="tabpanel" aria-label="System" hidden>
       <div class="panel-head">
         <div>
+          <span class="eyebrow">This machine</span>
           <h2>System</h2>
           <p>What HydraLLMStudio can see of this machine: CPU, memory, GPUs, and free space on every disk. In Docker only part of the host is visible, so you can enter the rest by hand.</p>
         </div>

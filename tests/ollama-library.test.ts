@@ -160,6 +160,8 @@ describe("Ollama library HTML parsing", () => {
       tagsCount: 58,
       capabilities: ["tools", "thinking"],
       sizes: ["0.6b", "8b"],
+      pageUrl: "https://ollama.com/library/qwen3",
+      features: ["tools", "reasoning"],
     });
     expect(models[1]!.description).toBe("Meta's Llama 3.2 small models for local use.");
     expect(models[1]!.pulls).toBe(12345);
@@ -231,6 +233,8 @@ describe("Ollama library HTML parsing", () => {
       tagsCount: 93,
       capabilities: ["tools"],
       sizes: ["8b"],
+      pageUrl: "https://ollama.com/library/llama3.1",
+      features: ["tools"],
     });
 
     const tags = parseOllamaTagsHtml(liveTagsHtml, "llama3.1");

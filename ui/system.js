@@ -9,6 +9,21 @@ const BACKEND_OPTIONS = [
   { value: "cpu", label: "CPU only" },
 ];
 
+function icon(paths, size = 16) {
+  return `<svg class="pp-icon" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths}</svg>`;
+}
+
+const ICONS = {
+  refresh: '<path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 4v5h-5"/>',
+  disk: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',
+};
+
+const OVERRIDE_LABELS = {
+  gpu: "GPU",
+  ram: "RAM",
+  hostOS: "Host OS",
+};
+
 export async function mount(root, hydra) {
   const { api, toast, escapeHtml, formatGB } = hydra;
 
@@ -16,27 +31,32 @@ export async function mount(root, hydra) {
   let form = null;
   let loadError = "";
 
-  function ramBadge(ram) {
-    if (ram.source === "manual") return `<span class="badge badge-manual">manual</span>`;
-    if (ram.source === "cgroup") return `<span class="badge badge-info">container limit</span>`;
-    return `<span class="badge badge-ok">measured</span>`;
+  function sourceTag(tone, text) {
+    return `<span class="sys-source sys-source-${escapeHtml(tone)}"><span class="pp-dot" aria-hidden="true"></span>${escapeHtml(text)}</span>`;
+  }
+
+  function ramSource(ram) {
+    if (ram.source === "manual") return sourceTag("manual", "Manual");
+    if (ram.source === "cgroup") return sourceTag("info", "Container limit");
+    return sourceTag("ok", "Measured");
   }
 
   function gpuCardBody() {
     if (!system.gpus || system.gpus.length === 0) {
       return `
-        <div class="stat-value">No GPU visible</div>
+        <div class="stat-value stat-value-small">No GPU visible</div>
         <p class="stat-meta">${system.inDocker ? "A container sees a GPU only when it is given one (for example with NVIDIA GPU support)." : "No NVIDIA GPU was found on this machine."} Enter details below to plan for one.</p>
-        <span class="badge badge-muted">none</span>`;
+        ${sourceTag("muted", "None")}`;
     }
-    return system.gpus.map((gpu) => `
+    const rows = system.gpus.map((gpu) => `
       <div class="gpu-row">
-        <div>
+        <div class="gpu-info">
           <div class="stat-value stat-value-small">${escapeHtml(gpu.name)}</div>
           <p class="stat-meta">${escapeHtml(formatGB(gpu.vramGB))} VRAM · ${escapeHtml((gpu.backend || "cpu").toUpperCase())}</p>
         </div>
-        <span class="badge ${gpu.source === "manual" ? "badge-manual" : "badge-ok"}">${gpu.source === "manual" ? "manual" : "measured"}</span>
+        ${gpu.source === "manual" ? sourceTag("manual", "Manual") : sourceTag("ok", "Measured")}
       </div>`).join("");
+    return `<div class="gpu-list">${rows}</div>`;
   }
 
   function diskOwner(volume) {
@@ -52,6 +72,12 @@ export async function mount(root, hydra) {
     return Boolean(best && norm(best.path) === norm(volume.path));
   }
 
+  function diskTone(usedPercent) {
+    if (usedPercent >= 90) return "danger";
+    if (usedPercent >= 75) return "warn";
+    return "ok";
+  }
+
   function renderDisks() {
     const disks = Array.isArray(system.disks) ? system.disks : [];
     const rows = disks.map((volume) => {
@@ -60,149 +86,192 @@ export async function mount(root, hydra) {
       const used = Number.isFinite(Number(volume.usedGB)) ? Number(volume.usedGB) : Math.max(0, total - free);
       const usedPercent = total > 0 ? Math.min(100, Math.max(0, Math.round((used / total) * 100))) : 0;
       const holdsData = diskOwner(volume);
+      const label = volume.label || volume.path;
       return `
         <div class="disk-row">
           <div class="disk-row-head">
-            <span class="disk-label">${escapeHtml(volume.label || volume.path)}</span>
-            ${holdsData ? `<span class="badge badge-info">holds data folder</span>` : ""}
-            <span class="disk-free">${escapeHtml(formatGB(free))} free of ${escapeHtml(formatGB(total))}</span>
+            <span class="disk-name">
+              <span class="disk-icon" aria-hidden="true">${icon(ICONS.disk, 13)}</span>
+              <span class="disk-label">${escapeHtml(label)}</span>
+            </span>
+            ${holdsData ? `<span class="badge badge-info disk-data-badge"><span class="pp-dot" aria-hidden="true"></span>holds data folder</span>` : ""}
+            <span class="disk-free"><strong>${escapeHtml(formatGB(free))}</strong> free of ${escapeHtml(formatGB(total))}</span>
           </div>
-          <div class="disk-bar" role="progressbar" aria-label="Space used on ${escapeHtml(volume.label || volume.path)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${usedPercent}"><span style="width:${usedPercent}%"></span></div>
-          <div class="disk-meta muted small"><code>${escapeHtml(volume.path)}</code> · ${escapeHtml(formatGB(used))} used (${usedPercent}%) · ${escapeHtml(formatGB(free))} free</div>
+          <div class="disk-bar is-${diskTone(usedPercent)}" role="progressbar" aria-label="Space used on ${escapeHtml(label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${usedPercent}" aria-valuetext="${usedPercent}% used, ${escapeHtml(formatGB(free))} free"><span style="width:${usedPercent}%"></span></div>
+          <div class="disk-meta"><code>${escapeHtml(volume.path)}</code><span class="disk-sep">·</span><span>${escapeHtml(formatGB(used))} used (${usedPercent}%)</span><span class="disk-sep">·</span><span>${escapeHtml(formatGB(free))} free</span></div>
         </div>`;
     }).join("");
+    const count = disks.length;
     return `
-      <section class="card stat-card stat-card-wide">
-        <header class="card-head">
-          <h3 class="stat-label">Disks and volumes</h3>
-          <span class="badge badge-ok">measured</span>
+      <section class="card sys-disks-card" aria-label="Disks and volumes">
+        <header class="sys-disks-head">
+          <div class="sys-disks-title">
+            <h3 class="sys-card-title">Disks and volumes</h3>
+            <span class="section-count">${count} ${count === 1 ? "volume" : "volumes"}</span>
+          </div>
+          ${sourceTag("ok", "Measured")}
         </header>
-        ${disks.length ? `<div class="disk-list">${rows}</div>` : `<p class="stat-meta">No disks were visible to the app. In Docker, mount a folder to see its disk here.</p>`}
+        ${count ? `<div class="disk-list">${rows}</div>` : `<p class="sys-inline-empty">No disks were visible to the app. In Docker, mount a folder to see its disk here.</p>`}
       </section>`;
   }
 
-  function renderStats() {
+  function renderHardware() {
     const cpu = system.cpu;
     const ram = system.ram;
     const disk = system.disk;
     const hostOS = system.hostOS
-      ? `${escapeHtml(system.hostOS)}${system.overridesApplied.includes("hostOS") ? ` <span class="badge badge-manual">manual</span>` : ""}`
+      ? `${escapeHtml(system.hostOS)}${system.overridesApplied.includes("hostOS") ? ` ${sourceTag("manual", "Manual")}` : ""}`
       : `<span class="muted">not set</span>`;
     const coresLabel = `${cpu.cores} ${Number(cpu.cores) === 1 ? "core" : "cores"} visible`;
+    const ramNote = ram.source === "manual"
+      ? "Value entered by hand. Used as the memory budget for CPU inference."
+      : ram.source === "cgroup"
+        ? "Limited by the container. Used as the memory budget for CPU inference."
+        : "Total memory on this machine. Used as the memory budget for CPU inference.";
+
+    const refreshButton = `<button type="button" class="btn btn-ghost btn-small sys-refresh-btn" data-action="refresh">${icon(ICONS.refresh, 14)}<span>Refresh</span></button>`;
 
     return `
-      <div class="stat-grid">
-        <section class="card stat-card">
-          <header class="card-head">
-            <h3 class="stat-label">CPU</h3>
-            <span class="badge ${cpu.cgroupLimited ? "badge-info" : "badge-ok"}">${cpu.cgroupLimited ? "container limit" : "measured"}</span>
-          </header>
-          <div class="stat-value stat-value-small">${escapeHtml(cpu.model)}</div>
-          <p class="stat-meta">${escapeHtml(coresLabel)}</p>
-        </section>
+      <div class="sys-hardware">
+        <div class="section-head sys-section-head">
+          <h3 class="section-label">This computer</h3>
+          <span class="section-rule"></span>
+          ${refreshButton}
+        </div>
+        <div class="stat-grid">
+          <section class="card stat-card sys-card">
+            <header class="card-head sys-card-head">
+              <h4 class="stat-label">CPU</h4>
+              ${cpu.cgroupLimited ? sourceTag("info", "Container limit") : sourceTag("ok", "Measured")}
+            </header>
+            <div class="stat-value stat-value-small">${escapeHtml(cpu.model)}</div>
+            <p class="stat-meta">${escapeHtml(coresLabel)}</p>
+          </section>
 
-        <section class="card stat-card">
-          <header class="card-head">
-            <h3 class="stat-label">Memory (RAM)</h3>
-            ${ramBadge(ram)}
-          </header>
-          <div class="stat-value">${escapeHtml(formatGB(ram.totalGB))}</div>
-          <p class="stat-meta">${ram.source === "manual" ? "Value entered by hand." : ram.source === "cgroup" ? "Limited by the container." : "Total memory on this machine."} Used as the memory budget for CPU inference.</p>
-        </section>
+          <section class="card stat-card sys-card">
+            <header class="card-head sys-card-head">
+              <h4 class="stat-label">Memory (RAM)</h4>
+              ${ramSource(ram)}
+            </header>
+            <div class="stat-value">${escapeHtml(formatGB(ram.totalGB))}</div>
+            <p class="stat-meta">${ramNote}</p>
+          </section>
 
-        <section class="card stat-card">
-          <header class="card-head">
-            <h3 class="stat-label">GPU</h3>
-          </header>
-          ${gpuCardBody()}
-        </section>
+          <section class="card stat-card sys-card">
+            <header class="card-head sys-card-head">
+              <h4 class="stat-label">GPU</h4>
+            </header>
+            ${gpuCardBody()}
+          </section>
 
-        <section class="card stat-card">
-          <header class="card-head">
-            <h3 class="stat-label">Disk</h3>
-            <span class="badge badge-ok">measured</span>
-          </header>
-          <div class="stat-value">${escapeHtml(formatGB(disk.freeGB))} free</div>
-          <p class="stat-meta">of ${escapeHtml(formatGB(disk.totalGB))} on the data volume</p>
-          <code class="path-value">${escapeHtml(disk.path)}</code>
-        </section>
+          <section class="card stat-card sys-card">
+            <header class="card-head sys-card-head">
+              <h4 class="stat-label">Disk</h4>
+              ${sourceTag("ok", "Measured")}
+            </header>
+            <div class="stat-value">${escapeHtml(formatGB(disk.freeGB))} free</div>
+            <p class="stat-meta">of ${escapeHtml(formatGB(disk.totalGB))} on the data volume</p>
+            <code class="path-value sys-data-path">${escapeHtml(disk.path)}</code>
+          </section>
 
-        <section class="card stat-card">
-          <header class="card-head">
-            <h3 class="stat-label">Runtime</h3>
-            <span class="badge ${system.inDocker ? "badge-info" : "badge-ok"}">${system.inDocker ? "Docker" : "local"}</span>
-          </header>
-          <div class="stat-value stat-value-small">${system.inDocker ? "Docker container" : "Local process"}</div>
-          <p class="stat-meta">Sees: ${escapeHtml(system.os)} / ${escapeHtml(system.arch)}<br>Host OS: ${hostOS}</p>
-        </section>
-
-        ${renderDisks()}
+          <section class="card stat-card sys-card">
+            <header class="card-head sys-card-head">
+              <h4 class="stat-label">Runtime</h4>
+              ${system.inDocker ? sourceTag("info", "Docker") : sourceTag("ok", "Local")}
+            </header>
+            <div class="stat-value stat-value-small">${system.inDocker ? "Docker container" : "Local process"}</div>
+            <p class="stat-meta">Sees: ${escapeHtml(system.os)} / ${escapeHtml(system.arch)}<br>Host OS: ${hostOS}</p>
+          </section>
+        </div>
       </div>`;
+  }
+
+  function overrideChips(applied) {
+    if (!applied || !applied.length) {
+      return `<span class="muted">No manual fields are active.</span>`;
+    }
+    const chips = applied.map((field) => `<span class="override-chip">${escapeHtml(OVERRIDE_LABELS[field] || field)}</span>`).join("");
+    return `<span class="override-active-label">Active manual fields</span>${chips}`;
   }
 
   function renderForm() {
     if (!form) return "";
     const disabled = form.enabled ? "" : "disabled";
+    const saving = form.saving ? "disabled" : "";
     const backendOptions = BACKEND_OPTIONS.map((option) =>
       `<option value="${option.value}" ${option.value === form.backend ? "selected" : ""}>${escapeHtml(option.label)}</option>`).join("");
-
-    const applied = system && system.overridesApplied && system.overridesApplied.length
-      ? `Active manual fields: ${system.overridesApplied.map((field) => `<code>${escapeHtml(field)}</code>`).join(" ")}.`
-      : "No manual fields are active.";
+    const applied = system && system.overridesApplied ? system.overridesApplied : [];
+    const statusText = form.error || form.savedMessage || "";
+    const statusClass = form.error ? "is-error" : form.savedMessage ? "is-ok" : "";
+    const statusRole = form.error ? "alert" : "status";
 
     return `
-      <section class="card override-card">
-        <header class="card-head">
+      <section class="card override-card sys-override-card">
+        <header class="card-head override-head">
           <div>
             <h3>Manual hardware details</h3>
             <p class="muted small">In Docker, Hydra can only see part of your machine. Enter the real values here when your GPU or RAM is not visible, or to plan for a different machine.</p>
           </div>
-          <label class="switch">
+          <label class="switch override-switch">
             <input type="checkbox" id="override-enabled" ${form.enabled ? "checked" : ""}>
             <span>Use manual details</span>
           </label>
         </header>
-        <form id="override-form" class="form-grid" novalidate>
-          <label class="field">
-            <span>GPU name</span>
-            <input type="text" name="gpuName" maxlength="120" placeholder="e.g. NVIDIA GeForce RTX 4070" value="${escapeHtml(form.gpuName)}" ${disabled}>
-          </label>
-          <label class="field">
-            <span>VRAM (GB)</span>
-            <input type="number" name="vramGB" min="0" max="4096" step="0.1" placeholder="e.g. 12" value="${escapeHtml(form.vramGB)}" ${disabled}>
-          </label>
-          <label class="field">
-            <span>GPU backend</span>
-            <select name="backend" ${disabled}>${backendOptions}</select>
-          </label>
-          <label class="field">
-            <span>Host RAM (GB)</span>
-            <input type="number" name="hostRamGB" min="0" max="4096" step="0.1" placeholder="e.g. 32" value="${escapeHtml(form.hostRamGB)}" ${disabled}>
-          </label>
-          <label class="field">
-            <span>Host OS</span>
-            <input type="text" name="hostOS" maxlength="80" placeholder="e.g. Windows 11" value="${escapeHtml(form.hostOS)}" ${disabled}>
-          </label>
-          <div class="form-actions">
+        <form id="override-form" class="override-form" novalidate>
+          <div class="override-groups">
+            <fieldset class="override-group">
+              <legend class="override-legend">GPU</legend>
+              <div class="override-grid">
+                <label class="field">
+                  <span>GPU name</span>
+                  <input type="text" name="gpuName" maxlength="120" placeholder="e.g. NVIDIA GeForce RTX 4070" value="${escapeHtml(form.gpuName)}" ${disabled}>
+                </label>
+                <label class="field">
+                  <span>VRAM (GB)</span>
+                  <input type="number" name="vramGB" min="0" max="4096" step="0.1" inputmode="decimal" placeholder="e.g. 12" value="${escapeHtml(form.vramGB)}" ${disabled}>
+                </label>
+                <label class="field">
+                  <span>GPU backend</span>
+                  <select name="backend" ${disabled}>${backendOptions}</select>
+                </label>
+              </div>
+            </fieldset>
+            <fieldset class="override-group">
+              <legend class="override-legend">Memory &amp; host</legend>
+              <div class="override-grid">
+                <label class="field">
+                  <span>Host RAM (GB)</span>
+                  <input type="number" name="hostRamGB" min="0" max="4096" step="0.1" inputmode="decimal" placeholder="e.g. 32" value="${escapeHtml(form.hostRamGB)}" ${disabled}>
+                </label>
+                <label class="field">
+                  <span>Host OS</span>
+                  <input type="text" name="hostOS" maxlength="80" placeholder="e.g. Windows 11" value="${escapeHtml(form.hostOS)}" ${disabled}>
+                </label>
+              </div>
+            </fieldset>
+          </div>
+          <div class="override-actions">
             <button type="submit" class="btn btn-primary" id="override-save" ${form.saving ? "disabled" : ""}>${form.saving ? "Saving…" : "Save details"}</button>
-            ${form.error ? `<span class="form-error" role="alert">${escapeHtml(form.error)}</span>` : ""}
+            <button type="button" class="btn btn-ghost" data-action="discard-form" ${saving}>Discard changes</button>
+            <span class="override-status ${statusClass}" role="${statusRole}" aria-live="polite">${escapeHtml(statusText)}</span>
           </div>
         </form>
-        <p class="muted small">Leave the GPU fields empty to keep the measured GPU. A Host RAM value above 0 replaces the measured memory. ${applied}</p>
+        <p class="override-note">Leave the GPU fields empty to keep the measured GPU. A Host RAM value above 0 replaces the measured memory.</p>
+        <p class="override-active">${overrideChips(applied)}</p>
       </section>`;
   }
 
   function render() {
     if (loadError) {
       root.innerHTML = `
-        <div class="notice notice-error">
+        <div class="notice notice-error" role="alert">
           <strong>Could not read system details.</strong> ${escapeHtml(loadError)}
           <div class="notice-actions"><button type="button" class="btn btn-small" data-action="reload">Try again</button></div>
         </div>`;
       return;
     }
     if (!system) return;
-    root.innerHTML = `${renderStats()}${form ? renderForm() : ""}`;
+    root.innerHTML = `${renderHardware()}${renderDisks()}${form ? renderForm() : ""}`;
     bindForm();
   }
 
@@ -216,12 +285,23 @@ export async function mount(root, hydra) {
     form.hostOS = formEl.elements.hostOS.value;
   }
 
+  function clearSavedStatus() {
+    if (!form || !form.savedMessage) return;
+    form.savedMessage = "";
+    const statusEl = root.querySelector(".override-status");
+    if (statusEl) {
+      statusEl.textContent = "";
+      statusEl.className = "override-status";
+    }
+  }
+
   function bindForm() {
     const enabled = root.querySelector("#override-enabled");
     if (enabled) {
       enabled.addEventListener("change", () => {
         readForm();
         form.enabled = enabled.checked;
+        clearSavedStatus();
         const disabled = !form.enabled;
         for (const element of root.querySelectorAll("#override-form input, #override-form select")) {
           element.disabled = disabled;
@@ -237,6 +317,8 @@ export async function mount(root, hydra) {
         event.preventDefault();
         saveOverrides();
       });
+      formEl.addEventListener("input", clearSavedStatus);
+      formEl.addEventListener("change", clearSavedStatus);
     }
   }
 
@@ -259,12 +341,14 @@ export async function mount(root, hydra) {
       hostRamGB = parseGigabytes(form.hostRamGB, "Host RAM");
     } catch (error) {
       form.error = error.message;
+      form.savedMessage = "";
       render();
       return;
     }
 
     form.saving = true;
     form.error = "";
+    form.savedMessage = "";
     render();
 
     try {
@@ -279,12 +363,14 @@ export async function mount(root, hydra) {
         },
       });
       form.saving = false;
+      form.savedMessage = form.enabled ? "Saved. Manual values are active." : "Saved. Using measured values.";
       await refresh(true);
       toast(form.enabled ? "System details saved." : "Manual details turned off. Using measured values.", "success");
     } catch (error) {
       if (form) {
         form.saving = false;
         form.error = error.message;
+        form.savedMessage = "";
         render();
       }
     }
@@ -306,20 +392,40 @@ export async function mount(root, hydra) {
           hostOS: overrides.hostOS || "",
           saving: false,
           error: "",
+          savedMessage: "",
         };
       }
       render();
     } catch (error) {
-      loadError = error.message;
+      loadError = error && error.message ? error.message : "Could not read system details.";
       render();
     }
   }
 
-  root.addEventListener("click", (event) => {
+  root.addEventListener("click", async (event) => {
     const button = event.target instanceof Element ? event.target.closest("[data-action]") : null;
-    if (button && button.dataset.action === "reload") refresh();
+    if (!button) return;
+    const action = button.dataset.action;
+    if (action === "reload") {
+      await refresh(false);
+    } else if (action === "discard-form") {
+      await refresh(false);
+      toast("Form reset to the saved values.", "info");
+    } else if (action === "refresh") {
+      button.disabled = true;
+      button.textContent = "Refreshing…";
+      await refresh(true);
+    }
   });
 
-  hydra.registerPanel("system", { onShow: () => refresh(true) });
+  hydra.registerPanel("system", {
+    onShow: () => {
+      if (form) {
+        form.error = "";
+        form.savedMessage = "";
+      }
+      return refresh(true);
+    },
+  });
   await refresh();
 }

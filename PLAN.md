@@ -2,7 +2,7 @@
 
 ## Goal
 
-A local app that downloads LLMs from safe sources, enforces bandwidth limits, remembers a download folder per provider, suggests models that fit the machine, and checks that model harnesses can find what was downloaded. It runs on your computer (Windows installer or standalone exe, or Bun) or in Docker with a browser UI on `127.0.0.1:8080`. The repo is meant to become an open source project.
+A local app that downloads LLMs from safe sources, enforces bandwidth limits, remembers a download folder per provider, suggests models that fit the machine, and checks that model harnesses can find what was downloaded. It runs on your computer (Windows installer or standalone exe, or Bun) or in Docker with a browser UI on `127.0.0.1:18765`. The repo is meant to become an open source project.
 
 **Version 0.2.0** adds the HydraLLMStudio name, a Windows installer and exe build, a chat tab with per-chat model settings, estimates, scoped workspaces and compaction, the Start llama-server button, an online Ollama library browser, a local model library with space stats and safe deletes, all-disk space details, a local-only request guard, and backup/restore. See [README.md](README.md) and [docs/SETUP.md](docs/SETUP.md).
 
@@ -26,7 +26,7 @@ Later (read-only scans of existing folders): LM Studio, Jan, GPT4All, text-gener
 ## Docker design
 
 - One container runs the server, download engine, and web UI. Two-stage image, small runtime, non-root process (entrypoint fixes `/data` ownership, then drops to `bun`).
-- `compose.yaml` publishes `127.0.0.1:${HYDRA_PORT:-8080}:8080` only. No login. Never expose to the internet.
+- `compose.yaml` publishes `127.0.0.1:${HYDRA_PORT:-18765}:18765` only. No login. Never expose to the internet.
 - Host folder `${HYDRA_DATA_DIR:-./hydrallmstudio-data}` is mounted at `/data`. It holds `config.json` and one subfolder per provider.
 - `HYDRA_MOUNTS` maps container mounts to host paths (for example `/data=/home/me/hydra-data`, pairs separated by `;`). The UI shows the real host path. In Docker, folders outside a mount are marked temporary.
 - `HYDRA_HOST_OS` carries the host OS name into the container (optional).

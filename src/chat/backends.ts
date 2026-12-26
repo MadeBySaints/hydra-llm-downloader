@@ -1,11 +1,20 @@
 import { getConfig, type AppConfig } from "../core/config.ts";
 import { isInDocker } from "../core/mounts.ts";
 import { ollamaBaseUrl, unreachableHint } from "../providers/ollama.ts";
+import {
+  ONLINE_PROVIDER_IDS,
+  anthropicHeaders,
+  getOnlineKey,
+  loadOnlineProvider,
+  onlineBaseUrl,
+  type OnlineProviderId,
+} from "../providers/online.ts";
 import { isChatProvider, type ChatProvider, type ChatSettings } from "./store.ts";
 
 /**
- * Chat backends: Ollama (native /api/chat) and any OpenAI-compatible local
- * server such as llama.cpp's llama-server, LM Studio, Jan or vLLM.
+ * Chat backends: Ollama (native /api/chat), any OpenAI-compatible local
+ * server such as llama.cpp's llama-server, LM Studio, Jan or vLLM, and the
+ * online providers OpenRouter, FreeLLMAPI, Anthropic (Claude) and OpenAI.
  */
 
 export const DEFAULT_LLAMACPP_LOCAL = "http://127.0.0.1:8081";
@@ -181,19 +190,70 @@ async function listLlamacppBackend(config: AppConfig, fetchImpl: typeof fetch, t
   }
 }
 
-/** List models from both local chat backends. Network failures are reported per backend, never thrown. */
+function onlineKeyMessage(provider: OnlineProviderId): string {
+  if (provider === "openrouter") return "Add an OpenRouter API key in Online.";
+  if (provider === "freellmapi") return "Add the FreeLLMAPI key in Online.";
+  if (provider === "anthropic") return "Add an Anthropic API key in Online.";
+  return "Add an OpenAI API key in Online.";
+}
+
+async function listOnlineBackend(
+  provider: OnlineProviderId,
+  config: AppConfig,
+  fetchImpl: typeof fetch,
+  timeoutMs: number,
+): Promise<ChatBackendInfo> {
+  const snapshot = await loadOnlineProvider(provider, { config, fetchImpl, timeoutMs });
+  const backend: ChatBackendInfo = {
+    id: provider,
+    label: snapshot.label,
+    url: snapshot.url,
+    reachable: false,
+    error: null,
+    models: [],
+  };
+
+  if (!snapshot.keyConfigured && snapshot.status.state === "key-needed") {
+    backend.error = onlineKeyMessage(provider);
+    return backend;
+  }
+  if (snapshot.status.state !== "connected") {
+    backend.error = snapshot.error ?? snapshot.status.message ?? `Could not use ${snapshot.label}.`;
+    return backend;
+  }
+
+  backend.reachable = true;
+  backend.models = snapshot.models.map((model) => {
+    const metaParts: string[] = [];
+    if (typeof model.contextLength === "number" && model.contextLength > 0) {
+      metaParts.push(`${Math.round(model.contextLength / 1024)}K ctx`);
+    }
+    if (model.free) metaParts.push("free");
+    return {
+      id: model.id,
+      label: model.name || model.id,
+      sizeBytes: null,
+      meta: metaParts.length ? metaParts.join(" · ") : null,
+    };
+  });
+  return backend;
+}
+
+/** List models from the local chat backends and the online providers. Network failures are reported per backend, never thrown. */
 export async function listChatBackends(
   config: AppConfig = getConfig(),
   options: { fetchImpl?: typeof fetch; timeoutMs?: number } = {},
 ): Promise<{ backends: ChatBackendInfo[]; llamacppUrl: string; llamacppUrlSource: "env" | "config" | "default"; ollamaUrl: string }> {
   const fetchFn = options.fetchImpl ?? fetch;
   const timeoutMs = options.timeoutMs ?? CONNECT_TIMEOUT_MS;
-  const [ollama, llamacpp] = await Promise.all([
+  const onlineTasks = ONLINE_PROVIDER_IDS.map((provider) => listOnlineBackend(provider, config, fetchFn, timeoutMs));
+  const [ollama, llamacpp, ...online] = await Promise.all([
     listOllamaBackend(config, fetchFn, timeoutMs),
     listLlamacppBackend(config, fetchFn, timeoutMs),
+    ...onlineTasks,
   ]);
   return {
-    backends: [ollama, llamacpp],
+    backends: [ollama, llamacpp, ...online],
     llamacppUrl: resolveLlamacppUrl(config),
     llamacppUrlSource: llamacppUrlSource(config),
     ollamaUrl: ollamaBaseUrl(config),
@@ -442,6 +502,331 @@ export function openAiParamsFromSettings(settings: Partial<ChatSettings> | undef
   return params;
 }
 
+/** OpenAI reasoning models (o-series and GPT-5) reject temperature, top_p and seed. */
+export function isOpenAiReasoningModel(model: string): boolean {
+  return /^(?:[a-z0-9._-]+\/)?(?:o[1-9](?:\b|[-.]|$)|gpt-5(?:\b|[-.]|$))/i.test(model.trim());
+}
+
+function openAiRoundParams(
+  settings: Partial<ChatSettings> | undefined,
+  useCompletionTokens: boolean,
+  omitSampling = false,
+): Record<string, unknown> {
+  const params: Record<string, unknown> = { ...openAiParamsFromSettings(settings) };
+  if (omitSampling) {
+    delete params.temperature;
+    delete params.top_p;
+    delete params.seed;
+  }
+  if (useCompletionTokens && typeof params.max_tokens === "number") {
+    params.max_completion_tokens = params.max_tokens;
+    delete params.max_tokens;
+  }
+  return params;
+}
+
+interface OpenAiRoundParams {
+  url: string;
+  model: string;
+  turns: BackendTurn[];
+  options: ChatRoundOptions;
+  fetchFn: typeof fetch;
+  toolDefs: Array<Record<string, unknown>> | null;
+  headers: Record<string, string>;
+  useCompletionTokens?: boolean;
+  omitSampling?: boolean;
+  unreachableMessage: string;
+  notFoundMessage: string;
+  httpErrorMessage: (status: number, detail: string) => string;
+  emptyMessage: string;
+}
+
+/** Streaming chat round for any OpenAI-compatible endpoint, including online providers. */
+async function streamOpenAiRound(params: OpenAiRoundParams): Promise<AsyncIterable<ChatRoundEvent>> {
+  const { url, model, turns, options, fetchFn, toolDefs, headers, useCompletionTokens, omitSampling } = params;
+  const body: Record<string, unknown> = {
+    model,
+    messages: openAiMessages(turns),
+    stream: true,
+    ...openAiRoundParams(options.settings, useCompletionTokens === true, omitSampling === true),
+  };
+  if (toolDefs) body.tools = toolDefs;
+
+  const response = await connect(
+    url,
+    { method: "POST", headers, body: JSON.stringify(body) },
+    fetchFn,
+    options,
+    params.unreachableMessage,
+  );
+  if (!response.ok) {
+    const detail = await upstreamErrorDetail(response);
+    releaseResponseSignal(response);
+    if (response.status === 404) throw new ChatBackendError(params.notFoundMessage, 404);
+    const status = response.status === 401 || response.status === 403 ? response.status : 502;
+    throw new ChatBackendError(params.httpErrorMessage(response.status, detail), status);
+  }
+  const stream = response.body;
+  if (!stream) {
+    releaseResponseSignal(response);
+    throw new ChatBackendError(params.emptyMessage, 502);
+  }
+  return (async function* () {
+    let finishReason: string | null = null;
+    const pendingCalls = new Map<number, ChatToolCall>();
+    let nextIndex = 0;
+
+    const addCall = (rawCall: unknown, fallbackIndex: number): void => {
+      const callRecord = asRecord(rawCall);
+      if (!callRecord) return;
+      const fn = asRecord(callRecord.function);
+      let index = fallbackIndex;
+      if (typeof callRecord.index === "number" && Number.isInteger(callRecord.index) && callRecord.index >= 0) index = callRecord.index;
+      nextIndex = Math.max(nextIndex, index + 1);
+      const existing = pendingCalls.get(index) ?? { id: `call_${index}`, name: "", arguments: "" };
+      if (typeof callRecord.id === "string" && callRecord.id) existing.id = callRecord.id;
+      if (fn && typeof fn.name === "string" && fn.name) existing.name += fn.name;
+      if (fn && typeof fn.arguments === "string") existing.arguments += fn.arguments;
+      pendingCalls.set(index, existing);
+    };
+
+    try {
+      for await (const payload of readSseData(stream)) {
+        const trimmed = payload.trim();
+        if (!trimmed) continue;
+        if (trimmed === "[DONE]") break;
+        let parsed: Record<string, unknown> | null = null;
+        try {
+          parsed = asRecord(JSON.parse(trimmed));
+        } catch {
+          continue;
+        }
+        if (!parsed) continue;
+        if (parsed.error !== undefined && parsed.error !== null) {
+          const error =
+            typeof parsed.error === "string"
+              ? parsed.error
+              : (asRecord(parsed.error)?.message as string | undefined) ?? "unknown error";
+          throw new ChatBackendError(`The chat server reported an error: ${error}`, 502);
+        }
+        const choices = Array.isArray(parsed.choices) ? parsed.choices : [];
+        const choice = asRecord(choices[0]);
+        if (!choice) continue;
+        if (typeof choice.finish_reason === "string" && choice.finish_reason) finishReason = choice.finish_reason;
+
+        const delta = asRecord(choice.delta);
+        const content = typeof delta?.content === "string" ? delta.content : "";
+        if (content) yield { type: "delta", content };
+        if (delta && Array.isArray(delta.tool_calls)) {
+          for (const rawCall of delta.tool_calls) addCall(rawCall, nextIndex);
+        }
+        const message = asRecord(choice.message);
+        if (message) {
+          const messageContent = typeof message.content === "string" ? message.content : "";
+          if (messageContent) yield { type: "delta", content: messageContent };
+          if (Array.isArray(message.tool_calls)) {
+            for (const rawCall of message.tool_calls) addCall(rawCall, nextIndex);
+          }
+        }
+      }
+
+      const calls = [...pendingCalls.entries()]
+        .sort((a, b) => a[0] - b[0])
+        .map(([, call]) => call)
+        .filter((call) => call.name.length > 0);
+      if (calls.length > 0) yield { type: "tool_calls", calls };
+      yield { type: "done", finishReason };
+    } finally {
+      releaseResponseSignal(response);
+    }
+  })();
+}
+
+function anthropicMessages(turns: BackendTurn[]): Array<{ role: "user" | "assistant"; content: Array<Record<string, unknown>> }> {
+  const messages: Array<{ role: "user" | "assistant"; content: Array<Record<string, unknown>> }> = [];
+  const push = (role: "user" | "assistant", blocks: Array<Record<string, unknown>>): void => {
+    if (blocks.length === 0) return;
+    const last = messages[messages.length - 1];
+    if (last && last.role === role) last.content.push(...blocks);
+    else messages.push({ role, content: blocks });
+  };
+
+  for (const turn of turns) {
+    if (turn.role === "assistant") {
+      const blocks: Array<Record<string, unknown>> = [];
+      if (turn.content) blocks.push({ type: "text", text: turn.content });
+      if (turn.toolCalls && turn.toolCalls.length > 0) {
+        for (const call of turn.toolCalls) {
+          blocks.push({ type: "tool_use", id: call.id, name: call.name, input: parseArgumentsObject(call.arguments) });
+        }
+      }
+      if (blocks.length === 0) blocks.push({ type: "text", text: "" });
+      push("assistant", blocks);
+      continue;
+    }
+    if (turn.role === "tool") {
+      push("user", [{ type: "tool_result", tool_use_id: turn.toolCallId, content: turn.content }]);
+      continue;
+    }
+    if (turn.role === "system") continue;
+    push("user", [{ type: "text", text: turn.content }]);
+  }
+  return messages;
+}
+
+function anthropicToolSpecs(tools: ChatToolSpec[] | undefined): Array<Record<string, unknown>> | null {
+  if (!tools || tools.length === 0) return null;
+  return tools.map((tool) => ({ name: tool.name, description: tool.description, input_schema: tool.parameters }));
+}
+
+function mapAnthropicStopReason(reason: string | null): string | null {
+  if (!reason) return null;
+  if (reason === "end_turn" || reason === "stop_sequence" || reason === "pause_turn") return "stop";
+  if (reason === "tool_use") return "tool_calls";
+  if (reason === "max_tokens" || reason === "model_context_window_exceeded") return "length";
+  return reason;
+}
+
+/** Streaming chat round for Anthropic's native Messages API. */
+async function streamAnthropicRound(
+  model: string,
+  turns: BackendTurn[],
+  options: ChatRoundOptions,
+  fetchFn: typeof fetch,
+  config: AppConfig,
+  toolSpecs: ChatToolSpec[] | undefined,
+): Promise<AsyncIterable<ChatRoundEvent>> {
+  const key = getOnlineKey("anthropic", config);
+  if (!key) throw new ChatBackendError("Add an Anthropic API key in Online.", 401);
+  const rawBase = onlineBaseUrl("anthropic", config).replace(/\/+$/, "");
+  const base = /\/v1$/i.test(rawBase) ? rawBase : `${rawBase}/v1`;
+  const system = turns
+    .filter((turn): turn is { role: "system"; content: string } => turn.role === "system")
+    .map((turn) => turn.content)
+    .join("\n\n");
+  const messages = anthropicMessages(turns);
+  const settings = options.settings;
+  const maxTokens =
+    settings && typeof settings.maxTokens === "number" && settings.maxTokens > 0
+      ? Math.min(settings.maxTokens, 131072)
+      : 4096;
+  const body: Record<string, unknown> = { model, max_tokens: maxTokens, messages, stream: true };
+  if (system) body.system = system;
+  // Anthropic accepts temperature 0..1 (Hydra's slider allows up to 2).
+  if (typeof settings?.temperature === "number") body.temperature = Math.min(1, Math.max(0, settings.temperature));
+  if (typeof settings?.topP === "number") body.top_p = Math.min(1, Math.max(0, settings.topP));
+  const tools = anthropicToolSpecs(toolSpecs);
+  if (tools) body.tools = tools;
+
+  const response = await connect(
+    `${base}/messages`,
+    {
+      method: "POST",
+      headers: { ...anthropicHeaders(key), Accept: "text/event-stream" },
+      body: JSON.stringify(body),
+    },
+    fetchFn,
+    options,
+    `Could not reach Claude (Anthropic) at ${base}. Check your internet connection.`,
+  );
+  if (!response.ok) {
+    const detail = await upstreamErrorDetail(response);
+    releaseResponseSignal(response);
+    if (response.status === 401 || response.status === 403) {
+      throw new ChatBackendError(
+        `Claude refused the API key (HTTP ${response.status}). Check the key in Online.${detail ? ` ${detail}` : ""}`,
+        response.status,
+      );
+    }
+    if (response.status === 404) {
+      throw new ChatBackendError(`Model "${model}" was not found for Claude. Check the model name or pick another model in Chat.`, 404);
+    }
+    throw new ChatBackendError(`Claude answered HTTP ${response.status}.${detail ? ` ${detail}` : ""}`, 502);
+  }
+  const stream = response.body;
+  if (!stream) {
+    releaseResponseSignal(response);
+    throw new ChatBackendError("Claude sent an empty response.", 502);
+  }
+  return (async function* () {
+    let finishReason: string | null = null;
+    const blocks = new Map<number, { id: string; name: string; json: string }>();
+    const blockIndex = (record: Record<string, unknown>): number => {
+      if (typeof record.index === "number" && Number.isInteger(record.index) && record.index >= 0) return record.index;
+      return 0;
+    };
+    try {
+      for await (const payload of readSseData(stream)) {
+        const trimmed = payload.trim();
+        if (!trimmed || trimmed === "[DONE]") continue;
+        let parsed: Record<string, unknown> | null = null;
+        try {
+          parsed = asRecord(JSON.parse(trimmed));
+        } catch {
+          continue;
+        }
+        if (!parsed) continue;
+        const type = typeof parsed.type === "string" ? parsed.type : "";
+        if (type === "error") {
+          const errorRecord = asRecord(parsed.error);
+          const message =
+            errorRecord && typeof errorRecord.message === "string"
+              ? errorRecord.message
+              : typeof parsed.error === "string"
+                ? parsed.error
+                : "unknown error";
+          throw new ChatBackendError(`Claude error: ${message}`, 502);
+        }
+        if (type === "content_block_start") {
+          const index = blockIndex(parsed);
+          const block = asRecord(parsed.content_block);
+          if (block && block.type === "tool_use") {
+            const id = typeof block.id === "string" && block.id ? block.id : `call_${index}`;
+            const name = typeof block.name === "string" ? block.name : "";
+            const input = asRecord(block.input);
+            const initial = input && Object.keys(input).length > 0 ? JSON.stringify(input) : "";
+            blocks.set(index, { id, name, json: initial });
+          } else if (block && block.type === "text" && typeof block.text === "string" && block.text) {
+            yield { type: "delta", content: block.text };
+          }
+          continue;
+        }
+        if (type === "content_block_delta") {
+          const index = blockIndex(parsed);
+          const delta = asRecord(parsed.delta);
+          if (delta && delta.type === "text_delta" && typeof delta.text === "string" && delta.text) {
+            yield { type: "delta", content: delta.text };
+          } else if (delta && delta.type === "input_json_delta" && typeof delta.partial_json === "string") {
+            const existing = blocks.get(index) ?? { id: `call_${index}`, name: "", json: "" };
+            existing.json += delta.partial_json;
+            blocks.set(index, existing);
+          }
+          continue;
+        }
+        if (type === "message_delta") {
+          const delta = asRecord(parsed.delta);
+          if (delta && typeof delta.stop_reason === "string") finishReason = mapAnthropicStopReason(delta.stop_reason);
+          continue;
+        }
+        if (type === "message_stop") break;
+      }
+
+      const calls: ChatToolCall[] = [...blocks.entries()]
+        .sort((a, b) => a[0] - b[0])
+        .map(([index, block]) => ({
+          id: block.id || `call_${index}`,
+          name: block.name,
+          arguments: block.json.trim() ? block.json : "{}",
+        }))
+        .filter((call) => call.name.length > 0);
+      if (calls.length > 0) yield { type: "tool_calls", calls };
+      yield { type: "done", finishReason };
+    } finally {
+      releaseResponseSignal(response);
+    }
+  })();
+}
+
 /**
  * Open one streaming chat round. Text deltas and tool calls are yielded as
  * events, then a final `done` event with the finish reason. Connection and
@@ -453,13 +838,54 @@ export async function streamChatRound(
   turns: BackendTurn[],
   options: ChatRoundOptions = {},
 ): Promise<AsyncIterable<ChatRoundEvent>> {
-  if (!isChatProvider(providerInput)) throw new ChatBackendError('provider must be "ollama" or "llamacpp".', 400);
+  if (!isChatProvider(providerInput)) {
+    throw new ChatBackendError("provider must be ollama, llamacpp, openrouter, freellmapi, anthropic or openai.", 400);
+  }
   const provider = providerInput;
   if (typeof modelInput !== "string" || !modelInput.trim()) throw new ChatBackendError("Pick a model first.", 400);
   const model = modelInput.trim();
   const config = options.config ?? getConfig();
   const fetchFn = options.fetchImpl ?? fetch;
   const toolDefs = toolDefinitions(options.tools);
+
+  if (provider === "anthropic") {
+    return streamAnthropicRound(model, turns, options, fetchFn, config, options.tools);
+  }
+  if (provider === "openrouter" || provider === "freellmapi" || provider === "openai") {
+    const key = getOnlineKey(provider, config);
+    if (!key) throw new ChatBackendError(onlineKeyMessage(provider), 401);
+    const base = onlineBaseUrl(provider, config);
+    const label = provider === "openrouter" ? "OpenRouter" : provider === "freellmapi" ? "FreeLLMAPI" : "OpenAI";
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      Accept: "text/event-stream",
+      Authorization: `Bearer ${key}`,
+    };
+    if (provider === "openrouter") {
+      headers["HTTP-Referer"] = "http://localhost";
+      headers["X-Title"] = "HydraLLMStudio";
+    }
+    return streamOpenAiRound({
+      url: openAiEndpoint(base, "chat/completions"),
+      model,
+      turns,
+      options,
+      fetchFn,
+      toolDefs,
+      headers,
+      useCompletionTokens: provider === "openai",
+      omitSampling: (provider === "openai" || provider === "openrouter") && isOpenAiReasoningModel(model),
+      unreachableMessage: `Could not reach ${label} at ${base}. Check your internet connection.`,
+      notFoundMessage: `Model "${model}" was not found at ${label}. Check the model name or pick another model in Chat.`,
+      httpErrorMessage: (status, detail) => {
+        if (status === 401 || status === 403) {
+          return `${label} refused the API key (HTTP ${status}). Check the key in Online.${detail ? ` ${detail}` : ""}`;
+        }
+        return `${label} answered HTTP ${status}.${detail ? ` ${detail}` : ""}`;
+      },
+      emptyMessage: `${label} sent an empty response.`,
+    });
+  }
 
   if (provider === "ollama") {
     const base = ollamaBaseUrl(config);

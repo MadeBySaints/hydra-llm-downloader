@@ -1,7 +1,7 @@
 import { mount as mountFolders } from "./folders.js";
 import { mount as mountSystem } from "./system.js";
 
-const PANEL_IDS = ["chat", "models", "library", "downloads", "folders", "install", "system", "backup"];
+const PANEL_IDS = ["chat", "models", "online", "library", "downloads", "folders", "install", "system", "backup"];
 
 // Optional modules are added by later milestones. A module that is missing is
 // skipped silently. Each module exports mount(rootElement, hydra).
@@ -9,16 +9,20 @@ const OPTIONAL_MODULES = [
   { name: "chat", rootId: "chat-root" },
   { name: "install", rootId: "install-root" },
   { name: "models", rootId: "models-root" },
+  { name: "online", rootId: "online-root" },
   { name: "library", rootId: "library-root" },
   { name: "backup", rootId: "backup-root" },
   { name: "downloads", rootId: "downloads-root" },
-  { name: "ollama", rootId: "ollama-root" },
   { name: "suggestions", rootId: "suggestions-root" },
   { name: "harness", rootId: "harness-root" },
 ];
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+
+function prefersReducedMotion() {
+  return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+}
 
 // ---------------------------------------------------------------------------
 // Formatting helpers
@@ -164,10 +168,12 @@ function registerPanel(id, hooks = {}) {
 // Tabs
 // ---------------------------------------------------------------------------
 
-function activatePanel(id, { updateHash = true } = {}) {
+function activatePanel(id, { updateHash = true, scroll = true } = {}) {
   const panelId = PANEL_IDS.includes(id) ? id : "chat";
+  let activeButton = null;
   for (const button of $$(".tab")) {
     const selected = button.dataset.panel === panelId;
+    if (selected) activeButton = button;
     button.classList.toggle("is-active", selected);
     button.setAttribute("aria-selected", selected ? "true" : "false");
     button.tabIndex = selected ? 0 : -1;
@@ -178,6 +184,14 @@ function activatePanel(id, { updateHash = true } = {}) {
   }
   if (updateHash && location.hash !== `#${panelId}`) {
     history.replaceState(null, "", `#${panelId}`);
+  }
+  if (activeButton) {
+    const label = activeButton.textContent.trim() || panelId;
+    document.title = `HydraLLMStudio — ${label}`;
+    activeButton.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+  if (scroll) {
+    window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" });
   }
   const hooks = panelHooks.get(panelId);
   if (hooks && typeof hooks.onShow === "function") {
@@ -196,6 +210,38 @@ function setupTabs() {
   for (const button of $$(".tab")) {
     button.addEventListener("click", () => activatePanel(button.dataset.panel || "chat"));
   }
+
+  const tablist = $(".tabs");
+  if (tablist) {
+    tablist.addEventListener("keydown", (event) => {
+      const current = event.target instanceof Element ? event.target.closest(".tab") : null;
+      if (!current) return;
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      const tabs = $$(".tab");
+      const index = tabs.indexOf(current);
+      if (index < 0) return;
+      let nextIndex = index;
+      if (event.key === "ArrowRight") nextIndex = (index + 1) % tabs.length;
+      else if (event.key === "ArrowLeft") nextIndex = (index - 1 + tabs.length) % tabs.length;
+      else if (event.key === "Home") nextIndex = 0;
+      else if (event.key === "End") nextIndex = tabs.length - 1;
+      const next = tabs[nextIndex];
+      activatePanel(next.dataset.panel || "chat");
+      next.focus();
+    });
+  }
+
+  const skipLink = $(".skip-link");
+  if (skipLink) {
+    skipLink.addEventListener("click", (event) => {
+      const main = document.getElementById("main");
+      if (!main) return;
+      event.preventDefault();
+      main.focus();
+    });
+  }
+
   window.addEventListener("hashchange", () => {
     const id = location.hash.replace(/^#/, "");
     if (PANEL_IDS.includes(id)) activatePanel(id, { updateHash: false });
@@ -231,6 +277,7 @@ async function loadEnvBadge() {
     badge.hidden = false;
     badge.textContent = info.inDocker ? "Docker" : "Local";
     badge.className = `badge ${info.inDocker ? "badge-info" : "badge-ok"}`;
+    badge.title = info.inDocker ? "Running in Docker" : "Running on this computer";
   } catch {
     // the System panel reports problems; no need to show anything here
   }
@@ -261,7 +308,7 @@ async function init() {
   await Promise.all(OPTIONAL_MODULES.map((module) => loadOptionalModule(module)));
 
   const initial = location.hash.replace(/^#/, "");
-  activatePanel(PANEL_IDS.includes(initial) ? initial : "chat");
+  activatePanel(PANEL_IDS.includes(initial) ? initial : "chat", { scroll: false });
 
   loadEnvBadge();
 }

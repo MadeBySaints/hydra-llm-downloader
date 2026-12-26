@@ -17,7 +17,7 @@ RUN apk add --no-cache su-exec
 WORKDIR /app
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
-    PORT=8080 \
+    PORT=18765 \
     HYDRA_DATA_DIR=/data \
     HYDRA_IN_DOCKER=1 \
     HOME=/tmp
@@ -28,9 +28,9 @@ COPY --chown=root:root docker-entrypoint.sh /usr/local/bin/hydra-entrypoint
 RUN chmod 755 /usr/local/bin/hydra-entrypoint \
     && mkdir -p /data \
     && chown bun:bun /data
-EXPOSE 8080
+EXPOSE 18765
 VOLUME ["/data"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=8s --retries=3 \
-  CMD ["bun", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||8080)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+  CMD ["bun", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||18765)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
 ENTRYPOINT ["/usr/local/bin/hydra-entrypoint"]
 CMD ["bun", "src/server.ts"]

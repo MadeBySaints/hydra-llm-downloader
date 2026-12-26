@@ -10,6 +10,13 @@ import {
   validateRevision,
   type HfFile,
 } from "./huggingface.ts";
+import {
+  deriveModelFeatures,
+  estimateModelSizeBytes,
+  estimateParamsB,
+  modelPageUrl,
+  type ModelFeature,
+} from "./model-meta.ts";
 
 export const MODELSCOPE_DEFAULT_BASE = "https://modelscope.cn";
 /** ModelScope's web API rejects non-browser clients (YUNWAF), so use a browser User-Agent. */
@@ -228,6 +235,14 @@ export interface ModelScopeSearchResult {
   tags: string[];
   lastModified: string | null;
   pipelineTag: string | null;
+  /** Public ModelScope model page. */
+  url: string;
+  /** Feature hints derived from tags, tasks and name. */
+  features: ModelFeature[];
+  /** Estimated parameter count in billions, from the model id. */
+  paramsB: number | null;
+  /** Rough Q4 file size in bytes, from paramsB. */
+  estimatedSizeBytes: number | null;
 }
 
 export interface ModelScopeModelInfo {
@@ -238,6 +253,11 @@ export interface ModelScopeModelInfo {
   files: HfFile[];
   totalGgufBytes: number;
   hasGguf: boolean;
+  features: ModelFeature[];
+  contextLength: number | null;
+  paramsB: number | null;
+  estimatedSizeBytes: number | null;
+  pageUrl: string;
 }
 
 function firstTaskName(value: unknown): string | null {
@@ -323,6 +343,9 @@ export function parseModelScopeSearchPage(
       if (!looksGguf) continue;
     }
     seen.add(id);
+    const pipelineTag =
+      typeof record.pipeline_tag === "string" ? record.pipeline_tag : firstTaskName(record.Tasks ?? record.tasks);
+    const paramsB = estimateParamsB(id);
     results.push({
       id,
       author: id.split("/")[0]!,
@@ -333,8 +356,11 @@ export function parseModelScopeSearchPage(
       lastModified: timestampOrIso(
         record.lastModified ?? record.last_modified ?? record.LastUpdatedTime ?? record.lastUpdatedTime,
       ),
-      pipelineTag:
-        typeof record.pipeline_tag === "string" ? record.pipeline_tag : firstTaskName(record.Tasks ?? record.tasks),
+      pipelineTag,
+      url: modelPageUrl("modelscope", id),
+      features: deriveModelFeatures({ id, tags, pipelineTag }),
+      paramsB,
+      estimatedSizeBytes: paramsB ? estimateModelSizeBytes(paramsB) : null,
     });
   }
   return { models: results, totalCount, rawCount: list.length };
@@ -393,6 +419,10 @@ export function parseModelScopeFiles(repo: string, revision: string, raw: unknow
   }
   files.sort(compareHfFiles);
   const mainGguf = files.filter((file) => file.isGguf && !file.isMmproj);
+  const tags = stringList(data.Tags ?? data.tags, 16);
+  const pipelineTag = typeof data.pipeline_tag === "string" ? data.pipeline_tag : firstTaskName(data.Tasks ?? data.tasks);
+  if (files.some((file) => file.isMmproj)) tags.push("mmproj");
+  const paramsB = estimateParamsB(repo);
   return {
     repo,
     revision,
@@ -401,6 +431,11 @@ export function parseModelScopeFiles(repo: string, revision: string, raw: unknow
     files,
     totalGgufBytes: mainGguf.reduce((sum, file) => sum + file.size, 0),
     hasGguf: mainGguf.length > 0,
+    features: deriveModelFeatures({ id: repo, tags, pipelineTag }),
+    contextLength: null,
+    paramsB,
+    estimatedSizeBytes: paramsB ? estimateModelSizeBytes(paramsB) : null,
+    pageUrl: modelPageUrl("modelscope", repo),
   };
 }
 

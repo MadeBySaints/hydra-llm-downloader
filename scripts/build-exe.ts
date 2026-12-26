@@ -1,10 +1,10 @@
 /**
- * Build the standalone HydraLLMStudio executable with Bun and copy the UI
- * beside it. The result is a folder you can run or package with the Windows
- * installer script:
+ * Build the standalone, single-file HydraLLMStudio executable with Bun. The
+ * UI files (ui/) are embedded inside the executable, so it runs on its own
+ * with no ui folder beside it. It opens in its own app window (Edge or
+ * Chrome) when one is available.
  *
  *   dist/HydraLLMStudio.exe   (or dist/HydraLLMStudio on macOS/Linux)
- *   dist/ui/                  (index.html, app.js, styles.css, ...)
  *
  * Run with: bun run build:exe
  */
@@ -30,16 +30,24 @@ rmSync(outfile, { force: true });
 
 console.log(`Bundling ${exeName} (${process.platform}/${process.arch}) with Bun ${Bun.version}...`);
 const result = Bun.spawnSync(
-  [process.execPath, "build", join(root, "src", "server.ts"), "--compile", "--outfile", outfile],
+  [
+    process.execPath,
+    "build",
+    join(root, "src", "server.ts"),
+    "--compile",
+    "--asset",
+    join(root, "ui"),
+    "--outfile",
+    outfile,
+  ],
   { cwd: root, stdout: "inherit", stderr: "inherit" },
 );
 if (result.exitCode !== 0) fail(`bun build --compile failed with exit code ${result.exitCode}.`);
 if (!existsSync(outfile)) fail("The executable was not created.");
 
+// The UI is inside the executable now. Remove any old copied ui folder.
 const uiDest = join(dist, "ui");
 rmSync(uiDest, { recursive: true, force: true });
-mkdirSync(uiDest, { recursive: true });
-cpSync(join(root, "ui"), uiDest, { recursive: true });
 
 for (const [source, target] of [
   ["README.md", "README.md"],
@@ -53,4 +61,4 @@ for (const [source, target] of [
 
 const sizeMb = (statSync(outfile).size / (1024 * 1024)).toFixed(1);
 console.log(`Built ${outfile} (${sizeMb} MB).`);
-console.log(`UI files copied to ${uiDest}. Keep the ui folder beside the executable.`);
+console.log("The UI is embedded in the executable. It runs as a single file.");

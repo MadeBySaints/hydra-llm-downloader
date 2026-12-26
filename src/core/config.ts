@@ -507,11 +507,22 @@ export function resetProviderFolder(provider: string): AppConfig {
   return next;
 }
 
+const OPTION_PROVIDER_PATTERN = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+
+function assertOptionProvider(provider: string): string {
+  if (typeof provider !== "string" || !OPTION_PROVIDER_PATTERN.test(provider)) {
+    throw new ConfigError("Unknown provider.");
+  }
+  return provider;
+}
+
 /**
- * Store a per-provider option (for example an access token). Values are saved
- * in config.json; routes must never return or log them in clear text.
+ * Store a per-provider option (for example an access token or API key).
+ * Values are saved in config.json; routes must never return or log them in
+ * clear text. This works for folder providers and online chat providers.
  */
-export function setProviderOption(provider: ProviderId, key: string, value: unknown): AppConfig {
+export function setProviderOption(provider: string, key: string, value: unknown): AppConfig {
+  provider = assertOptionProvider(provider);
   const current = getConfig();
   const existingRaw = current.providerOptions[provider];
   const existing = isPlainObject(existingRaw) ? { ...existingRaw } : {};
@@ -525,7 +536,8 @@ export function setProviderOption(provider: ProviderId, key: string, value: unkn
 }
 
 /** Remove a per-provider option. Returns the unchanged config when it was absent. */
-export function removeProviderOption(provider: ProviderId, key: string): AppConfig {
+export function removeProviderOption(provider: string, key: string): AppConfig {
+  provider = assertOptionProvider(provider);
   const current = getConfig();
   const existingRaw = current.providerOptions[provider];
   if (!isPlainObject(existingRaw) || !(key in existingRaw)) return current;

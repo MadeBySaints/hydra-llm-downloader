@@ -87,7 +87,18 @@ describe("install catalog", () => {
     expect(catalog.osLabel).toBe("Windows");
     expect(catalog.canRun).toBe(true);
     expect(catalog.inDocker).toBe(false);
-    expect(catalog.tools.map((tool) => tool.id)).toEqual(["ollama", "llamacpp", "lmstudio", "jan"]);
+    expect(catalog.tools.map((tool) => tool.id)).toEqual([
+      "ollama",
+      "llamacpp",
+      "lmstudio",
+      "jan",
+      "claude-code",
+      "codex-cli",
+      "freellmapi",
+      "buffy",
+      "freecode",
+      "capy",
+    ]);
 
     const ollama = catalog.tools.find((tool) => tool.id === "ollama")!;
     expect(methodKinds(ollama)).toEqual(["gui", "cli", "winget"]);
@@ -126,6 +137,98 @@ describe("install catalog", () => {
       for (const method of tool.methods) {
         expect((method as any).argv).toBeUndefined();
       }
+    }
+  });
+
+  test("Claude Code, Codex CLI and FreeLLMAPI cards list install and update options", () => {
+    const win = buildInstallCatalog({ os: "windows", inDocker: false, detect: () => null });
+    const claude = win.tools.find((tool) => tool.id === "claude-code")!;
+    expect(claude.installed).toBe(false);
+    expect(claude.methods.some((method) => method.kind === "gui" && method.url === "https://claude.com/product/claude-code")).toBe(true);
+    expect(claude.methods.find((method) => method.id === "cli")!.command).toBe("irm https://claude.ai/install.ps1 | iex");
+    expect(claude.methods.find((method) => method.id === "cli")!.runnable).toBe(true);
+    expect(claude.methods.find((method) => method.id === "update")!.command).toBe("irm https://claude.ai/install.ps1 | iex");
+    expect(claude.methods.find((method) => method.id === "update")!.runnable).toBe(true);
+
+    const codex = win.tools.find((tool) => tool.id === "codex-cli")!;
+    expect(codex.methods.find((method) => method.id === "cli")!.command).toBe("irm https://chatgpt.com/codex/install.ps1 | iex");
+    expect(codex.methods.find((method) => method.id === "update")!.runnable).toBe(true);
+
+    const free = win.tools.find((tool) => tool.id === "freellmapi")!;
+    expect(free.methods.some((method) => method.url === "https://apps.microsoft.com/detail/9PBN6G8K2B7F")).toBe(true);
+    expect(free.methods.some((method) => method.url === "https://github.com/tashfeenahmed/freellmapi/releases/latest")).toBe(true);
+    expect(free.methods.find((method) => method.id === "cli")!.runnable).toBe(false);
+    expect(free.methods.find((method) => method.id === "update")!.command).toContain("freellmapi.co/install.sh");
+    const freeWinget = free.methods.find((method) => method.id === "winget")!;
+    expect(freeWinget.runnable).toBe(true);
+    expect(freeWinget.command).toContain("--source msstore");
+    expect(freeWinget.command).toContain("9PBN6G8K2B7F");
+    expect(free.methods.find((method) => method.id === "winget-update")!.runnable).toBe(true);
+
+    for (const os of ["macos", "linux"] as const) {
+      const posix = buildInstallCatalog({ os, inDocker: false, detect: () => null });
+      const claudePosix = posix.tools.find((tool) => tool.id === "claude-code")!;
+      expect(claudePosix.methods.find((method) => method.id === "cli")!.runnable).toBe(true);
+      expect(claudePosix.methods.find((method) => method.id === "update")!.runnable).toBe(true);
+      const codexPosix = posix.tools.find((tool) => tool.id === "codex-cli")!;
+      expect(codexPosix.methods.find((method) => method.id === "cli")!.runnable).toBe(true);
+      expect(codexPosix.methods.find((method) => method.id === "update")!.runnable).toBe(true);
+      const freePosix = posix.tools.find((tool) => tool.id === "freellmapi")!;
+      expect(freePosix.methods.find((method) => method.id === "cli")!.runnable).toBe(true);
+      expect(freePosix.methods.find((method) => method.id === "update")!.runnable).toBe(true);
+    }
+  });
+
+  test("Buffy, FreeCode and Capy cards are link-only and list pros and stats", () => {
+    const win = buildInstallCatalog({ os: "windows", inDocker: false, detect: () => null });
+    const buffy = win.tools.find((tool) => tool.id === "buffy")!;
+    expect(buffy.name).toBe("Buffy");
+    expect(buffy.methods).toHaveLength(1);
+    expect(buffy.methods[0].id).toBe("share");
+    expect(buffy.methods[0].kind).toBe("gui");
+    expect(buffy.methods[0].url).toBe("https://freebuff.com/?ref=ref-bacb370d-00d2-4b35-b8c6-76a931529443&via=rewards_link");
+    expect(buffy.methods[0].linkLabel).toBe("Open Buffy share link");
+    expect(buffy.methods[0].runnable).toBe(false);
+    expect(buffy.methods[0].command).toBeNull();
+
+    const free = win.tools.find((tool) => tool.id === "freecode")!;
+    expect(free.methods).toHaveLength(1);
+    expect(free.methods[0].id).toBe("share");
+    expect(free.methods[0].kind).toBe("gui");
+    expect(free.methods[0].url).toBe("https://freecode.sh/?ref=fm4WDJWH-Lzg");
+    expect(free.methods[0].linkLabel).toBe("Open FreeCode share link");
+    expect(free.methods[0].runnable).toBe(false);
+    expect(free.methods[0].command).toBeNull();
+
+    const capy = win.tools.find((tool) => tool.id === "capy")!;
+    expect(methodKinds(capy)).toEqual(["gui", "gui"]);
+    expect(capy.methods.find((method) => method.id === "download")!.url).toBe("https://capy.ai/download");
+    expect(capy.methods.find((method) => method.id === "site")!.url).toBe("https://capy.ai/");
+    for (const method of capy.methods) {
+      expect(method.runnable).toBe(false);
+      expect(method.command).toBeNull();
+    }
+
+    // No command line options for these three cards on any OS.
+    for (const os of ["windows", "macos", "linux"] as const) {
+      const catalog = buildInstallCatalog({ os, inDocker: false, detect: () => null });
+      for (const id of ["buffy", "freecode", "capy"]) {
+        const tool = catalog.tools.find((item) => item.id === id)!;
+        expect(tool.methods.every((method) => method.kind === "gui")).toBe(true);
+        expect(tool.methods.every((method) => method.url && !method.runnable && method.command === null)).toBe(true);
+        expect(tool.pros.length).toBeGreaterThanOrEqual(3);
+        expect(tool.stats.length).toBeGreaterThanOrEqual(4);
+        expect(tool.pros.every((pro) => typeof pro === "string" && pro.length > 0)).toBe(true);
+        expect(tool.stats.every((stat) => stat.label.length > 0 && stat.value.length > 0)).toBe(true);
+        expect(tool.stats.some((stat) => /model/i.test(stat.label))).toBe(true);
+        expect(tool.stats.some((stat) => /context/i.test(stat.label))).toBe(true);
+        expect(tool.stats.some((stat) => /limit|hours|allowance/i.test(stat.label))).toBe(true);
+      }
+    }
+    for (const os of ["windows", "macos", "linux"] as const) {
+      expect(resolveInstallMethod("buffy", "npm", { os, inDocker: false })).toBeNull();
+      expect(resolveInstallMethod("freecode", "npm", { os, inDocker: false })).toBeNull();
+      expect(resolveInstallMethod("capy", "dock", { os, inDocker: false })).toBeNull();
     }
   });
 
@@ -223,6 +326,45 @@ describe("install catalog", () => {
     const sh = resolveInstallMethod("llamacpp", "cli", { os: "linux", inDocker: false });
     expect(sh!.argv).toEqual(["sh", "-c", "curl -LsSf https://llama.app/install.sh | sh"]);
 
+    const claudeUpdate = resolveInstallMethod("claude-code", "update", { os: "windows", inDocker: false });
+    expect(claudeUpdate!.argv).toEqual([
+      "powershell.exe",
+      "-NoProfile",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-Command",
+      "irm https://claude.ai/install.ps1 | iex",
+    ]);
+    const codexUpdate = resolveInstallMethod("codex-cli", "update", { os: "linux", inDocker: false });
+    expect(codexUpdate!.argv).toEqual(["sh", "-c", "curl -fsSL https://chatgpt.com/codex/install.sh | sh"]);
+    // The Windows FreeLLMAPI Docker command is copy-only; the Store app installs and updates with winget.
+    expect(resolveInstallMethod("freellmapi", "update", { os: "windows", inDocker: false })).toBeNull();
+    const freeWinget = resolveInstallMethod("freellmapi", "winget", { os: "windows", inDocker: false });
+    expect(freeWinget!.argv).toEqual([
+      "winget",
+      "install",
+      "--id",
+      "9PBN6G8K2B7F",
+      "--source",
+      "msstore",
+      "--exact",
+      "--accept-source-agreements",
+      "--accept-package-agreements",
+    ]);
+    const freeWingetUpdate = resolveInstallMethod("freellmapi", "winget-update", { os: "windows", inDocker: false });
+    expect(freeWingetUpdate!.argv).toEqual([
+      "winget",
+      "upgrade",
+      "--id",
+      "9PBN6G8K2B7F",
+      "--source",
+      "msstore",
+      "--accept-source-agreements",
+      "--accept-package-agreements",
+    ]);
+    expect(resolveInstallMethod("freellmapi", "winget", { os: "linux", inDocker: false })).toBeNull();
+    expect(resolveInstallMethod("freellmapi", "update", { os: "linux", inDocker: false })).toBeTruthy();
+
     // GUI methods, copy-only methods, wrong-OS methods and unknown pairs resolve to null.
     expect(resolveInstallMethod("ollama", "gui", { os: "windows", inDocker: false })).toBeNull();
     expect(resolveInstallMethod("ollama", "winget", { os: "linux", inDocker: false })).toBeNull();
@@ -288,7 +430,7 @@ describe("install API", () => {
     expect(status).toBe(200);
     expect(body.inDocker).toBe(false);
     expect(body.canRun).toBe(true);
-    expect(body.tools).toHaveLength(4);
+    expect(body.tools).toHaveLength(10);
     const expectedOs = process.platform === "win32" ? "windows" : process.platform === "darwin" ? "macos" : process.platform === "linux" ? "linux" : null;
     expect(body.os).toBe(expectedOs);
     for (const tool of body.tools) {

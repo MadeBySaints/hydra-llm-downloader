@@ -12,7 +12,9 @@ import { libraryRoutes } from "./library.ts";
 import { llamaServerRoutes } from "./llama-server.ts";
 import { lookupRoutes } from "./lookups.ts";
 import { modelScopeRoutes } from "./modelscope.ts";
+import { modelRoutes } from "./models.ts";
 import { ollamaRoutes } from "./ollama.ts";
+import { onlineRoutes } from "./online.ts";
 import { suggestionRoutes } from "./suggestions.ts";
 import { systemRoutes } from "./system.ts";
 
@@ -27,6 +29,8 @@ export const routes: Route[] = [
   ...huggingFaceRoutes,
   ...lookupRoutes,
   ...modelScopeRoutes,
+  ...modelRoutes,
+  ...onlineRoutes,
   ...suggestionRoutes,
   ...downloadRoutes,
   ...harnessRoutes,

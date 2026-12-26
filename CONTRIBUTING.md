@@ -8,7 +8,7 @@ Requirements: Bun 1.4 or newer and Docker (for the container smoke test).
 
 ```bash
 bun install
-bun run dev        # http://127.0.0.1:8080, data in ./hydrallmstudio-data
+bun run dev        # http://127.0.0.1:18765, data in ./hydrallmstudio-data
 bun test
 bun run typecheck
 ```
@@ -16,18 +16,18 @@ bun run typecheck
 ## Build the exe and Windows installer
 
 ```bash
-bun run build:exe        # dist/HydraLLMStudio.exe + dist/ui
+bun run build:exe        # single-file dist/HydraLLMStudio.exe (UI embedded)
 bun run build:installer  # exe + Windows setup (needs Inno Setup 6: winget install JRSoftware.InnoSetup)
 ```
 
-Without Inno Setup, `scripts/build-installer.ps1` writes a portable zip in `dist/installer/`. The exe needs `ui/` beside it. Tests and local builds do not call the internet: mocks and temp folders only.
+Without Inno Setup, `scripts/build-installer.ps1` writes a portable zip in `dist/installer/`. The UI is embedded in the exe, so it runs as one file. Tests and local builds do not call the internet: mocks and temp folders only.
 
 ## Docker
 
 ```bash
 cp .env.example .env
 docker compose up -d --build
-curl http://127.0.0.1:8080/api/health
+curl http://127.0.0.1:18765/api/health
 docker compose down
 ```
 

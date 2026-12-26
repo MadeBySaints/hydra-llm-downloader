@@ -27,7 +27,6 @@ if (-not $Version) { throw "Could not read the version from package.json." }
 
 $dist = Join-Path $root "dist"
 $exe = Join-Path $dist "HydraLLMStudio.exe"
-$uiIndex = Join-Path $dist "ui\index.html"
 
 if (-not $SkipExe) {
   Write-Host "Building HydraLLMStudio.exe with Bun..."
@@ -35,7 +34,6 @@ if (-not $SkipExe) {
   if ($LASTEXITCODE -ne 0) { throw "scripts\build-exe.ts failed with exit code $LASTEXITCODE." }
 }
 if (-not (Test-Path $exe)) { throw "Missing $exe. Run without -SkipExe or run: bun run build:exe" }
-if (-not (Test-Path $uiIndex)) { throw "Missing $uiIndex. Run without -SkipExe or run: bun run build:exe" }
 
 $installerDir = Join-Path $dist "installer"
 New-Item -ItemType Directory -Force -Path $installerDir | Out-Null
@@ -73,7 +71,6 @@ $stage = Join-Path $env:TEMP ("hydrallmstudio-portable-" + [guid]::NewGuid().ToS
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 try {
   Copy-Item -LiteralPath $exe -Destination $stage
-  Copy-Item -LiteralPath (Join-Path $dist "ui") -Destination (Join-Path $stage "ui") -Recurse
   foreach ($doc in @("README.md", "SETUP.md", "SECURITY.md", "LICENSE")) {
     $docPath = Join-Path $dist $doc
     if (Test-Path -LiteralPath $docPath) { Copy-Item -LiteralPath $docPath -Destination $stage }

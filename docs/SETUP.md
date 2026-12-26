@@ -1,6 +1,6 @@
 # HydraLLMStudio Setup Guide
 
-HydraLLMStudio is a local app for Windows, macOS and Linux. Use it to download local LLMs, browse the online model libraries, manage your model library and disk space, chat with local models using per-chat settings and an optional scoped workspace, start a local llama-server, compact long chats, and back up your data. The app serves its browser UI on `http://127.0.0.1:8080` and is reachable only from your computer.
+HydraLLMStudio is a local app for Windows, macOS and Linux. Use it to download local LLMs, browse the online model libraries, manage your model library and disk space, chat with local models using per-chat settings and an optional scoped workspace, start a local llama-server, compact long chats, and back up your data. The app serves its browser UI on `http://127.0.0.1:18765` and is reachable only from your computer.
 
 This guide has four chapters. Each chapter is also a separate file in `docs/setup/`.
 
@@ -47,20 +47,23 @@ The app listens on `127.0.0.1` by default. Keep it that way. Do not publish it t
 1. Double-click `HydraLLMStudio-Setup-0.2.0.exe`.
 2. Follow the wizard. The installer is per-user. It does not ask for administrator rights.
 3. Optional: tick **Create a desktop icon** on the tasks page.
-4. Press **Install**. The setup copies the app, the `ui` folder and the docs.
+4. Press **Install**. The setup copies the app and the docs.
 5. Leave **Launch HydraLLMStudio** ticked to start the app when the setup ends.
 
 The default install folder is `%LOCALAPPDATA%\Programs\HydraLLMStudio`. The setup adds a Start Menu entry for **HydraLLMStudio**.
 
 The app keeps your data outside the install folder, in a per-user data folder: `%LOCALAPPDATA%\HydraLLMStudio` on Windows, `~/Library/Application Support/HydraLLMStudio` on macOS and `~/.local/share/hydrallmstudio` on Linux (or `$XDG_DATA_HOME/hydrallmstudio` when `XDG_DATA_HOME` is set). Updates and uninstall do not touch it. Set `HYDRA_DATA_DIR` to an absolute path to use a different folder.
 
-A console window opens when the app starts. It shows a line like:
+A console window opens when the app starts, and the app opens in its own window. The console shows lines like:
 
 ```text
-HydraLLMStudio v0.2.0 listening on http://127.0.0.1:8080
+HydraLLMStudio v0.2.0 listening on http://127.0.0.1:18765
+HydraLLMStudio opened in its own window (Microsoft Edge). Close the window to quit.
 ```
 
-Keep this window open while you use the app. Close the window or press `Ctrl+C` to stop the app. Your browser tab stops working when the app stops.
+Keep the console window open while you use the app. Close the app window or press `Ctrl+C` to stop the app. The app window uses Microsoft Edge or Google Chrome in app mode, with no browser tabs or address bar. If neither browser is found, it opens in your default browser. Set `HYDRA_NO_WINDOW=1` to skip the window and use a browser yourself.
+
+If HydraLLMStudio is already running, start it again to open (or reopen) its app window at the running address. The second start exits and does not start a second copy. If the second start runs with `HYDRA_NO_WINDOW=1` or in Docker, it only prints the running URL and exits without opening a window. An early exit of the browser launcher does not stop the server by mistake. Closing the app window of a normally started app quits it.
 
 **Uninstall:** open **Settings → Apps → Installed apps**, select **HydraLLMStudio** and press **Uninstall**. You can also run `unins000.exe` in the install folder. The uninstaller removes the app files and shortcuts. It does not remove your data folder in `%LOCALAPPDATA%\HydraLLMStudio`. Back up your data first if you plan to delete the app completely. See [4. Backup, security and troubleshooting](#4-backups-security-and-troubleshooting).
 
@@ -68,12 +71,11 @@ Keep this window open while you use the app. Close the window or press `Ctrl+C` 
 
 ## 1.4 Use the portable exe or zip
 
-The build makes a folder with two required parts:
+The build makes one executable with the UI files inside:
 
 ```text
 dist/
   HydraLLMStudio.exe   (or HydraLLMStudio on macOS and Linux)
-  ui/                  index.html, app.js, styles.css and other UI files
   README.md, SETUP.md, SECURITY.md, LICENSE   optional docs
 ```
 
@@ -83,18 +85,18 @@ You can also make a portable zip from the repository:
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-installer.ps1 -SkipExe
 ```
 
-Without Inno Setup, this script writes `dist\installer\HydraLLMStudio-0.2.0-win-x64-portable.zip`. The zip holds the exe, the `ui` folder and the docs.
+Without Inno Setup, this script writes `dist\installer\HydraLLMStudio-0.2.0-win-x64-portable.zip`. The zip holds the exe and the docs.
 
 To use the portable copy:
 
 1. Extract the whole zip into one folder, for example `D:\HydraLLMStudio`.
-2. Keep `HydraLLMStudio.exe` and the `ui` folder together. Do not move the exe alone.
+2. Run `HydraLLMStudio.exe`. It needs no other files.
 3. Double-click `HydraLLMStudio.exe`.
-4. Open <http://127.0.0.1:8080> in your browser.
+4. The app opens in its own window. If Edge or Chrome is not found, it opens in your default browser.
 
 The portable exe also keeps its data in the per-user data folder (see section 1.3), not in the folder you extracted it to. Set `HYDRA_DATA_DIR` to an absolute path to keep data beside the exe instead.
 
-The app finds `ui` beside the exe. If you keep the UI in another folder, set `HYDRA_UI_DIR` to that folder before you start the app. If the browser shows a blank page or a "Not found" message, check that `ui\index.html` is next to the exe.
+The UI files are embedded in the exe, so the exe runs on its own. HydraLLMStudio opens in its own window with Microsoft Edge or Google Chrome in app mode, with no browser tabs or address bar. Set `HYDRA_NO_WINDOW=1` to skip the window, or `HYDRA_UI_DIR` to load UI files from a folder (for development). Start the exe again while HydraLLMStudio is running to reopen its app window; it does not start a second copy.
 
 ## 1.5 Run from source
 
@@ -105,7 +107,7 @@ bun install
 bun run start
 ```
 
-Open <http://127.0.0.1:8080>. The app saves data in `./hydrallmstudio-data` under the folder where you ran the command.
+Open <http://127.0.0.1:18765>. The app saves data in `./hydrallmstudio-data` under the folder where you ran the command.
 
 For development, use watch mode:
 
@@ -148,7 +150,7 @@ Do these steps on a 64-bit Windows computer. The exe is built for the operating 
    powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-installer.ps1
    ```
 
-5. The script builds `dist\HydraLLMStudio.exe` with `bun build --compile`, copies `ui` to `dist\ui`, and compiles `installer\windows\HydraLLMStudio.iss`.
+5. The script builds `dist\HydraLLMStudio.exe` with `bun build --compile --asset ui` (UI embedded), copies the docs, and compiles `installer\windows\HydraLLMStudio.iss`.
 
 The result is:
 
@@ -174,7 +176,7 @@ To build only the executable, run:
 bun run build:exe
 ```
 
-This writes `dist\HydraLLMStudio.exe` (or `dist/HydraLLMStudio` on macOS and Linux) and copies the UI and docs to `dist`. Keep the `ui` folder beside the exe.
+This writes `dist\HydraLLMStudio.exe` (or `dist/HydraLLMStudio` on macOS and Linux) with the UI embedded, and copies the docs to `dist`. The exe runs on its own.
 
 ## 1.7 Start with Docker Compose (optional)
 
@@ -189,13 +191,13 @@ docker compose up -d --build
 
 On Windows, use `copy .env.example .env` in Command Prompt or PowerShell.
 
-Open <http://127.0.0.1:8080>. If you changed `HYDRA_PORT` in `.env`, use that port instead.
+Open <http://127.0.0.1:18765>. If you changed `HYDRA_PORT` in `.env`, use that port instead.
 
 What `.env` controls:
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `HYDRA_PORT` | `8080` | Port on `127.0.0.1` that Docker publishes. The app always listens on port `8080` inside the container |
+| `HYDRA_PORT` | `18765` | Port on `127.0.0.1` that Docker publishes. The app always listens on port `18765` inside the container |
 | `HYDRA_DATA_DIR` | `./hydrallmstudio-data` | Host folder that is mounted at `/data` in the container |
 | `HYDRA_MOUNTS` | `/data=<HYDRA_DATA_DIR>` | Maps container paths to real host paths for the UI and copy-paste commands |
 | `HYDRA_HOST_OS` | empty | Host OS name shown in the System tab, for example `Windows 11` |
@@ -239,24 +241,25 @@ Stop the app with:
 docker compose down
 ```
 
-Your files and settings stay in the host data folder (`./hydrallmstudio-data` by default). Run `docker compose ps` and `curl http://127.0.0.1:8080/api/health` to check the container. The image also has a built-in health check.
+Your files and settings stay in the host data folder (`./hydrallmstudio-data` by default). Run `docker compose ps` and `curl http://127.0.0.1:18765/api/health` to check the container. The image also has a built-in health check.
 
 ## 1.8 First start, ports and the data folder
 
 Open the URL in your browser:
 
 ```text
-http://127.0.0.1:8080
+http://127.0.0.1:18765
 ```
 
 You can change these settings for a direct run (exe or source):
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `PORT` | `8080` | Port for the browser UI. If it is in use, pick another free port |
+| `PORT` | `18765` | Port for the browser UI. If HydraLLMStudio already uses it, a second start reopens the app window instead. If another program uses it, pick another free port |
 | `HOST` | `127.0.0.1` | Listen address. Keep the default for local-only use |
 | `HYDRA_DATA_DIR` | `./hydrallmstudio-data` from source; `%LOCALAPPDATA%\HydraLLMStudio` for the exe | Folder for settings, chats, backups and model folders |
-| `HYDRA_UI_DIR` | empty | Folder with the UI files. Useful when `ui` is not beside the exe |
+| `HYDRA_UI_DIR` | empty | Optional folder with custom UI files. Otherwise the exe uses the UI embedded in it (or `ui/` from source) |
+| `HYDRA_NO_WINDOW` | empty | Set to `1` to not open the app window; open the URL in a browser yourself. A second start with this set only prints the running URL and exits |
 
 `HYDRA_PORT` is for Docker Compose only. For a direct run, set `PORT`.
 
@@ -264,24 +267,24 @@ Examples for a direct run:
 
 ```powershell
 # PowerShell (Windows)
-$env:PORT = "8081"
+$env:PORT = "18766"
 $env:HYDRA_DATA_DIR = "D:/HydraLLMStudio/data"
 .\HydraLLMStudio.exe
 ```
 
 ```bat
 :: Command Prompt (Windows)
-set PORT=8081
+set PORT=18766
 set HYDRA_DATA_DIR=D:\HydraLLMStudio\data
 HydraLLMStudio.exe
 ```
 
 ```bash
 # macOS or Linux
-PORT=8081 HYDRA_DATA_DIR=/home/you/hydrallmstudio-data ./HydraLLMStudio
+PORT=18766 HYDRA_DATA_DIR=/home/you/hydrallmstudio-data ./HydraLLMStudio
 ```
 
-In a batch file or shortcut, set the variables before the exe starts. Environment variables set in one terminal window apply only to that window.
+In a batch file or shortcut, set the variables before the exe starts. Environment variables set in one terminal window apply only to that window. A Start Menu or Desktop shortcut starts the exe the same way: if HydraLLMStudio is already running, the shortcut opens its app window instead of a second copy.
 
 Use an absolute path for `HYDRA_DATA_DIR` in scripts and shortcuts. Without it, the packaged exe uses the per-user data folder (`%LOCALAPPDATA%\HydraLLMStudio` on Windows), and `bun run start` uses `./hydrallmstudio-data` under the folder where you ran the command.
 
@@ -304,12 +307,12 @@ Where the operating system supports file permissions, the app creates the data f
 
 ## 1.9 Check it works
 
-1. Look at the console window. It must show `HydraLLMStudio v0.2.0 listening on http://127.0.0.1:8080` (or your chosen port).
-2. Open <http://127.0.0.1:8080>. The page title shows **HydraLLMStudio**. The main tabs are: Chat, Models, Library, Downloads, Folders, Install, System and Backup.
-3. Open <http://127.0.0.1:8080/api/health> in the browser, or run:
+1. Look at the console window. It must show `HydraLLMStudio v0.2.0 listening on http://127.0.0.1:18765` (or your chosen port).
+2. Open <http://127.0.0.1:18765>. The page title shows **HydraLLMStudio**. The main tabs are: Chat, Models, Online, Library, Downloads, Folders, Install, System and Backup.
+3. Open <http://127.0.0.1:18765/api/health> in the browser, or run:
 
    ```bash
-   curl http://127.0.0.1:8080/api/health
+   curl http://127.0.0.1:18765/api/health
    ```
 
    A working app answers with JSON like this:
@@ -319,7 +322,7 @@ Where the operating system supports file permissions, the app creates the data f
    ```
 
 4. If the page does not load, check that the app is still running and that the port is free.
-5. If port `8080` is already in use, start the app with another port (for example `PORT=8081`), then open `http://127.0.0.1:8081`.
+5. If HydraLLMStudio is already running on port `18765`, start it again to reopen its app window. If another program uses port `18765`, start the app with another port (for example `PORT=18766`), then open `http://127.0.0.1:18766`.
 6. In Docker, run `docker compose ps`. The `hydra` service must show `healthy`.
 
 ## 1.10 Next steps
@@ -337,10 +340,11 @@ HydraLLMStudio helps you find models, download them, see what is on your disks, 
 This chapter covers:
 
 - The model tabs and what each one does.
-- The online model browsers for Hugging Face, ModelScope and the Ollama library.
-- The local model library, model folders and delete buttons.
+- The Models card browser (Hugging Face, ModelScope and Ollama library) with features, filters and sorting.
+- The Library tabs, default-location detection, local model cards and delete buttons.
 - Disk space on all disks.
-- The download queue, bandwidth limits and Ollama pulls.
+- Ongoing downloads with live progress on the Downloads tab, plus download settings and progress on each model card.
+- Online providers (OpenRouter, FreeLLMAPI, Claude, OpenAI) and CLI tools.
 
 You need an internet connection for the online browsers, model downloads and Ollama pulls. Your local library and disk details work without the internet.
 
@@ -350,9 +354,10 @@ Open the top bar and pick a tab:
 
 | Tab | What you do there |
 |---|---|
-| **Models** | See suggested models for this computer. Browse or search Hugging Face and ModelScope. Pick files and start a download. |
-| **Library** | See every model on this computer (GGUF files in your folders and models in Ollama), its size, its folder and free disk space. Delete models. Browse the online Ollama library and pull models. |
-| **Downloads** | Watch the download queue and Ollama pulls. Set bandwidth limits, priority and parallel downloads. |
+| **Models** | See suggested models for this computer. Browse cards from Hugging Face, ModelScope and the Ollama library with supported features, **Fits this PC**, filters, sorting and **Download** on each card. |
+| **Online** | See local APIs that are running (Ollama, llama.cpp, LM Studio, Jan, vLLM, FreeLLMAPI). Save API keys for OpenRouter, FreeLLMAPI, Claude and OpenAI, browse and filter their models, send one to Chat, and install or update Claude Code, Codex CLI and FreeLLMAPI. |
+| **Library** | Tabs for **Local models**, **Ollama**, **Hugging Face**, **llama.cpp**, **ModelScope** and **Ollama library**, shown as card grids. Detect models in default provider folders, see sizes and free disk space, delete models, open Ollama tags inside the card and pull models. |
+| **Downloads** | Ongoing downloads with live progress per model and per file (pause, resume, retry, cancel) and no scroll jump on updates, plus bandwidth limits, priority and parallel downloads. Progress bars also show on the cards that started each download or pull. |
 | **Folders** | Pick one download folder for each provider: Hugging Face, Ollama, llama.cpp and ModelScope. |
 | **System** | See CPU, memory, GPU and every disk or volume. Enter manual details if the app cannot measure them. |
 
@@ -367,7 +372,7 @@ The top of the **Models** tab shows a list of models that may fit this computer.
 - **Tight**: 100% or less.
 - **Too large**: more than 100%, or not enough free disk space.
 
-Press **Download** on a suggestion to queue its files through the Hugging Face provider. The app then opens the **Downloads** tab.
+Press **Download** on a suggestion to queue its files through the Hugging Face provider. Progress, speed and pause/resume/cancel controls show right on the card.
 
 To change the memory or GPU values that suggestions use, open the **System** tab and turn on **Use manual details**. The suggestions update when you save.
 
@@ -377,22 +382,22 @@ Each provider has its own online browser:
 
 | Service | Where to find it | How it loads |
 |---|---|---|
-| Hugging Face | **Models** tab, provider switch: **Hugging Face** | Official Hugging Face API |
-| ModelScope | **Models** tab, provider switch: **ModelScope** | ModelScope search API |
-| Ollama library | **Library** tab → **Ollama library** | Public pages on ollama.com |
+| Hugging Face | **Models** tab, source tab: **Hugging Face** | Official Hugging Face API |
+| ModelScope | **Models** tab, source tab: **ModelScope** | ModelScope search API |
+| Ollama library | **Models** tab, source tab: **Ollama library**, or **Library** tab → **Ollama library** | Public pages on ollama.com |
 | llama.cpp (GGUF files) | **Models** tab, Hugging Face or ModelScope | GGUF files from those two services |
+| OpenRouter, FreeLLMAPI, Claude, OpenAI | **Online** tab | Provider API with your own key |
 
 ### Hugging Face
 
-1. Open **Models** and press **Hugging Face** in the provider switch.
-2. Leave the search box empty and press **Browse** to see popular models. Or type a search, for example `qwen3 gguf`, and press **Search**.
-3. Pick a sort order: **Most downloads**, **Trending**, **Most likes** or **Recently updated**.
-4. Keep **GGUF only** on to hide models that have no GGUF files. Turn it off to see all models.
-5. Press **Load more** to get more results. When the list ends, the page shows **End of results**.
-6. Press **View files** on a model card. The file view shows the revision, the licence, the target folder and each file with its size and type. GGUF files show a quant badge (for example `Q4_K_M`). Files with a published hash show a **SHA-256** badge.
-7. Tick the files you want. If a repository has one main GGUF file, the app selects it. If it has more than one, the app selects the `Q4_K_M` file when it exists. Use **Select all**, **Select GGUF files** or **Clear** to change the selection.
-8. Tick **Priority download** if this download should start first and use the priority rate.
-9. Press **Download selected**. The app opens **Downloads**.
+1. Open **Models** and press **Hugging Face** in the source tabs.
+2. Each model card shows what the model supports (for example Tools, Vision, Reasoning), parameters, estimate size and a title link. Click the title or **Open page ↗** to open the page on huggingface.co that serves the model.
+3. **Fits this PC** is on by default and uses your GPU VRAM or RAM and free disk. Turn it off to see every model. Keep **GGUF only** on to hide models without GGUF files. Turn on **Uncensored only** to show only uncensored and abliterated models (matched from the model name, tags and description).
+4. Use feature chips, sorting and the search box (`qwen3 gguf`) to narrow the cards. Press **Load more** for more results.
+5. Press **Download** on a card to start its main GGUF file, or **View files** to choose exact files. The file view shows revision, licence, target folder and each file with size and type. Files with a published hash show a **SHA-256** badge.
+6. Tick the files you want. If a repository has one main GGUF file, the app selects it. If it has more than one, the app selects the `Q4_K_M` file when it exists. Use **Select all**, **Select GGUF files** or **Clear** to change the selection.
+7. Tick **Priority download** if this download should start first and use the priority rate.
+8. Press **Download selected**. Progress, speed and pause/resume/cancel controls show on the card.
 
 Some models are **gated** (you must accept a licence on huggingface.co first). For those models:
 
@@ -406,11 +411,11 @@ Lookups to Hugging Face are rate limited and cached. The note under the search r
 
 ### ModelScope
 
-1. In **Models**, press **ModelScope** in the provider switch.
-2. Leave the search box empty and press **Browse**, or type a search and press **Search**.
-3. Keep or turn off **GGUF only**. The filter runs after the list loads. A page can show fewer models because of that.
+1. In **Models**, press **ModelScope** in the source tabs.
+2. Leave the search box empty and press **Search** to browse, or type a search and press **Search**.
+3. Keep or turn off **GGUF only**. The filter runs after the list loads. A page can show fewer models because of that. **Fits this PC** and the feature chips work here too.
 4. Press **Load more** to get the next page.
-5. Press **View files**, tick files, and press **Download selected** in the same way as for Hugging Face.
+5. Press **View files**, tick files, and press **Download selected** in the same way as for Hugging Face. You can also press **Download** directly on a card.
 
 ModelScope lists models in its own default order. The sort picker is off for ModelScope. For private or restricted models, open **ModelScope token** under the search row, paste an access token from your ModelScope account, and press **Save token**. The token is masked in the same way as the Hugging Face token.
 
@@ -425,10 +430,12 @@ Ollama has no public search API. The app reads the public pages on ollama.com in
 1. Leave the search box empty and press **Browse** to see the library. Or type a name, for example `qwen3`, and press **Search**.
 2. Pick **Most popular** or **Newest** in the sort picker. The app loads the list again.
 3. Each model card shows the model name, a short description, capabilities (such as `tools` or `thinking`), model sizes, the number of pulls and the number of tags. A link opens the model on ollama.com in a new tab.
-4. Press **View tags** to see the tags for that model. Each tag shows its size, context window and digest when the page lists them.
-5. Press **Pull** next to a tag.
+4. Press **View tags** to open the tags inside that model card. The card expands in place and the page stays where it is. Each tag is a small card with its size, context window and digest when the page lists them. Press **Hide tags** to close them.
+5. Press **Pull** next to a tag. Progress, speed and errors show right on the model card, and on the matching model in the **Ollama** tab.
 
-A pull runs through your Ollama server. The model must be reachable. Progress, speed and errors show in **Downloads → Ollama**. HydraLLMStudio does not download Ollama models by itself.
+Use the **Installed only** switch and the capability filter to narrow large lists. The **Ollama library** source in the **Models** tab also lists sizes and starts pulls from the card.
+
+A pull runs through your Ollama server. The model must be reachable. HydraLLMStudio does not download Ollama models by itself.
 
 The Ollama library needs an internet connection. If ollama.com cannot be reached, the tab shows an error with a **Try again** button.
 
@@ -438,16 +445,18 @@ There is no separate online browser for llama.cpp. llama.cpp models are GGUF fil
 
 ## 2.4 Local models and model space
 
-Open **Library** and stay on **Local models**.
+Open **Library**. The tabs at the top are **Local models**, **Ollama**, **Hugging Face**, **llama.cpp**, **ModelScope** and **Ollama library**, each with a count. Models show as cards in a grid.
 
-The top of the tab shows:
+Press **Detect default locations** on **Local models** to scan the folders that Ollama, Hugging Face, ModelScope, LM Studio and Jan use by default. The scan is read-only. Each location shows its path, file or model count and total size. For GGUF folders, press **Use this folder** to make it the download folder for that provider; Ollama's own store is listed so you can find it, and its models appear in the **Ollama** tab when Ollama runs.
+
+The top of the **Local models** tab shows:
 
 - **Model space used**: the total of GGUF files in your provider folders plus models stored by Ollama. It also shows the two parts separately.
 - **Folder cards** for Hugging Face, Ollama, llama.cpp and ModelScope. Each card shows how many bytes and how many files are in that folder, the folder path, and the free and total space on the disk that holds it.
   - A **temporary** badge means the folder is outside a Docker host mount. Files there are lost when the container is rebuilt or removed.
   - A **no folder yet** badge means the folder does not exist. The app creates it when needed.
-- **Ollama models** from your Ollama server. Each row shows the name, size, parameter size, quantisation, family and update date.
-- **GGUF model files** found in your provider folders. Each row shows the file name, provider, quant, size, source repository and revision when known, and badges:
+- **Ollama models** in the **Ollama** tab, from your Ollama server. Each card shows the name, size, parameter size, quantisation, family and update date, with **Delete**.
+- **GGUF model files** found in your provider folders, grouped in the **Hugging Face**, **llama.cpp** and **ModelScope** tabs as cards. Each card shows the file name, provider, quant, size, source repository and revision when known, and badges:
   - **vision projector** for `mmproj` files. These are not chat models.
   - **in use by llama-server** when the managed llama-server is serving that file.
   - **SHA-256 checked** or **not checked** when the source published a hash.
@@ -510,7 +519,7 @@ The folder cards in **Library** show free and total space for each model folder'
 
 Manual overrides in **System** (GPU and RAM) change model suggestions. They do not change disk measurements.
 
-## 2.7 Downloads, bandwidth and Ollama pulls
+## 2.7 Download settings and bandwidth
 
 Open the **Downloads** tab.
 
@@ -524,17 +533,11 @@ Open the **Downloads** tab.
 
 Press **Save limits**. Changes apply to running downloads within a moment. Limits are in MB/s, where 1 MB = 1,000,000 bytes.
 
-### Queue
+The top of the **Downloads** tab lists ongoing downloads. Each model group shows an overall progress bar, saved and total size, percent, speed and time left. Each file row shows its own progress bar, size, percent, speed or file check, and **Pause**, **Resume**, **Retry**, **Remove** or **Cancel** buttons. Use **Pause all**, **Resume all**, **Retry failed** or **Cancel all** on a group. Running Ollama pulls show under **Ollama pulls** with **Stop waiting**. The list refreshes about once per second while the tab is visible and shows "No downloads in progress" when the queue is empty. Rows update in place, so the list keeps your scroll position and button focus and does not jump back to the top.
 
-The queue shows each download with progress, speed, priority and state. You can pause, resume, cancel, retry or remove a job. **Clear finished** removes done, failed and cancelled jobs from the list. The queue is saved across restarts: running jobs come back paused.
+There is no model download box or installed model list here. Start downloads and pulls from model cards in **Models**, **Library** and **Online**. Each card that is downloading also shows its own progress bar, speed, size and **Pause**, **Resume**, **Cancel** or **Retry** buttons.
 
 Downloads use `.part` files while they run. They continue with HTTP Range requests when the server supports them, check SHA-256 when the source publishes a hash, and retry on short network errors.
-
-### Ollama section
-
-The top of **Downloads** shows whether Ollama is reachable and its address. Enter a model name such as `qwen3:8b` and press **Pull model** to pull it directly. Active and recent pulls show progress, size and speed. **Abort** stops waiting for the pull; Ollama may continue in the background. **Pull again** starts it again after a failure.
-
-**Installed models** lists the models stored by Ollama with their size and details. **Delete** removes one after you confirm.
 
 When you use the bundled Ollama service from `docker compose --profile ollama`, its pulls go through the app's local tunnel, so the total MB/s limit also applies. An Ollama server on your host downloads by itself and is not limited by the app.
 
@@ -549,31 +552,44 @@ When you use the bundled Ollama service from `docker compose --profile ollama`, 
 
 ## 2.9 Check it works
 
-1. Open **Models**. The **Suggested for your machine** list appears, and the Hugging Face browser loads popular models.
-2. Switch to **ModelScope** and browse. Switch back to **Hugging Face** and open **View files** on a small GGUF model.
-3. Tick one file and press **Download selected**. The **Downloads** tab opens and shows the job.
-4. Open **Library → Local models**. The downloaded file appears in **GGUF model files**, and the folder card shows the space used and free space on that disk.
-5. Open **System**. **Disks and volumes** lists each disk with its free space and marks the volume with **holds data folder**.
-6. Open **Library → Ollama library**. Browse or search, press **View tags** on a model, and press **Pull** on a small tag. The pull shows in **Downloads → Ollama**.
+1. Open **Models**. The **Suggested for your machine** list appears, and the model browser loads cards from Hugging Face. **Fits this PC** is on by default.
+2. Switch to **ModelScope** and browse, then back to **Hugging Face**. Open **View files** on a small GGUF model, tick one file and press **Download selected**. Progress shows on the card.
+3. Open **Library → Local models**. The downloaded file appears as a card in the matching provider tab, and the folder card shows the space used and free space on that disk. Press **Detect default locations** to find models in standard provider folders.
+4. Open **System**. **Disks and volumes** lists each disk with its free space and marks the volume with **holds data folder**.
+5. Open **Library → Ollama library**. Browse or search, press **View tags** on a model, and press **Pull** on a small tag. The tags open inside the card and the pull shows progress there.
+6. Open **Downloads**. A running download shows in **Ongoing downloads** with its progress bar, speed and pause/cancel buttons. With nothing downloading, the list says "No downloads in progress".
 7. In **Library → Local models**, press **Delete** on a model you do not need and confirm. The model disappears and the free space increases.
+8. Open **Online**. Detected local APIs appear, and provider cards let you save a key and browse models.
 
 If an online browser or a pull fails, read the error message in the tab. Check your internet connection and, for pulls, that Ollama is running.
+
+## 2.10 Online models and CLI tools
+
+Open the **Online** tab.
+
+- **Running on this machine** lists local APIs that answer now, with their address, model count and a **Use in Chat** or **Open Chat** button. Press **Detect again** after you start a local server. Detection checks Ollama, llama.cpp, LM Studio, Jan, vLLM and FreeLLMAPI.
+- **Online providers (BYOK)** has cards for **OpenRouter**, **FreeLLMAPI**, **Claude (Anthropic)** and **OpenAI (Codex / GPT)**. Paste your own API key and press **Save key**. The saved key shows only in masked form, and **Remove key** deletes it. FreeLLMAPI also lets you edit its address (default `http://127.0.0.1:3001`).
+- Each provider card has a model browser with search, **Free only**, a feature filter and sorting. Press **Use in Chat** on a model to open Chat with that model selected.
+- **Tools** lists **Claude Code**, **Codex CLI** and **FreeLLMAPI** with **Install** or **Update** buttons (fixed commands, live output) and **More options** for the **Install** tab. On Windows, FreeLLMAPI installs and updates its Microsoft Store app through winget.
+
+An online model needs its provider's key saved and accepted before **Use in Chat** appears. OpenRouter keys are checked with the provider; an invalid key shows an error instead of Connected. Keys are stored in `config.json` on this computer, are never shown in full and are left out of backups.
 
 ---
 
 # 3. Chat, settings, workspaces and llama-server
 
-This chapter covers the **Chat** tab. You need one local chat server before you can chat:
+This chapter covers the **Chat** tab. You can chat with a local server or an online provider with your own key:
 
 - **Ollama** is found automatically (default `http://127.0.0.1:11434`).
 - **llama.cpp, LM Studio, Jan or vLLM** use an OpenAI-compatible server URL.
+- **OpenRouter, FreeLLMAPI, Claude and OpenAI** need an API key saved in the **Online** tab. Press **Use in Chat** on an Online model card to open Chat with that model selected.
 
 You can also start a local GGUF model from the app with the **Start llama-server** button.
 
 ## 3.1 Start and manage chats
 
 1. Open the **Chat** tab. It is the default tab.
-2. Pick a model in the **Model** row. The list is grouped by backend: **Ollama** and **llama.cpp server** (this group also holds LM Studio, Jan and vLLM models). Embedding-only Ollama models are left out because they cannot chat.
+2. Pick a model in the **Model** row. The list is grouped by backend: **Ollama**, **llama.cpp server** (this group also holds LM Studio, Jan and vLLM models), **OpenRouter**, **FreeLLMAPI**, **Claude (Anthropic)** and **OpenAI (Codex / GPT)**. Embedding-only Ollama models are left out because they cannot chat. Online providers appear only after you save their key in **Online**.
 3. Type a message. Press **Enter** to send, or **Shift+Enter** to add a new line. The **Send** button does the same as Enter. One message can be up to 32,000 characters.
 4. The reply streams into the chat. Press **Stop** to cancel it. Text that already arrived stays in the chat.
 5. Press **Refresh models** after you pull or load a new model. If a backend is down, a hint above the messages tells you which one and why.
@@ -904,12 +920,12 @@ HydraLLMStudio is a local app. It has **no login and no user accounts**. It is b
 
 ### Network binding
 
-- By default the server listens on `127.0.0.1:8080`. Other computers cannot connect.
+- By default the server listens on `127.0.0.1:18765`. Other computers cannot connect.
 - `HOST` changes the listen address and `PORT` changes the port.
 - If `HOST` is not a loopback address, the server prints a warning in its console. The request guard still applies.
 - Do **not** expose the app to the internet. Do **not** forward its port on your router.
 
-Docker publishes the UI only on `127.0.0.1`: the port line in `compose.yaml` is `127.0.0.1:${HYDRA_PORT:-8080}:8080`. The bundled Ollama service is not published to the host at all. The Ollama tunnel port is also never published.
+Docker publishes the UI only on `127.0.0.1`: the port line in `compose.yaml` is `127.0.0.1:${HYDRA_PORT:-18765}:18765`. The bundled Ollama service is not published to the host at all. The Ollama tunnel port is also never published.
 
 ### Request guard
 
@@ -925,7 +941,7 @@ Every request, for the API and for the browser UI files, passes a guard. The gua
 
 Notes:
 
-- `http://localhost:8080` and `http://127.0.0.1:8080` are different host names. Open the app with one address and stay on it.
+- `http://localhost:18765` and `http://127.0.0.1:18765` are different host names. Open the app with one address and stay on it.
 - `HYDRA_ALLOWED_HOSTS` takes host names only, separated by commas or spaces. Do not add `http://`, a port or a path. Use it only for a trusted local reverse proxy or VPN, for example `HYDRA_ALLOWED_HOSTS=llm.my-vpn.internal`. The `Origin` must then use that same name.
 - Most JSON clients, the built-in UI and `curl -H "Content-Type: application/json"` follow these rules without extra work.
 
@@ -976,14 +992,15 @@ Set environment variables in the shell that starts the app, or in `.env` for Doc
 |---|---|---|---|
 | `HYDRA_DATA_DIR` | `./hydrallmstudio-data` from source; `%LOCALAPPDATA%\HydraLLMStudio` for the exe | App | Data folder for `config.json`, `chats.json`, `backups/` and default provider folders. Docker sets `/data`. Use an absolute path for a fixed place. |
 | `HOST` | `127.0.0.1` | App | Listen address. The Docker image sets `0.0.0.0` inside the container only. The server warns when this is not loopback. |
-| `PORT` | `8080` | App | Port the app listens on. |
-| `HYDRA_PORT` | `8080` | Compose | Host port published on `127.0.0.1`. It maps to port `8080` in the container. |
+| `PORT` | `18765` | App | Port the app listens on. |
+| `HYDRA_PORT` | `18765` | Compose | Host port published on `127.0.0.1`. It maps to port `18765` in the container. |
 | `HYDRA_ALLOWED_HOSTS` | empty | App | Extra host names the request guard accepts, separated by commas or spaces. No scheme or port. Only for a trusted local reverse proxy or VPN. |
 | `HYDRA_LLAMACPP_URL` | `http://127.0.0.1:8081` (`http://host.docker.internal:8081` in Docker) | App | OpenAI-compatible chat server: llama.cpp, LM Studio or Jan. Takes priority over the URL saved in Chat → Server. |
 | `HYDRA_LLAMA_SERVER_BIN` | empty | App | Full path to a `llama-server` or `llama` binary. Takes priority over the saved path, `PATH` and known folders. |
 | `HYDRA_OLLAMA_URL` | `http://127.0.0.1:11434` (`http://ollama:11434` in Compose) | App | Address of your Ollama server. From Docker to a host Ollama use `http://host.docker.internal:11434` and start Ollama with `OLLAMA_HOST=0.0.0.0:11434`. |
 | `HYDRA_OLLAMA_LIBRARY_URL` | `https://ollama.com` | App | Base address for the online Ollama library pages. Change only for tests or a local mirror. |
-| `HYDRA_UI_DIR` | empty | App / exe | Folder that holds the UI files. By default the app looks beside the executable or module. Set it only if you move the `ui` folder. |
+| `HYDRA_UI_DIR` | empty | App / exe | Optional folder with custom UI files. Empty uses the UI embedded in the exe (or `ui/` from source). |
+| `HYDRA_NO_WINDOW` | empty | App / exe | Set to `1` to not open the app window. Open the URL in a browser yourself. Docker never opens a window. A second start with this set only prints the running URL and exits. |
 | `HYDRA_MOUNTS` | Compose sets `/data=<HYDRA_DATA_DIR>` | App | Maps container paths to real host paths for display and host commands. Pairs `containerPath=hostPath`, separated by `;`. |
 | `HYDRA_HOST_OS` | empty | App | Optional host OS name shown in the System tab and used in host commands, for example `Windows 11`. |
 | `HYDRA_HF_LOOKUPS_PER_MIN` | `30` | App | Hugging Face model lookup limit per minute. Extra lookups wait in a queue and can get HTTP 429. |
@@ -1015,9 +1032,9 @@ Use this table to find and fix common problems.
 
 | Problem | What to check and do |
 |---|---|
-| **Port 8080 is already in use** | Close another copy of HydraLLMStudio. Or start with another port: `PORT=8081` for the exe or source, or `HYDRA_PORT=8081` in `.env` for Compose. Open `http://127.0.0.1:8081`. |
+| **Port 18765 is already in use** | If HydraLLMStudio already runs on the port, start HydraLLMStudio again to reopen its app window. If the second start has `HYDRA_NO_WINDOW=1` set, it only prints the running URL; open that URL in a browser. If another program holds the port, start with another port: `PORT=18766` for the exe or source, or `HYDRA_PORT=18766` in `.env` for Compose. Open `http://127.0.0.1:18766`. |
 | **Ollama is not reachable** | Start Ollama (`ollama serve` or the desktop app). Test `http://127.0.0.1:11434/api/tags`. Set `HYDRA_OLLAMA_URL` if Ollama is elsewhere. In Docker, use `--profile ollama` or set `HYDRA_OLLAMA_URL=http://host.docker.internal:11434` and start host Ollama with `OLLAMA_HOST=0.0.0.0:11434`. |
-| **No models in the Chat picker** | Ollama needs a chat model; embedding-only models are hidden. Pull one in Library or Downloads. For the llama.cpp group, start a server with a model loaded, or press **Start llama-server** with a GGUF model from Library. Then press **Refresh models**. |
+| **No models in the Chat picker** | Ollama needs a chat model; embedding-only models are hidden. Pull one in Library or Models. For the llama.cpp group, start a server with a model loaded, or press **Start llama-server** with a GGUF model from Library. Then press **Refresh models**. |
 | **Start llama-server says the binary was not found** | Install llama.cpp (Install tab or official builds). Enter the full path under Chat → Server → llama-server binary path, or set `HYDRA_LLAMA_SERVER_BIN`. The app looks for `llama-server`, then `llama`, in `PATH`, then in known folders. On Windows: `%LOCALAPPDATA%\Microsoft\WinGet\Links`, `~/.local/bin` and `~/.llama-app`. On macOS and Linux: `~/.local/bin`, `~/.llama-app`, `/usr/local/bin`, `/opt/homebrew/bin` and `/usr/bin`. |
 | **llama-server fails to start or times out** | Read the output box in the panel. Common causes: the model is too large for memory, the context size is too high, the port is in use, or GPU libraries are missing. Pick a smaller model or quant, lower the context size, or change the port. The app waits up to 30 seconds for the server. Only one managed server runs at a time; press **Stop llama-server** first. |
 | **Start llama-server says the model is in use or cannot delete it** | A model loaded by the managed llama-server cannot be deleted. Press **Stop llama-server**, then delete the file in Library. Only files found by the server's folder scan can be deleted. |
@@ -1026,27 +1043,27 @@ Use this table to find and fix common problems.
 | **Compact fails** | The chat needs a model, and at least one message more than the number of recent messages to keep (with the default 2, you need at least 3 messages). The model must be reachable. If the model returns an empty summary, try again. A chat that is already busy returns 409. |
 | **Workspace folder is rejected** | Pick an existing folder with **Choose folder**. The path must be absolute and must not contain `..`. The user that runs HydraLLMStudio must be able to read and write it. If the folder is deleted later, tools turn off for that chat until you pick a valid folder or clear the workspace. |
 | **A workspace tool failed** | Open the reply's tool line. Errors such as `Path leaves the workspace folder`, `File is too large` or `File not found` are returned to the model and shown in the chat. Paths must be relative to the workspace, reads are limited to 64 KB and writes to 128 KB. |
-| **Ollama library tab does not load** | This tab reads public pages on `ollama.com` and needs internet access. If the site is blocked, offline or changed its page layout, the tab shows an error. Try again later. You can still pull a model by typing its name in Downloads or use the local models in Library. |
+| **Ollama library tab does not load** | This tab reads public pages on `ollama.com` and needs internet access. If the site is blocked, offline or changed its page layout, the tab shows an error. Try again later. You can still pull a model from the Ollama library source in Models or from the Ollama tab, or use the local models in Library. |
 | **Restore did not bring back a token or a model** | Tokens are stripped from backups on purpose. Enter Hugging Face and ModelScope tokens again in Models. Model files, Ollama models and workspace folder contents are never in a backup, so download or copy them separately. |
 | **A backup shows as Unreadable** | The file is not valid JSON, is not a HydraLLMStudio backup, is incomplete, or comes from a newer version. Restore refuses it. Use another backup or the safety backup. |
-| **Errors 403: localhost only** | Open `http://127.0.0.1:8080` or `http://localhost:8080`. Do not use a LAN IP or machine name. If you use a reverse proxy or VPN, add its exact host name to `HYDRA_ALLOWED_HOSTS` and use that same name in the browser. Do not mix `localhost` and `127.0.0.1`. |
+| **Errors 403: localhost only** | Open `http://127.0.0.1:18765` or `http://localhost:18765`. Do not use a LAN IP or machine name. If you use a reverse proxy or VPN, add its exact host name to `HYDRA_ALLOWED_HOSTS` and use that same name in the browser. Do not mix `localhost` and `127.0.0.1`. |
 | **Errors 403: cross-site requests are not allowed** | Open the app from its own address. Do not embed it in another page or frame. A proxy must keep the `Host` header and send a matching `Origin`. Browser extensions that rewrite headers can cause this. |
 | **Error 415: Content-Type must be application/json** | Custom scripts and `curl` calls that send a body must add `-H "Content-Type: application/json"`. The built-in UI does this for you. Requests without a body do not need the header. |
 | **Windows SmartScreen warning** | The installer and exe are not code-signed. If you downloaded them from a source you trust, press **More info**, then **Run anyway**. If you are not sure, build from source or check the file hash with the publisher. |
-| **Where do I see logs?** | Server messages and security warnings print in the console that started the app. llama-server output shows in the Chat panel. Install output shows in the Install tab. For Docker use `docker compose logs -f hydra`. For a bug report, include the version from `http://127.0.0.1:8080/api/health`. |
+| **Where do I see logs?** | Server messages and security warnings print in the console that started the app. llama-server output shows in the Chat panel. Install output shows in the Install tab. For Docker use `docker compose logs -f hydra`. For a bug report, include the version from `http://127.0.0.1:18765/api/health`. |
 | **Docker: files are marked temporary or vanish** | A container sees only mounted folders. Keep models inside `${HYDRA_DATA_DIR:-./hydrallmstudio-data}` or another mounted folder. Set `HYDRA_MOUNTS` so the UI shows real host paths. Do not use a folder that is not mounted. |
-| **App refuses to start after moving folders (exe)** | Keep the `ui` folder beside `HydraLLMStudio.exe`, or set `HYDRA_UI_DIR` to the folder that holds `index.html`. |
+| **App window does not open (exe)** | Install Microsoft Edge or Google Chrome, or let the app fall back to your default browser. Set `HYDRA_NO_WINDOW=1` to open in a browser yourself. If you start a second copy with `HYDRA_NO_WINDOW=1`, it only prints the running URL; open that URL in a browser. If you set `HYDRA_UI_DIR`, make sure the folder holds `index.html`. |
 
 ## 4.5 Check it works
 
 Run these checks after setup or after a change:
 
-1. Open `http://127.0.0.1:8080/api/health`. The answer shows `"ok":true`, `"name":"hydrallmstudio"` and `"version":"0.2.0"`.
+1. Open `http://127.0.0.1:18765/api/health`. The answer shows `"ok":true`, `"name":"hydrallmstudio"` and `"version":"0.2.0"`.
 2. Open the **Backup** tab and press **Back up now**. A new backup appears with the current date, a size and the chat count.
 3. Press **Download**. Your browser saves the JSON file. Open it in a text editor and check that no token or password is inside.
 4. Change a chat title, then press **Restore** on the backup and confirm. The page reloads, the old title is back, and a new backup with reason **Safety backup before restore** is in the list.
 5. Press **Delete** on a test backup and confirm. It leaves the list.
-6. Guard checks: open the app with `http://127.0.0.1:8080`. A request with another `Host` name gets `403`. A `POST` with `Content-Type: text/plain` gets `415`. A call with `-H "Content-Type: application/json"` works.
+6. Guard checks: open the app with `http://127.0.0.1:18765`. A request with another `Host` name gets `403`. A `POST` with `Content-Type: text/plain` gets `415`. A call with `-H "Content-Type: application/json"` works.
 7. Open the **System** tab and confirm the app shows your disks. Start the app once with `HYDRA_DATA_DIR` set to an absolute test folder and confirm that `config.json` and `chats.json` are created there.
 8. If you use a workspace folder, ask the model to list the folder. Confirm the reply shows the tool result and that the file list matches the folder. Delete the workspace selection when you are done.
 

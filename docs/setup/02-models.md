@@ -5,10 +5,11 @@ HydraLLMStudio helps you find models, download them, see what is on your disks, 
 This chapter covers:
 
 - The model tabs and what each one does.
-- The online model browsers for Hugging Face, ModelScope and the Ollama library.
-- The local model library, model folders and delete buttons.
+- The Models card browser (Hugging Face, ModelScope and Ollama library) with features, filters and sorting.
+- The Library tabs, default-location detection, local model cards and delete buttons.
 - Disk space on all disks.
-- The download queue, bandwidth limits and Ollama pulls.
+- Ongoing downloads with live progress on the Downloads tab, plus download settings and progress on each model card.
+- Online providers (OpenRouter, FreeLLMAPI, Claude, OpenAI) and CLI tools.
 
 You need an internet connection for the online browsers, model downloads and Ollama pulls. Your local library and disk details work without the internet.
 
@@ -18,9 +19,10 @@ Open the top bar and pick a tab:
 
 | Tab | What you do there |
 |---|---|
-| **Models** | See suggested models for this computer. Browse or search Hugging Face and ModelScope. Pick files and start a download. |
-| **Library** | See every model on this computer (GGUF files in your folders and models in Ollama), its size, its folder and free disk space. Delete models. Browse the online Ollama library and pull models. |
-| **Downloads** | Watch the download queue and Ollama pulls. Set bandwidth limits, priority and parallel downloads. |
+| **Models** | See suggested models for this computer. Browse cards from Hugging Face, ModelScope and the Ollama library with supported features, **Fits this PC**, filters, sorting and **Download** on each card. |
+| **Online** | See local APIs that are running (Ollama, llama.cpp, LM Studio, Jan, vLLM, FreeLLMAPI). Save API keys for OpenRouter, FreeLLMAPI, Claude and OpenAI, browse and filter their models, send one to Chat, and install or update Claude Code, Codex CLI and FreeLLMAPI. |
+| **Library** | Tabs for **Local models**, **Ollama**, **Hugging Face**, **llama.cpp**, **ModelScope** and **Ollama library**, shown as card grids. Detect models in default provider folders, see sizes and free disk space, delete models, open Ollama tags inside the card and pull models. |
+| **Downloads** | Ongoing downloads with live progress per model and per file (pause, resume, retry, cancel) and no scroll jump on updates, plus bandwidth limits, priority and parallel downloads. Progress bars also show on the cards that started each download or pull. |
 | **Folders** | Pick one download folder for each provider: Hugging Face, Ollama, llama.cpp and ModelScope. |
 | **System** | See CPU, memory, GPU and every disk or volume. Enter manual details if the app cannot measure them. |
 
@@ -35,7 +37,7 @@ The top of the **Models** tab shows a list of models that may fit this computer.
 - **Tight**: 100% or less.
 - **Too large**: more than 100%, or not enough free disk space.
 
-Press **Download** on a suggestion to queue its files through the Hugging Face provider. The app then opens the **Downloads** tab.
+Press **Download** on a suggestion to queue its files through the Hugging Face provider. Progress, speed and pause/resume/cancel controls show right on the card.
 
 To change the memory or GPU values that suggestions use, open the **System** tab and turn on **Use manual details**. The suggestions update when you save.
 
@@ -45,22 +47,22 @@ Each provider has its own online browser:
 
 | Service | Where to find it | How it loads |
 |---|---|---|
-| Hugging Face | **Models** tab, provider switch: **Hugging Face** | Official Hugging Face API |
-| ModelScope | **Models** tab, provider switch: **ModelScope** | ModelScope search API |
-| Ollama library | **Library** tab → **Ollama library** | Public pages on ollama.com |
+| Hugging Face | **Models** tab, source tab: **Hugging Face** | Official Hugging Face API |
+| ModelScope | **Models** tab, source tab: **ModelScope** | ModelScope search API |
+| Ollama library | **Models** tab, source tab: **Ollama library**, or **Library** tab → **Ollama library** | Public pages on ollama.com |
 | llama.cpp (GGUF files) | **Models** tab, Hugging Face or ModelScope | GGUF files from those two services |
+| OpenRouter, FreeLLMAPI, Claude, OpenAI | **Online** tab | Provider API with your own key |
 
 ### Hugging Face
 
-1. Open **Models** and press **Hugging Face** in the provider switch.
-2. Leave the search box empty and press **Browse** to see popular models. Or type a search, for example `qwen3 gguf`, and press **Search**.
-3. Pick a sort order: **Most downloads**, **Trending**, **Most likes** or **Recently updated**.
-4. Keep **GGUF only** on to hide models that have no GGUF files. Turn it off to see all models.
-5. Press **Load more** to get more results. When the list ends, the page shows **End of results**.
-6. Press **View files** on a model card. The file view shows the revision, the licence, the target folder and each file with its size and type. GGUF files show a quant badge (for example `Q4_K_M`). Files with a published hash show a **SHA-256** badge.
-7. Tick the files you want. If a repository has one main GGUF file, the app selects it. If it has more than one, the app selects the `Q4_K_M` file when it exists. Use **Select all**, **Select GGUF files** or **Clear** to change the selection.
-8. Tick **Priority download** if this download should start first and use the priority rate.
-9. Press **Download selected**. The app opens **Downloads**.
+1. Open **Models** and press **Hugging Face** in the source tabs.
+2. Each model card shows what the model supports (for example Tools, Vision, Reasoning), parameters, estimate size and a title link. Click the title or **Open page ↗** to open the page on huggingface.co that serves the model.
+3. **Fits this PC** is on by default and uses your GPU VRAM or RAM and free disk. Turn it off to see every model. Keep **GGUF only** on to hide models without GGUF files. Turn on **Uncensored only** to show only uncensored and abliterated models (matched from the model name, tags and description).
+4. Use feature chips, sorting and the search box (`qwen3 gguf`) to narrow the cards. Press **Load more** for more results.
+5. Press **Download** on a card to start its main GGUF file, or **View files** to choose exact files. The file view shows revision, licence, target folder and each file with size and type. Files with a published hash show a **SHA-256** badge.
+6. Tick the files you want. If a repository has one main GGUF file, the app selects it. If it has more than one, the app selects the `Q4_K_M` file when it exists. Use **Select all**, **Select GGUF files** or **Clear** to change the selection.
+7. Tick **Priority download** if this download should start first and use the priority rate.
+8. Press **Download selected**. Progress, speed and pause/resume/cancel controls show on the card.
 
 Some models are **gated** (you must accept a licence on huggingface.co first). For those models:
 
@@ -74,11 +76,11 @@ Lookups to Hugging Face are rate limited and cached. The note under the search r
 
 ### ModelScope
 
-1. In **Models**, press **ModelScope** in the provider switch.
-2. Leave the search box empty and press **Browse**, or type a search and press **Search**.
-3. Keep or turn off **GGUF only**. The filter runs after the list loads. A page can show fewer models because of that.
+1. In **Models**, press **ModelScope** in the source tabs.
+2. Leave the search box empty and press **Search** to browse, or type a search and press **Search**.
+3. Keep or turn off **GGUF only**. The filter runs after the list loads. A page can show fewer models because of that. **Fits this PC** and the feature chips work here too.
 4. Press **Load more** to get the next page.
-5. Press **View files**, tick files, and press **Download selected** in the same way as for Hugging Face.
+5. Press **View files**, tick files, and press **Download selected** in the same way as for Hugging Face. You can also press **Download** directly on a card.
 
 ModelScope lists models in its own default order. The sort picker is off for ModelScope. For private or restricted models, open **ModelScope token** under the search row, paste an access token from your ModelScope account, and press **Save token**. The token is masked in the same way as the Hugging Face token.
 
@@ -93,10 +95,12 @@ Ollama has no public search API. The app reads the public pages on ollama.com in
 1. Leave the search box empty and press **Browse** to see the library. Or type a name, for example `qwen3`, and press **Search**.
 2. Pick **Most popular** or **Newest** in the sort picker. The app loads the list again.
 3. Each model card shows the model name, a short description, capabilities (such as `tools` or `thinking`), model sizes, the number of pulls and the number of tags. A link opens the model on ollama.com in a new tab.
-4. Press **View tags** to see the tags for that model. Each tag shows its size, context window and digest when the page lists them.
-5. Press **Pull** next to a tag.
+4. Press **View tags** to open the tags inside that model card. The card expands in place and the page stays where it is. Each tag is a small card with its size, context window and digest when the page lists them. Press **Hide tags** to close them.
+5. Press **Pull** next to a tag. Progress, speed and errors show right on the model card, and on the matching model in the **Ollama** tab.
 
-A pull runs through your Ollama server. The model must be reachable. Progress, speed and errors show in **Downloads → Ollama**. HydraLLMStudio does not download Ollama models by itself.
+Use the **Installed only** switch and the capability filter to narrow large lists. The **Ollama library** source in the **Models** tab also lists sizes and starts pulls from the card.
+
+A pull runs through your Ollama server. The model must be reachable. HydraLLMStudio does not download Ollama models by itself.
 
 The Ollama library needs an internet connection. If ollama.com cannot be reached, the tab shows an error with a **Try again** button.
 
@@ -106,16 +110,18 @@ There is no separate online browser for llama.cpp. llama.cpp models are GGUF fil
 
 ## 2.4 Local models and model space
 
-Open **Library** and stay on **Local models**.
+Open **Library**. The tabs at the top are **Local models**, **Ollama**, **Hugging Face**, **llama.cpp**, **ModelScope** and **Ollama library**, each with a count. Models show as cards in a grid.
 
-The top of the tab shows:
+Press **Detect default locations** on **Local models** to scan the folders that Ollama, Hugging Face, ModelScope, LM Studio and Jan use by default. The scan is read-only. Each location shows its path, file or model count and total size. For GGUF folders, press **Use this folder** to make it the download folder for that provider; Ollama's own store is listed so you can find it, and its models appear in the **Ollama** tab when Ollama runs.
+
+The top of the **Local models** tab shows:
 
 - **Model space used**: the total of GGUF files in your provider folders plus models stored by Ollama. It also shows the two parts separately.
 - **Folder cards** for Hugging Face, Ollama, llama.cpp and ModelScope. Each card shows how many bytes and how many files are in that folder, the folder path, and the free and total space on the disk that holds it.
   - A **temporary** badge means the folder is outside a Docker host mount. Files there are lost when the container is rebuilt or removed.
   - A **no folder yet** badge means the folder does not exist. The app creates it when needed.
-- **Ollama models** from your Ollama server. Each row shows the name, size, parameter size, quantisation, family and update date.
-- **GGUF model files** found in your provider folders. Each row shows the file name, provider, quant, size, source repository and revision when known, and badges:
+- **Ollama models** in the **Ollama** tab, from your Ollama server. Each card shows the name, size, parameter size, quantisation, family and update date, with **Delete**.
+- **GGUF model files** found in your provider folders, grouped in the **Hugging Face**, **llama.cpp** and **ModelScope** tabs as cards. Each card shows the file name, provider, quant, size, source repository and revision when known, and badges:
   - **vision projector** for `mmproj` files. These are not chat models.
   - **in use by llama-server** when the managed llama-server is serving that file.
   - **SHA-256 checked** or **not checked** when the source published a hash.
@@ -178,7 +184,7 @@ The folder cards in **Library** show free and total space for each model folder'
 
 Manual overrides in **System** (GPU and RAM) change model suggestions. They do not change disk measurements.
 
-## 2.7 Downloads, bandwidth and Ollama pulls
+## 2.7 Download settings and bandwidth
 
 Open the **Downloads** tab.
 
@@ -192,17 +198,11 @@ Open the **Downloads** tab.
 
 Press **Save limits**. Changes apply to running downloads within a moment. Limits are in MB/s, where 1 MB = 1,000,000 bytes.
 
-### Queue
+The top of the **Downloads** tab lists ongoing downloads. Each model group shows an overall progress bar, saved and total size, percent, speed and time left. Each file row shows its own progress bar, size, percent, speed or file check, and **Pause**, **Resume**, **Retry**, **Remove** or **Cancel** buttons. Use **Pause all**, **Resume all**, **Retry failed** or **Cancel all** on a group. Running Ollama pulls show under **Ollama pulls** with **Stop waiting**. The list refreshes about once per second while the tab is visible and shows "No downloads in progress" when the queue is empty. Rows update in place, so the list keeps your scroll position and button focus and does not jump back to the top.
 
-The queue shows each download with progress, speed, priority and state. You can pause, resume, cancel, retry or remove a job. **Clear finished** removes done, failed and cancelled jobs from the list. The queue is saved across restarts: running jobs come back paused.
+There is no model download box or installed model list here. Start downloads and pulls from model cards in **Models**, **Library** and **Online**. Each card that is downloading also shows its own progress bar, speed, size and **Pause**, **Resume**, **Cancel** or **Retry** buttons.
 
 Downloads use `.part` files while they run. They continue with HTTP Range requests when the server supports them, check SHA-256 when the source publishes a hash, and retry on short network errors.
-
-### Ollama section
-
-The top of **Downloads** shows whether Ollama is reachable and its address. Enter a model name such as `qwen3:8b` and press **Pull model** to pull it directly. Active and recent pulls show progress, size and speed. **Abort** stops waiting for the pull; Ollama may continue in the background. **Pull again** starts it again after a failure.
-
-**Installed models** lists the models stored by Ollama with their size and details. **Delete** removes one after you confirm.
 
 When you use the bundled Ollama service from `docker compose --profile ollama`, its pulls go through the app's local tunnel, so the total MB/s limit also applies. An Ollama server on your host downloads by itself and is not limited by the app.
 
@@ -217,12 +217,24 @@ When you use the bundled Ollama service from `docker compose --profile ollama`, 
 
 ## 2.9 Check it works
 
-1. Open **Models**. The **Suggested for your machine** list appears, and the Hugging Face browser loads popular models.
-2. Switch to **ModelScope** and browse. Switch back to **Hugging Face** and open **View files** on a small GGUF model.
-3. Tick one file and press **Download selected**. The **Downloads** tab opens and shows the job.
-4. Open **Library → Local models**. The downloaded file appears in **GGUF model files**, and the folder card shows the space used and free space on that disk.
-5. Open **System**. **Disks and volumes** lists each disk with its free space and marks the volume with **holds data folder**.
-6. Open **Library → Ollama library**. Browse or search, press **View tags** on a model, and press **Pull** on a small tag. The pull shows in **Downloads → Ollama**.
+1. Open **Models**. The **Suggested for your machine** list appears, and the model browser loads cards from Hugging Face. **Fits this PC** is on by default.
+2. Switch to **ModelScope** and browse, then back to **Hugging Face**. Open **View files** on a small GGUF model, tick one file and press **Download selected**. Progress shows on the card.
+3. Open **Library → Local models**. The downloaded file appears as a card in the matching provider tab, and the folder card shows the space used and free space on that disk. Press **Detect default locations** to find models in standard provider folders.
+4. Open **System**. **Disks and volumes** lists each disk with its free space and marks the volume with **holds data folder**.
+5. Open **Library → Ollama library**. Browse or search, press **View tags** on a model, and press **Pull** on a small tag. The tags open inside the card and the pull shows progress there.
+6. Open **Downloads**. A running download shows in **Ongoing downloads** with its progress bar, speed and pause/cancel buttons. With nothing downloading, the list says "No downloads in progress".
 7. In **Library → Local models**, press **Delete** on a model you do not need and confirm. The model disappears and the free space increases.
+8. Open **Online**. Detected local APIs appear, and provider cards let you save a key and browse models.
 
 If an online browser or a pull fails, read the error message in the tab. Check your internet connection and, for pulls, that Ollama is running.
+
+## 2.10 Online models and CLI tools
+
+Open the **Online** tab.
+
+- **Running on this machine** lists local APIs that answer now, with their address, model count and a **Use in Chat** or **Open Chat** button. Press **Detect again** after you start a local server. Detection checks Ollama, llama.cpp, LM Studio, Jan, vLLM and FreeLLMAPI.
+- **Online providers (BYOK)** has cards for **OpenRouter**, **FreeLLMAPI**, **Claude (Anthropic)** and **OpenAI (Codex / GPT)**. Paste your own API key and press **Save key**. The saved key shows only in masked form, and **Remove key** deletes it. FreeLLMAPI also lets you edit its address (default `http://127.0.0.1:3001`).
+- Each provider card has a model browser with search, **Free only**, a feature filter and sorting. Press **Use in Chat** on a model to open Chat with that model selected.
+- **Tools** lists **Claude Code**, **Codex CLI** and **FreeLLMAPI** with **Install** or **Update** buttons (fixed commands, live output) and **More options** for the **Install** tab. On Windows, FreeLLMAPI installs and updates its Microsoft Store app through winget.
+
+An online model needs its provider's key saved and accepted before **Use in Chat** appears. OpenRouter keys are checked with the provider; an invalid key shows an error instead of Connected. Keys are stored in `config.json` on this computer, are never shown in full and are left out of backups.

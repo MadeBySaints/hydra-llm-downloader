@@ -15,7 +15,7 @@ This file describes the core contracts of HydraLLMStudio (package `hydrallmstudi
 
 | Variable | Read by | Meaning |
 |---|---|---|
-| `PORT` | server | listen port, default 8080 |
+| `PORT` | server | listen port, default 18765 |
 | `HOST` | server | listen address, default `127.0.0.1` (Docker sets `0.0.0.0`) |
 | `HYDRA_DATA_DIR` | config | data folder. Default `./hydrallmstudio-data` from source; the packaged exe uses a per-user folder (`userDataDir()`, section 9.1); Docker sets `/data` |
 | `HYDRA_MOUNTS` | mounts | host path map, `containerPath=hostPath` pairs separated by `;` or newline |
@@ -292,7 +292,7 @@ Inputs (`input[type=text|number|password|search]`, `select`, `textarea`) are sty
 
 ## 8. Docker/dev conventions for agents
 
-- One compose project per agent: `HYDRA_PORT=1808X HYDRA_DATA_DIR=./hydrallmstudio-data-test docker compose -p hydra-mX up -d --build`, then `docker compose -p hydra-mX down` when done. Never use the default `8080` port for tests.
+- One compose project per agent: `HYDRA_PORT=1808X HYDRA_DATA_DIR=./hydrallmstudio-data-test docker compose -p hydra-mX up -d --build`, then `docker compose -p hydra-mX down` when done. Never use the default `18765` port for tests.
 - Docker image build runs `bun run typecheck`; keep it green. The app runs as non-root `bun`; `/data` and `/tmp` are the only writable places. `HOME=/tmp`.
 - The compose service has `read_only: true`. Do not write inside `/app` at runtime. Anything you persist belongs under `getDataDir()`.
 - When M2 adds the Ollama service profile, give it a shared volume on `/data/ollama`, `OLLAMA_MODELS=/data/ollama`, and (for throttled pulls) `HTTPS_PROXY=http://hydra:8888` pointing at the app's tunnel. Do not publish Ollama's port beyond `127.0.0.1`.
@@ -304,7 +304,7 @@ Inputs (`input[type=text|number|password|search]`, `select`, `textarea`) are sty
 ### Engine (`src/engine/`)
 
 - `limiter.ts`: `MB = 1_000_000`. `TokenBucket` (one per job; the rate is passed on every `take()` so config changes apply to the next chunk; burst = max(rate x 0.1 s, 64 KB)). `PriorityRateLimiter` (shared total budget; priority waiters are served before normal waiters, FIFO within a class; rate comes from a provider function that reads `getConfig().limits`; null = unlimited). Helpers: `jobRatePerSec(limits, priority)` (min of the job rate and the total rate), `totalRatePerSec(limits)`, `DownloadAbortedError`, `sleep(ms, signal)`.
-- `file.ts`: `downloadFile(options)` writes `<target>.part`, resumes with `Range`, falls back to a fresh write on HTTP 200, accepts a complete `.part` on HTTP 416, splits large network reads into consume pieces, verifies SHA-256 before renaming (a mismatch removes the part), retries network / 429 / 5xx twice with backoff, keeps the `.part` on abort. Exports `DownloadHttpError` (with `status`, `retryable`), `partPathFor`, `hashFile`.
+- `file.ts`: `downloadFile(options)` writes `<target>.part`, resumes with `Range`, falls back to a fresh write on HTTP 200, accepts a complete `.part` on HTTP 416, splits large network reads into consume pieces, verifies SHA-256 before renaming (a mismatch removes the part), retries network / 429 / 5xx twice with backoff, keeps the `.part` on abort. Exports `DownloadHttpError` (with `status`, `retryable`), `partPathFor`, `hashFile`. `hashFile(path, signal?, onProgress?)` reads the file once in 4 MB chunks and calls `onProgress(hashedBytes, totalBytes)` at most every 500 ms and once at the end; verification progress comes in `DownloadProgress.checkBytesDone` / `checkBytesTotal` (only during phase `verifying`).
 - `queue.ts`: `DownloadManager` manages jobs. One job = one file. Statuses: `queued | running | paused | done | error | cancelled`. Phase: `downloading | verifying | null`. Job shape:
 
   ```ts
@@ -314,6 +314,7 @@ Inputs (`input[type=text|number|password|search]`, `select`, `textarea`) are sty
     bytesDone: number; bytesTotal: number; speedBps: number;
     error: string | null; targetPath: string;
     sha256: string | null; verified: boolean | null; phase: JobPhase | null;
+    checkBytesDone: number; // bytes hashed so far while phase is "verifying" (0 otherwise)
     createdAt: string; updatedAt: string; finishedAt: string | null;
     meta?: { repo?: string; revision?: string; license?: string | null; gated?: boolean | string | null };
   }
@@ -346,7 +347,7 @@ Inputs (`input[type=text|number|password|search]`, `select`, `textarea`) are sty
 ### UI modules added in M1
 
 - `ui/models.js` mounts into `#models-root`: search form, GGUF toggle, collapsible token form, result cards, model detail with file checkboxes, selection toolbar, priority checkbox and Download button. Starting a download sets `location.hash = "#downloads"`.
-- `ui/downloads.js` mounts into `#downloads-root`: limits form (No limit switch, Total MB/s, Per-download MB/s, Priority MB/s, Parallel 1-10), queue summary, job cards with progress, live speed, badges and actions. It polls `GET /api/downloads` every 500 ms only while a job is queued/running and refreshes when the tab is shown. Saving the limits form sends only changed fields; editing Per-download alone lets the server apply the 2x priority rule.
+- `ui/downloads.js` mounts into `#downloads-root`: ongoing downloads list (`#dl-active-list`) above the limits form (No limit switch, Total MB/s, Per-download MB/s, Priority MB/s, Parallel 1-10). The list groups `running`, `queued`, `paused` and `error` jobs from `GET /api/downloads` by model repo, with an overall progress bar, saved/total size, percent, speed and time left per group. Each file row shows its own progress bar, size, percent, speed or phase (`verifying` shows "Checking file" with checked size, percent, check speed and time left), and Pause / Resume / Retry / Cancel or Remove actions. While a file is being checked, its bar shows how far the SHA-256 check has got. `totalSpeedBps` in the snapshot counts downloading jobs only. Group actions pause, resume, retry failed or cancel all jobs for that repo. Running Ollama pulls from `GET /api/ollama/pulls` show under "Ollama pulls" with **Stop waiting**. It refreshes when the tab is shown and polls every 1 s only while the tab is visible. Rows update in place instead of rebuilding the list, so scroll position and button focus stay while progress updates. Saving the limits form sends only changed fields; editing Per-download alone lets the server apply the 2x priority rule.
 - CSS for both modules is at the end of `ui/styles.css` under the "M1" header (`.hf-*` and `.dl-*` classes).
 
 ## 10. M2 additions: Ollama provider, pulls API and throttling tunnel
@@ -402,7 +403,7 @@ Errors are `{ error }` with status 400, 404, 502, 503 or 504.
 
 ### UI module added in M2
 
-- `ui/ollama.js` mounts into `#ollama-root` at the top of the Downloads panel: connection status badge and notice, a pull form, active and finished pulls with progress bar, speed and abort/pull-again actions, and the installed model list with delete. It polls `GET /api/ollama/pulls` every 600 ms only while a pull is running. CSS is at the end of `ui/styles.css` under the M2 header (`.ol-*` classes).
+- The M2 `ui/ollama.js` module and `#ollama-root` form were removed in 0.2.0. Ollama pulls are started from model cards in **Models** and **Library**, with progress on each card; see section 16. The `/api/ollama/*` routes are unchanged.
 
 ## 11. M3 additions: harness visibility
 
@@ -639,9 +640,12 @@ Version 0.2.0 renames the app to **HydraLLMStudio** (package `hydrallmstudio`, `
 | `HYDRA_ALLOWED_HOSTS` | request guard | Extra host names accepted in `Host` (and matching `Origin`), comma or space separated, no scheme or port. Default empty. |
 | `HYDRA_LLAMA_SERVER_BIN` | llama-server manager | Full path to `llama-server` or `llama`. Highest priority for binary lookup. |
 | `HYDRA_OLLAMA_LIBRARY_URL` | Ollama library browser | Base URL for the online Ollama library pages. Default `https://ollama.com`. Tests point it at a local mock. |
-| `HYDRA_UI_DIR` | static files | UI folder override. Otherwise `resolveUiRoot()` checks `<moduleDir>/ui`, `<moduleDir>/../ui`, `<exe dir>/ui`, then the source `ui/` folder. |
+| `HYDRA_UI_DIR` | static files | UI folder override. Otherwise `resolveUiRoot()` checks `<moduleDir>/ui` (inside the exe this is the embedded UI), `<moduleDir>/../ui`, `<exe dir>/ui`, then the source `ui/` folder. |
+| `HYDRA_NO_WINDOW` | server | Set to `1` to skip opening the app window on startup (tests, headless use). Docker never opens a window. A second start with this set only prints the running URL and exits. |
 
 `isPackagedExecutable()` returns true when the running file is named `HydraLLMStudio.exe` or `hydrallmstudio`; only then does `getDataDir()` use `userDataDir()`. Source runs, tests and Docker keep their existing defaults.
+
+Single instance (`src/server.ts`, `src/window.ts`): when HydraLLMStudio already runs on the target port, a new start opens (or reopens) the app window at the running server URL and exits 0. It does not start a second server or fail with a port error. If the new start runs with `HYDRA_NO_WINDOW=1` or in Docker, it only prints the running URL and exits without opening a window. A port held by another program still fails normally. In a normally launched instance, closing the app window still shuts it down (`onWindowClosed`), but an early exit of the browser launcher no longer triggers shutdown by mistake.
 
 ### 9.2 Request guard (`src/core/request-guard.ts`)
 
@@ -712,3 +716,36 @@ Version 0.2.0 renames the app to **HydraLLMStudio** (package `hydrallmstudio`, `
 - Library UI: local totals, folder cards, Ollama model list with delete, GGUF list with delete, Ollama library search/sort, model cards, tags and Pull. Backup UI: create, list, download, restore (reloads page), delete.
 - System UI adds **Disks and volumes** from `system.disks` and marks the volume that holds `system.dataDir`.
 - Tests added: `tests/request-guard.test.ts`, `tests/chat-features.test.ts`, `tests/library.test.ts`, `tests/ollama-library.test.ts`, `tests/llama-server.test.ts`, `tests/backup.test.ts`, `tests/disks-static.test.ts`.
+
+## 16. 0.2.0 additions: Models browser, Library tabs, Downloads settings, Online providers
+
+### Online providers (`src/providers/online.ts`, `src/routes/online.ts`)
+
+- Providers: `openrouter`, `freellmapi`, `anthropic`, `openai`. Keys live in `config.providerOptions.<id>.key`, the FreeLLMAPI address in `config.providerOptions.freellmapi.url`. Any safe provider key is allowed by `setProviderOption` / `removeProviderOption` (`/^[a-z0-9][a-z0-9_-]{0,31}$/`).
+- Base URLs: OpenRouter `https://openrouter.ai/api/v1`, Anthropic `https://api.anthropic.com/v1`, OpenAI `https://api.openai.com/v1`, FreeLLMAPI `http://127.0.0.1:3001` (or the saved URL). Test/dev overrides: `HYDRA_OPENROUTER_URL`, `HYDRA_FREELLMAPI_URL`, `HYDRA_ANTHROPIC_URL`, `HYDRA_OPENAI_URL` (`normalizeOnlineUrl` accepts http(s) only, no credentials, query or hash, max 500 chars).
+- Exports: `ONLINE_PROVIDER_IDS`, `ONLINE_PROVIDER_LABELS`, `ONLINE_FEATURES`, `getOnlineKey`, `maskOnlineKey` (`abc…wxyz`, `••••` for keys up to 8 chars), `onlineBaseUrl`, `anthropicHeaders`, `parseOpenRouterModels`, `parseFreeLlmApiModels`, `parseAnthropicModels`, `parseOpenAiModels`, `loadOnlineProvider`, `getOnlineSnapshot`, `detectLocalApis`.
+- Parsers keep chat models only: ids matching embedding/audio/image/video patterns are skipped, and OpenRouter models whose `output_modalities` excludes `text` are skipped. Models carry `{ id, name, contextLength, free, features, pageUrl }`; features are drawn from provider metadata and name patterns (`tools`, `vision`, `reasoning`, `code`, `embeddings`, `audio`).
+- `detectLocalApis()` sends read-only GET probes (2 s timeout) to Ollama (`/api/tags`), FreeLLMAPI (`/v1/models`), the saved llama.cpp URL and local `127.0.0.1:8081`, `1234`, `1337`, `8000` (`/v1/models`). Only reachable services are returned: `{ id, label, url, reachable: true, modelCount, models (first 30), chatProvider: "ollama"|"llamacpp"|"freellmapi", chatUrl, hint }`.
+- Routes: `GET /api/online` -> `{ providers, detected }`; `GET /api/online/detect` -> `{ detected }`; `GET /api/online/:provider/models` -> `{ provider, models, status, error }`; `PUT /api/online/:provider` body `{ key?, url? }` (url only for `freellmapi`; key trimmed, max 512 chars, no whitespace, empty clears) -> `{ ok: true, keyConfigured, keyMasked, url }`; `DELETE /api/online/:provider/key` -> `{ ok: true, keyConfigured: false, keyMasked: null }`. Unknown provider 404; unknown body fields 400.
+- Redaction: `publicConfig()` (`src/routes/config.ts`) and `backupConfig()` (`src/core/backup.ts`) treat option keys matching `/token|secret|password|api[_-]?key|^key$/i` as secret, so online `key` values return as `"set"` from `/api/config` and are stripped from backups. `/api/online` never returns a key, only `keyConfigured` and `keyMasked`.
+- OpenRouter key check: `/models` is public, so when an OpenRouter key is saved `loadOnlineProvider` also probes `GET <base>/key` with Bearer auth. A 401/403 (or another non-OK answer) sets status `error` with the message "OpenRouter refused the API key" (or "Could not verify..."), keeps the public model list and sets `error`; it never reports `connected`. Anthropic and OpenAI are checked by their `/models` response.
+- Chat backends (`src/chat/backends.ts`): `openrouter`, `freellmapi` and `openai` use the OpenAI-compatible `/chat/completions` SSE path (with tool calls); `anthropic` uses native Messages streaming (`x-api-key`, `anthropic-version: 2023-06-01`, `max_tokens`, system turn, tool_use / tool_result blocks). `GET /api/chat/models` lists six backends: `ollama`, `llamacpp`, `openrouter`, `freellmapi`, `anthropic`, `openai`; chat provider ids accept all six.
+- Model-aware sampling (`src/chat/backends.ts`): `isOpenAiReasoningModel(model)` matches o-series and GPT-5 ids (with or without a vendor prefix). For `openai` and `openrouter`, those models omit `temperature`, `top_p` and `seed`; `openai` sends `max_completion_tokens` instead of `max_tokens`. Anthropic requests clamp `temperature` and `top_p` to 0..1 (Hydra's slider allows temperature up to 2).
+- Install catalog (`src/install/catalog.ts`) adds `freellmapi`, `claude-code` and `codex-cli` with fixed server-side argv, installed detection and update methods; client input still never supplies command text. On Windows, FreeLLMAPI adds runnable winget Microsoft Store methods: `winget` (`winget install --id 9PBN6G8K2B7F --source msstore --exact --accept-source-agreements --accept-package-agreements`) and `winget-update` (`winget upgrade --id 9PBN6G8K2B7F --source msstore --accept-source-agreements --accept-package-agreements`). The Docker `cli` and `update` methods stay copy-only on Windows.
+- UI: new **Online** tab (`ui/online.js`, `ui/styles-online.css`). It shows detected local APIs, provider key forms, per-provider model browsers (search, free-only, feature filter, sort, Show more in pages of 60) and a **Tools** section from `/api/install`. **Use in Chat** stores `localStorage["hydra.chat.pendingModel"] = { provider, model }` and opens `#chat`; `ui/chat.js` consumes and removes it on show/load. Model cards only offer **Use in Chat** when the provider has a saved key and `status.state === "connected"` (otherwise they show "Save a key to chat" or "Key not verified"). Detected llama.cpp-family APIs save `llamacppUrl` through `PUT /api/chat/settings`, then set the pending model and open `#chat`; connected FreeLLMAPI detection sets the pending model (`freellmapi`) directly. Tool cards show **Install** or **Update** for the first runnable method (update method when installed), call `POST /api/install/run` with `{ tool, method }` after a confirm dialog, poll `GET /api/install/jobs/:id`, show the job badge and last 4,000 characters of output, and refresh `/api/install` when done; **More options** opens the Install tab. On coding errors, `ui/online.js` keeps the job output visible and reports a lost connection after five failed polls.
+
+### Models browser (`src/providers/model-meta.ts`, `src/routes/models.ts`, `ui/models.js`, `ui/suggestions.js`)
+
+- `model-meta.ts`: `MODEL_FEATURES`, `deriveModelFeatures`, `estimateParamsB`, `estimateModelSizeBytes`, `modelPageUrl`. Hugging Face and ModelScope search/info results gain `url`, `pageUrl`, `features`, `paramsB`, `estimatedSizeBytes`; Hugging Face info adds `contextLength`; Ollama library models gain `pageUrl` and `features`. All fields are additive to the existing shapes.
+- `GET /api/models/machine` -> `{ usableMemoryGB, memorySource, memoryLabel, ramGB, freeDiskGB, diskTotalGB, overridesApplied }` from `probeSystem()` and `usableMemory()`. It drives the **Fits this PC** filter (on by default) in `ui/models.js`.
+- `ui/models.js`: source tabs for Hugging Face, ModelScope and Ollama library; card grid with clickable title and **Open page ↗** links, a Features section, feature chips, GGUF-only filter, Fits this PC filter, Uncensored only filter (client-side match of uncensored/abliterated words in name, tags and description), sorting, **Download** on cards with per-card progress and pause/resume/cancel from `/api/downloads`, and inline Ollama library sizes with pulls from `/api/ollama/pulls`. Starting a download no longer redirects to `#downloads`. `ui/suggestions.js` shows progress on its cards too. CSS: `ui/styles-models.css`.
+
+### Library (`src/library/detect.ts`, `src/routes/library.ts`, `ui/library.js`)
+
+- `GET /api/library/detect` -> `{ locations }` from `detectDefaultLocations()`. Candidates: `~/.ollama/models` (plus system Ollama stores on Linux) read via manifests; `HF_HOME`/`HUGGINGFACE_HUB_CACHE` and `~/.cache/huggingface/hub` and `%LOCALAPPDATA%/huggingface/hub`; ModelScope cache; LM Studio and Jan model folders. Each location: `{ provider, label, path, exists, configured, fileCount, totalBytes, files (up to 6 sample GGUF), ollamaModels?, note }`. Read-only; never throws on missing/unreadable folders.
+- `src/harness/scan.ts` now also includes symlinked GGUF files (for example Hugging Face cache snapshots linked to blobs), while symlinked folders are still skipped.
+- `ui/library.js`: tabs **Local models**, **Ollama**, **Hugging Face**, **llama.cpp**, **ModelScope**, **Ollama library** with counts; card grids for GGUF files and Ollama models; **Detect default locations** panel with **Use this folder** for GGUF locations (saved through `PUT /api/folders/:provider`); capability/installed filters and sort for Ollama library; **View tags / Hide tags** expands tag cards inside the selected Ollama library card (`grid-column: 1 / -1`) at the same scroll position; pulls start from tag cards with progress on the model card. Opening the Ollama library tab (including the first time, and the Ollama tab on `onShow`) always calls `loadPulls()`, so pulls started from Models show progress in Library. CSS: `ui/styles-library.css`.
+
+### Downloads panel (`ui/downloads.js`, `ui/styles-downloads.css`)
+
+- `#panel-downloads` holds the ongoing downloads list (`#dl-active-card`: grouped job rows with progress bars, live speed, time left and pause/resume/retry/cancel controls), the bandwidth and parallelism form (`#dl-limits-form`) and help cards with links to Models, Library and Online. The list updates rows in place on each poll, so it keeps scroll position and button focus and does not jump to the top. It has no model download box or installed model list; `ui/ollama.js` and `#ollama-root` were removed. The same progress also shows on the model cards that started each download or pull.

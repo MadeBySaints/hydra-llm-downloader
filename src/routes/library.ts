@@ -1,4 +1,5 @@
 import { HttpError, json, readJsonBody, type Route } from "./base.ts";
+import { detectDefaultLocations } from "../library/detect.ts";
 import { LibraryError, buildLibrary, deleteLibraryFile } from "../library/local.ts";
 import {
   OllamaLibraryError,
@@ -21,6 +22,11 @@ export const libraryRoutes: Route[] = [
     method: "GET",
     path: "/api/library",
     handler: async () => json(await buildLibrary()),
+  },
+  {
+    method: "GET",
+    path: "/api/library/detect",
+    handler: () => json(detectDefaultLocations()),
   },
   {
     method: "DELETE",

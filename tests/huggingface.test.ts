@@ -165,6 +165,30 @@ describe("response parsing", () => {
     expect(info.totalGgufBytes).toBe(1000); // vision projector is not counted
   });
 
+  test("parseModelInfo adds features, context length, parameter size and page url", () => {
+    const info = parseModelInfo("org/Qwen3-8B-VL-GGUF", "main", {
+      tags: ["gguf", "vision", "tools"],
+      pipeline_tag: "image-text-to-text",
+      gguf: { context_length: 32768 },
+      siblings: [
+        { rfilename: "Qwen3-8B-VL-Q4_K_M.gguf", size: 1000 },
+        { rfilename: "mmproj-f16.gguf", size: 50 },
+      ],
+    });
+    expect(info.features).toEqual(["tools", "vision", "reasoning"]);
+    expect(info.contextLength).toBe(32768);
+    expect(info.paramsB).toBe(8);
+    expect(info.estimatedSizeBytes).toBe(Math.round(8 * 0.65 * 1024 ** 3));
+    expect(info.pageUrl).toBe("https://huggingface.co/org/Qwen3-8B-VL-GGUF");
+
+    const fromConfig = parseModelInfo("org/demo", "main", {
+      config: { text_config: { max_position_embeddings: 131072 } },
+      siblings: [{ rfilename: "demo-Q4_K_M.gguf", size: 10 }],
+    });
+    expect(fromConfig.contextLength).toBe(131072);
+    expect(fromConfig.features).toEqual([]);
+  });
+
   test("license falls back to tags, gated normalizes", () => {
     const info = parseModelInfo("org/demo", "main", {
       gated: false,
@@ -229,6 +253,10 @@ describe("response parsing", () => {
       tags: ["gguf", "text-generation"],
       lastModified: "2026-01-02T00:00:00.000Z",
       pipelineTag: "text-generation",
+      url: "https://huggingface.co/org/demo-gguf",
+      features: [],
+      paramsB: null,
+      estimatedSizeBytes: null,
     });
     expect(results[1]).toMatchObject({ id: "plain-model", author: "", gated: false, tags: [] });
   });

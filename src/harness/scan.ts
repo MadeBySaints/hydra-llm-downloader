@@ -138,10 +138,23 @@ function walkProvider(root: string, maxDepth: number, maxFiles: number): WalkRes
     for (const dirent of dirents) {
       if (visited >= maxFiles) return { ggufs, sidecars };
       visited++;
-      // Symlinks are skipped so a link loop can never make the scan run away.
-      if (dirent.isSymbolicLink()) continue;
       const name = dirent.name;
       const full = `${current.dir}/${name}`;
+
+      if (dirent.isSymbolicLink()) {
+        // Follow symlinked GGUF files (Hugging Face cache snapshots link to
+        // blobs) but never symlinked folders, so a link loop cannot run away.
+        if (!isGguf(name)) continue;
+        let stats;
+        try {
+          stats = statSync(full);
+        } catch {
+          continue;
+        }
+        if (!stats.isFile()) continue;
+        ggufs.push({ path: full, dir: current.dir, file: name, size: stats.size, modifiedAt: stats.mtime.toISOString() });
+        continue;
+      }
 
       if (dirent.isDirectory()) {
         if (current.depth < maxDepth) stack.push({ dir: full, depth: current.depth + 1 });

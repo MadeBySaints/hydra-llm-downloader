@@ -1,7 +1,7 @@
 ; HydraLLMStudio Windows installer (Inno Setup 6).
 ;
-; Build the exe and UI first with `bun run build:exe`, then compile this file
-; with `scripts/build-installer.ps1` or:
+; Build the single-file exe first with `bun run build:exe`, then compile this
+; file with `scripts/build-installer.ps1` or:
 ;   ISCC.exe /DAppVersion=0.2.0 installer\windows\HydraLLMStudio.iss
 ;
 ; The install is per user (no administrator rights needed) and the uninstaller
@@ -50,7 +50,6 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "..\..\dist\{#AppExeName}"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\..\dist\ui\*"; DestDir: "{app}\ui"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\..\dist\README.md"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "..\..\dist\SETUP.md"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "..\..\dist\SECURITY.md"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist

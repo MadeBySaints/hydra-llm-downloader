@@ -34,6 +34,8 @@ export interface DownloadJob {
   sha256: string | null;
   verified: boolean | null;
   phase: JobPhase | null;
+  /** Bytes hashed so far while phase is "verifying" (0 when not checking). */
+  checkBytesDone: number;
   createdAt: string;
   updatedAt: string;
   finishedAt: string | null;
@@ -166,6 +168,7 @@ function sanitizeStoredJob(raw: unknown): DownloadJob | null {
     sha256: typeof record.sha256 === "string" ? record.sha256 : null,
     verified: typeof record.verified === "boolean" ? record.verified : null,
     phase: record.phase === "downloading" || record.phase === "verifying" ? record.phase : null,
+    checkBytesDone: numberOr(record.checkBytesDone),
     createdAt: typeof record.createdAt === "string" ? record.createdAt : now,
     updatedAt: typeof record.updatedAt === "string" ? record.updatedAt : now,
     finishedAt: typeof record.finishedAt === "string" ? record.finishedAt : null,
@@ -304,6 +307,7 @@ export class DownloadManager {
       sha256: spec.sha256 ?? null,
       verified: null,
       phase: null,
+      checkBytesDone: 0,
       createdAt: now,
       updatedAt: now,
       finishedAt: null,
@@ -323,7 +327,7 @@ export class DownloadManager {
     let totalSpeed = 0;
     for (const job of this.jobs.values()) {
       counts[job.status]++;
-      if (job.status === "running") totalSpeed += job.speedBps;
+      if (job.status === "running" && job.phase !== "verifying") totalSpeed += job.speedBps;
       jobs.push(cloneJob(job));
     }
     return {
@@ -362,6 +366,7 @@ export class DownloadManager {
       job.status = "paused";
       job.speedBps = 0;
       job.phase = null;
+      job.checkBytesDone = 0;
       job.updatedAt = now;
       this.runtimes.get(job.id)?.controller.abort();
       this.persistSoon(0);
@@ -404,6 +409,7 @@ export class DownloadManager {
     job.status = "cancelled";
     job.speedBps = 0;
     job.phase = null;
+    job.checkBytesDone = 0;
     job.finishedAt = new Date().toISOString();
     job.updatedAt = job.finishedAt;
     this.runtimes.get(job.id)?.controller.abort();
@@ -444,6 +450,7 @@ export class DownloadManager {
         job.status = "paused";
         job.speedBps = 0;
         job.phase = null;
+        job.checkBytesDone = 0;
         job.updatedAt = new Date().toISOString();
       }
     }
@@ -467,6 +474,7 @@ export class DownloadManager {
     job.status = "queued";
     job.error = null;
     job.phase = null;
+    job.checkBytesDone = 0;
     job.speedBps = 0;
     job.finishedAt = null;
     job.updatedAt = new Date().toISOString();
@@ -505,6 +513,7 @@ export class DownloadManager {
     const runtime: Runtime = { controller, bucket: new TokenBucket(), samples: [] };
     job.status = "running";
     job.phase = "downloading";
+    job.checkBytesDone = 0;
     job.error = null;
     job.speedBps = 0;
     job.updatedAt = new Date().toISOString();
@@ -535,6 +544,7 @@ export class DownloadManager {
         job.bytesTotal = result.bytesTotal > 0 ? result.bytesTotal : result.bytesDone;
         job.verified = result.verified;
         job.phase = null;
+        job.checkBytesDone = 0;
         job.speedBps = 0;
         job.error = null;
         job.finishedAt = new Date().toISOString();
@@ -562,6 +572,7 @@ export class DownloadManager {
         job.status = "error";
         job.error = error instanceof DownloadAbortedError ? "Download stopped." : messageOf(error);
         job.phase = null;
+        job.checkBytesDone = 0;
         job.speedBps = 0;
         job.finishedAt = new Date().toISOString();
         job.updatedAt = job.finishedAt;
@@ -602,15 +613,33 @@ export class DownloadManager {
   private onProgress(job: DownloadJob, runtime: Runtime, progress: DownloadProgress): void {
     if (this.runtimes.get(job.id) !== runtime || job.status !== "running") return;
 
+    const previousPhase = job.phase;
     job.bytesDone = progress.bytesDone;
     if (progress.bytesTotal > 0) job.bytesTotal = progress.bytesTotal;
     job.phase = progress.phase;
 
+    const now = this.clock();
     if (progress.phase === "verifying") {
-      runtime.samples = [];
-      job.speedBps = 0;
+      // The download part is complete; track how far the SHA-256 check has got.
+      const total = job.bytesTotal;
+      const raw = typeof progress.checkBytesDone === "number" && Number.isFinite(progress.checkBytesDone)
+        ? progress.checkBytesDone
+        : 0;
+      job.checkBytesDone = Math.round(total > 0 ? Math.min(total, Math.max(0, raw)) : Math.max(0, raw));
+      if (previousPhase !== "verifying") runtime.samples = [];
+      runtime.samples.push({ t: now, b: job.checkBytesDone });
+      while (runtime.samples.length > 2 && now - runtime.samples[0]!.t > SPEED_WINDOW_MS) runtime.samples.shift();
+      if (runtime.samples.length >= 2) {
+        const first = runtime.samples[0]!;
+        const last = runtime.samples[runtime.samples.length - 1]!;
+        const dt = (last.t - first.t) / 1000;
+        job.speedBps = dt > 0 ? Math.max(0, (last.b - first.b) / dt) : 0;
+      } else {
+        job.speedBps = 0;
+      }
     } else {
-      const now = this.clock();
+      job.checkBytesDone = 0;
+      if (previousPhase !== "downloading") runtime.samples = [];
       runtime.samples.push({ t: now, b: progress.bytesDone });
       while (runtime.samples.length > 2 && now - runtime.samples[0]!.t > SPEED_WINDOW_MS) runtime.samples.shift();
       if (runtime.samples.length >= 2) {

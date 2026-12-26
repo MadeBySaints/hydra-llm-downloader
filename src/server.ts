@@ -1,31 +1,92 @@
 import { createApp } from "./app.ts";
+import { getDataDir, joinPosix } from "./core/config.ts";
 import { APP_TITLE, VERSION } from "./core/version.ts";
 import { shutdownManagedLlamaServer } from "./engine/llama-server.ts";
 import { getDownloadManager } from "./engine/queue.ts";
 import { startTunnelFromEnv } from "./engine/tunnel.ts";
+import { openAppWindow, probeExistingInstance, type AppWindowHandle } from "./window.ts";
 
 function parsePort(raw: string | undefined): number {
-  const parsed = Number(raw ?? "8080");
-  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65535) return 8080;
+  const parsed = Number(raw ?? "18765");
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65535) return 18765;
   return parsed;
+}
+
+function appBaseUrl(hostname: string, port: number): string {
+  const host = hostname === "localhost" ? "127.0.0.1" : hostname;
+  const authority = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
+  return `http://${authority}:${port}/`;
+}
+
+function isAddressInUse(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const record = error as { code?: unknown; message?: unknown };
+  if (record.code === "EADDRINUSE") return true;
+  return /EADDRINUSE|address already in use/i.test(String(record.message ?? error));
 }
 
 const port = parsePort(process.env.PORT);
 const hostname = process.env.HOST?.trim() || "127.0.0.1";
+const baseUrl = appBaseUrl(hostname, port);
 
-const server = Bun.serve({
-  port,
-  hostname,
-  fetch: createApp(),
-  maxRequestBodySize: 1024 * 1024,
-  // Chat replies can pause while a local model loads or thinks. Bun's default
-  // 10 second idle timeout would cut those streams off. 255 seconds is the max.
-  idleTimeout: 255,
-});
+const isLoopbackBind = hostname === "127.0.0.1" || hostname === "localhost" || hostname === "::1";
+// The request guard only accepts loopback Host names. A non-loopback bind
+// such as 0.0.0.0 still answers on 127.0.0.1, so probe there first.
+const probeUrls = isLoopbackBind ? [baseUrl] : [appBaseUrl("127.0.0.1", port), baseUrl];
+
+async function hasRunningInstance(): Promise<boolean> {
+  for (const url of probeUrls) {
+    if (await probeExistingInstance(url)) return true;
+  }
+  return false;
+}
+
+// Open the UI in its own app window. Set HYDRA_NO_WINDOW=1 to keep it headless
+// (for tests or when the UI is opened by hand). Docker never opens a window.
+const noWindow = /^(1|true|yes|on)$/i.test((process.env.HYDRA_NO_WINDOW ?? "").trim());
+const inDocker = /^(1|true)$/i.test((process.env.HYDRA_IN_DOCKER ?? "").trim());
+
+// A second launch against a running server opens the app window for that
+// server and exits cleanly. No shutdown hook is attached to this short-lived process.
+function attachToRunningInstance(): never {
+  if (isLoopbackBind && !noWindow && !inDocker) {
+    const handle = openAppWindow(baseUrl, joinPosix(getDataDir(), "window-profile"));
+    if (handle.kind === "window") {
+      console.log(`${APP_TITLE} is already running. Opened the app window.`);
+    } else if (handle.kind === "browser") {
+      console.log(`${APP_TITLE} is already running. Opened ${baseUrl} in your default browser.`);
+    } else {
+      console.log(`${APP_TITLE} is already running at ${baseUrl}. Open that address in a browser.`);
+    }
+  } else {
+    console.log(`${APP_TITLE} is already running at ${baseUrl}.`);
+  }
+  process.exit(0);
+}
+
+if (await hasRunningInstance()) attachToRunningInstance();
+
+let server: ReturnType<typeof Bun.serve>;
+try {
+  server = Bun.serve({
+    port,
+    hostname,
+    fetch: createApp(),
+    maxRequestBodySize: 1024 * 1024,
+    // Chat replies can pause while a local model loads or thinks. Bun's default
+    // 10 second idle timeout would cut those streams off. 255 seconds is the max.
+    idleTimeout: 255,
+  });
+} catch (error) {
+  // A race can start the other instance between the probe and Bun.serve.
+  if (isAddressInUse(error) && (await hasRunningInstance())) attachToRunningInstance();
+  const message = error instanceof Error ? error.message : String(error);
+  console.error(`${APP_TITLE} could not start on http://${hostname}:${port}: ${message}`);
+  process.exit(1);
+}
 
 console.log(`${APP_TITLE} v${VERSION} listening on http://${hostname}:${server.port}`);
 
-const isLoopbackBind = hostname === "127.0.0.1" || hostname === "localhost" || hostname === "::1";
 if (!isLoopbackBind) {
   console.warn(
     `[security] HOST=${hostname} is not loopback. The request guard still accepts loopback Host names only ` +
@@ -40,7 +101,17 @@ if (tunnel) {
   console.log(`[tunnel] Ollama throttling tunnel listening on ${tunnel.host}:${tunnel.port}`);
 }
 
+let appWindow: AppWindowHandle | null = null;
+let shuttingDown = false;
+
 function shutdown(): void {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  try {
+    appWindow?.close();
+  } catch {
+    // ignore
+  }
   try {
     shutdownManagedLlamaServer();
   } catch {
@@ -62,6 +133,17 @@ function shutdown(): void {
     // ignore
   }
   process.exit(0);
+}
+
+if (isLoopbackBind && !noWindow && !inDocker) {
+  appWindow = openAppWindow(baseUrl, joinPosix(getDataDir(), "window-profile"), { onWindowClosed: shutdown });
+  if (appWindow.kind === "window") {
+    console.log(`${APP_TITLE} opened in its own window (${appWindow.browser}). Close the window to quit.`);
+  } else if (appWindow.kind === "browser") {
+    console.log(`${APP_TITLE} opened in your default browser: ${baseUrl}`);
+  } else {
+    console.log(`Open ${baseUrl} in a browser to use ${APP_TITLE}.`);
+  }
 }
 
 process.on("SIGINT", shutdown);
