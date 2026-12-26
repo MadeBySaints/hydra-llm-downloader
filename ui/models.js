@@ -12,6 +12,9 @@ const FEATURE_LABELS = {
 };
 const FEATURE_ORDER = ["tools", "vision", "reasoning", "code", "embeddings", "audio"];
 const ACTIVE_JOB_STATUSES = new Set(["queued", "running", "paused"]);
+// Names, tags and descriptions that mark uncensored or abliterated models.
+const UNCENSORED_PATTERN =
+  /\buncensored\b|abliterat|\bdecensored\b|\bheretic\b|\bdolphin\b|\bunaligned\b|\bno[- ]?refusals?\b/i;
 
 const ICONS = {
   search: `<svg class="mm-icon" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.5"/><path d="m10.4 10.4 3.6 3.6"/></svg>`,
@@ -151,6 +154,7 @@ export async function mount(root, hydra) {
     machineError: "",
     features: new Set(),
     fitsOnly: true,
+    uncensoredOnly: false,
     // Downloads on cards
     downloads: [],
     // Ollama library state
@@ -332,6 +336,19 @@ export async function mount(root, hydra) {
     return FEATURE_ORDER.filter((key) => keys.includes(key));
   }
 
+  function isUncensoredModel(model) {
+    if (!model) return false;
+    const parts = [
+      model.id || "",
+      model.name || "",
+      model.description || "",
+      model.pipelineTag || "",
+      ...(Array.isArray(model.tags) ? model.tags : []),
+      ...(Array.isArray(model.capabilities) ? model.capabilities : []),
+    ];
+    return UNCENSORED_PATTERN.test(parts.join(" "));
+  }
+
   function featuresHtml(model) {
     const keys = featureList(model);
     if (!keys.length) return "";
@@ -434,6 +451,9 @@ export async function mount(root, hydra) {
         `<label class="switch mm-gguf-toggle" title="Show GGUF files only. Other model formats stay hidden."><input type="checkbox" id="hf-gguf" ${state.ggufOnly ? "checked" : ""}><span>GGUF only</span></label>`,
       );
     }
+    parts.push(
+      `<label class="switch mm-uncensored-toggle" title="Show only uncensored or abliterated models. Hydra checks the model name, tags and description for words like uncensored, abliterated, decensored, heretic, dolphin and unaligned."><input type="checkbox" id="mm-uncensored" ${state.uncensoredOnly ? "checked" : ""}><span>Uncensored only</span></label>`,
+    );
     parts.push(`</div>`);
     parts.push(`<span class="mm-machine" id="mm-machine" title="${escapeHtml(machineTitle())}"><span class="mm-dot ${machineDot}" aria-hidden="true"></span><span>${escapeHtml(machineText())}</span></span>`);
     parts.push(`</div>`);
@@ -456,6 +476,7 @@ export async function mount(root, hydra) {
     const list = Array.isArray(state.results) ? state.results.slice() : [];
     const filtered = list.filter((model) => {
       if (state.fitsOnly && fitsPc(model) === false) return false;
+      if (state.uncensoredOnly && !isUncensoredModel(model)) return false;
       if (state.features.size > 0) {
         const keys = featureList(model);
         for (const key of state.features) {
@@ -1188,7 +1209,8 @@ export async function mount(root, hydra) {
     const countHtml = query
       ? `Showing <strong>${shown}</strong>${shown !== loaded ? ` of ${loaded} loaded` : ""} ${noun} for “${escapeHtml(query)}” on ${escapeHtml(info.label)}`
       : `Showing <strong>${shown}</strong>${shown !== loaded ? ` of ${loaded} loaded` : ""} ${noun} on ${escapeHtml(info.label)}${state.total !== null ? ` · ${escapeHtml(formatNumber(state.total))} total` : ""}`;
-    const customFilters = state.features.size > 0 || !state.fitsOnly || (info.supportsGguf && !state.ggufOnly);
+    const customFilters =
+      state.features.size > 0 || !state.fitsOnly || state.uncensoredOnly || (info.supportsGguf && !state.ggufOnly);
     const resetBtn = customFilters
       ? `<button type="button" class="btn btn-ghost btn-small mm-reset-filters" data-action="reset-filters">Reset filters</button>`
       : "";
@@ -1207,6 +1229,7 @@ export async function mount(root, hydra) {
     if (list.length === 0) {
       const reasons = [];
       if (state.fitsOnly) reasons.push("“Fits this PC”");
+      if (state.uncensoredOnly) reasons.push("“Uncensored only”");
       if (state.features.size > 0) reasons.push(`${state.features.size} feature ${state.features.size === 1 ? "filter" : "filters"}`);
       const hint = reasons.length
         ? `Your ${reasons.join(" and ")} hide all ${loaded} loaded ${loaded === 1 ? "model" : "models"}.`
@@ -1879,6 +1902,9 @@ export async function mount(root, hydra) {
     if (target.id === "mm-fits") {
       state.fitsOnly = target.checked;
       renderView();
+    } else if (target.id === "mm-uncensored") {
+      state.uncensoredOnly = target.checked;
+      renderView();
     } else if (target.id === "hf-gguf") {
       state.ggufOnly = target.checked;
       if (!state.detailRepo) void loadModels();
@@ -1966,6 +1992,7 @@ export async function mount(root, hydra) {
     else if (action === "clear-filters") {
       state.features.clear();
       state.fitsOnly = false;
+      state.uncensoredOnly = false;
       renderFilters();
       renderView();
     } else if (action === "reset-filters") {
@@ -1973,6 +2000,7 @@ export async function mount(root, hydra) {
       const ggufChanged = info.supportsGguf && !state.ggufOnly;
       state.features.clear();
       state.fitsOnly = true;
+      state.uncensoredOnly = false;
       if (info.supportsGguf) state.ggufOnly = true;
       renderFilters();
       if (ggufChanged) void loadModels();

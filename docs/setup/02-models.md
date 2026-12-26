@@ -8,7 +8,7 @@ This chapter covers:
 - The Models card browser (Hugging Face, ModelScope and Ollama library) with features, filters and sorting.
 - The Library tabs, default-location detection, local model cards and delete buttons.
 - Disk space on all disks.
-- Download settings on the Downloads tab, with progress on each model card.
+- Ongoing downloads with live progress on the Downloads tab, plus download settings and progress on each model card.
 - Online providers (OpenRouter, FreeLLMAPI, Claude, OpenAI) and CLI tools.
 
 You need an internet connection for the online browsers, model downloads and Ollama pulls. Your local library and disk details work without the internet.
@@ -22,7 +22,7 @@ Open the top bar and pick a tab:
 | **Models** | See suggested models for this computer. Browse cards from Hugging Face, ModelScope and the Ollama library with supported features, **Fits this PC**, filters, sorting and **Download** on each card. |
 | **Online** | See local APIs that are running (Ollama, llama.cpp, LM Studio, Jan, vLLM, FreeLLMAPI). Save API keys for OpenRouter, FreeLLMAPI, Claude and OpenAI, browse and filter their models, send one to Chat, and install or update Claude Code, Codex CLI and FreeLLMAPI. |
 | **Library** | Tabs for **Local models**, **Ollama**, **Hugging Face**, **llama.cpp**, **ModelScope** and **Ollama library**, shown as card grids. Detect models in default provider folders, see sizes and free disk space, delete models, open Ollama tags inside the card and pull models. |
-| **Downloads** | Download settings only: bandwidth limits, priority and parallel downloads. Progress bars show on the cards that started each download or pull. |
+| **Downloads** | Ongoing downloads with live progress per model and per file (pause, resume, retry, cancel) and no scroll jump on updates, plus bandwidth limits, priority and parallel downloads. Progress bars also show on the cards that started each download or pull. |
 | **Folders** | Pick one download folder for each provider: Hugging Face, Ollama, llama.cpp and ModelScope. |
 | **System** | See CPU, memory, GPU and every disk or volume. Enter manual details if the app cannot measure them. |
 
@@ -57,7 +57,7 @@ Each provider has its own online browser:
 
 1. Open **Models** and press **Hugging Face** in the source tabs.
 2. Each model card shows what the model supports (for example Tools, Vision, Reasoning), parameters, estimate size and a title link. Click the title or **Open page ↗** to open the page on huggingface.co that serves the model.
-3. **Fits this PC** is on by default and uses your GPU VRAM or RAM and free disk. Turn it off to see every model. Keep **GGUF only** on to hide models without GGUF files.
+3. **Fits this PC** is on by default and uses your GPU VRAM or RAM and free disk. Turn it off to see every model. Keep **GGUF only** on to hide models without GGUF files. Turn on **Uncensored only** to show only uncensored and abliterated models (matched from the model name, tags and description).
 4. Use feature chips, sorting and the search box (`qwen3 gguf`) to narrow the cards. Press **Load more** for more results.
 5. Press **Download** on a card to start its main GGUF file, or **View files** to choose exact files. The file view shows revision, licence, target folder and each file with size and type. Files with a published hash show a **SHA-256** badge.
 6. Tick the files you want. If a repository has one main GGUF file, the app selects it. If it has more than one, the app selects the `Q4_K_M` file when it exists. Use **Select all**, **Select GGUF files** or **Clear** to change the selection.
@@ -198,7 +198,9 @@ Open the **Downloads** tab.
 
 Press **Save limits**. Changes apply to running downloads within a moment. Limits are in MB/s, where 1 MB = 1,000,000 bytes.
 
-The **Downloads** tab is only for these settings. It has no model download box, installed model list or queue. Start downloads and pulls from model cards in **Models**, **Library** and **Online**. Each card that is downloading shows its own progress bar, speed, size and **Pause**, **Resume**, **Cancel** or **Retry** buttons.
+The top of the **Downloads** tab lists ongoing downloads. Each model group shows an overall progress bar, saved and total size, percent, speed and time left. Each file row shows its own progress bar, size, percent, speed or file check, and **Pause**, **Resume**, **Retry**, **Remove** or **Cancel** buttons. Use **Pause all**, **Resume all**, **Retry failed** or **Cancel all** on a group. Running Ollama pulls show under **Ollama pulls** with **Stop waiting**. The list refreshes about once per second while the tab is visible and shows "No downloads in progress" when the queue is empty. Rows update in place, so the list keeps your scroll position and button focus and does not jump back to the top.
+
+There is no model download box or installed model list here. Start downloads and pulls from model cards in **Models**, **Library** and **Online**. Each card that is downloading also shows its own progress bar, speed, size and **Pause**, **Resume**, **Cancel** or **Retry** buttons.
 
 Downloads use `.part` files while they run. They continue with HTTP Range requests when the server supports them, check SHA-256 when the source publishes a hash, and retry on short network errors.
 
@@ -220,7 +222,7 @@ When you use the bundled Ollama service from `docker compose --profile ollama`, 
 3. Open **Library → Local models**. The downloaded file appears as a card in the matching provider tab, and the folder card shows the space used and free space on that disk. Press **Detect default locations** to find models in standard provider folders.
 4. Open **System**. **Disks and volumes** lists each disk with its free space and marks the volume with **holds data folder**.
 5. Open **Library → Ollama library**. Browse or search, press **View tags** on a model, and press **Pull** on a small tag. The tags open inside the card and the pull shows progress there.
-6. Open **Downloads**. Only the bandwidth settings form shows; no queue or model list.
+6. Open **Downloads**. A running download shows in **Ongoing downloads** with its progress bar, speed and pause/cancel buttons. With nothing downloading, the list says "No downloads in progress".
 7. In **Library → Local models**, press **Delete** on a model you do not need and confirm. The model disappears and the free space increases.
 8. Open **Online**. Detected local APIs appear, and provider cards let you save a key and browse models.
 

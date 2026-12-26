@@ -32,20 +32,23 @@ The app listens on `127.0.0.1` by default. Keep it that way. Do not publish it t
 1. Double-click `HydraLLMStudio-Setup-0.2.0.exe`.
 2. Follow the wizard. The installer is per-user. It does not ask for administrator rights.
 3. Optional: tick **Create a desktop icon** on the tasks page.
-4. Press **Install**. The setup copies the app, the `ui` folder and the docs.
+4. Press **Install**. The setup copies the app and the docs.
 5. Leave **Launch HydraLLMStudio** ticked to start the app when the setup ends.
 
 The default install folder is `%LOCALAPPDATA%\Programs\HydraLLMStudio`. The setup adds a Start Menu entry for **HydraLLMStudio**.
 
 The app keeps your data outside the install folder, in a per-user data folder: `%LOCALAPPDATA%\HydraLLMStudio` on Windows, `~/Library/Application Support/HydraLLMStudio` on macOS and `~/.local/share/hydrallmstudio` on Linux (or `$XDG_DATA_HOME/hydrallmstudio` when `XDG_DATA_HOME` is set). Updates and uninstall do not touch it. Set `HYDRA_DATA_DIR` to an absolute path to use a different folder.
 
-A console window opens when the app starts. It shows a line like:
+A console window opens when the app starts, and the app opens in its own window. The console shows lines like:
 
 ```text
 HydraLLMStudio v0.2.0 listening on http://127.0.0.1:18765
+HydraLLMStudio opened in its own window (Microsoft Edge). Close the window to quit.
 ```
 
-Keep this window open while you use the app. Close the window or press `Ctrl+C` to stop the app. Your browser tab stops working when the app stops.
+Keep the console window open while you use the app. Close the app window or press `Ctrl+C` to stop the app. The app window uses Microsoft Edge or Google Chrome in app mode, with no browser tabs or address bar. If neither browser is found, it opens in your default browser. Set `HYDRA_NO_WINDOW=1` to skip the window and use a browser yourself.
+
+If HydraLLMStudio is already running, start it again from the Start Menu or Desktop shortcut to open (or reopen) its app window at the running address. The second start exits and does not start a second copy. If the second start runs with `HYDRA_NO_WINDOW=1` or in Docker, it only prints the running URL and exits without opening a window. An early exit of the browser launcher does not stop the server by mistake. Closing the app window of a normally started app quits it.
 
 **Uninstall:** open **Settings → Apps → Installed apps**, select **HydraLLMStudio** and press **Uninstall**. You can also run `unins000.exe` in the install folder. The uninstaller removes the app files and shortcuts. It does not remove your data folder in `%LOCALAPPDATA%\HydraLLMStudio`. Back up your data first if you plan to delete the app completely. See [4. Backup, security and troubleshooting](04-backup-security.md).
 
@@ -53,12 +56,11 @@ Keep this window open while you use the app. Close the window or press `Ctrl+C` 
 
 ## 1.4 Use the portable exe or zip
 
-The build makes a folder with two required parts:
+The build makes one executable with the UI files inside:
 
 ```text
 dist/
   HydraLLMStudio.exe   (or HydraLLMStudio on macOS and Linux)
-  ui/                  index.html, app.js, styles.css and other UI files
   README.md, SETUP.md, SECURITY.md, LICENSE   optional docs
 ```
 
@@ -68,18 +70,18 @@ You can also make a portable zip from the repository:
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-installer.ps1 -SkipExe
 ```
 
-Without Inno Setup, this script writes `dist\installer\HydraLLMStudio-0.2.0-win-x64-portable.zip`. The zip holds the exe, the `ui` folder and the docs.
+Without Inno Setup, this script writes `dist\installer\HydraLLMStudio-0.2.0-win-x64-portable.zip`. The zip holds the exe and the docs.
 
 To use the portable copy:
 
 1. Extract the whole zip into one folder, for example `D:\HydraLLMStudio`.
-2. Keep `HydraLLMStudio.exe` and the `ui` folder together. Do not move the exe alone.
+2. Run `HydraLLMStudio.exe`. It needs no other files.
 3. Double-click `HydraLLMStudio.exe`.
-4. Open <http://127.0.0.1:18765> in your browser.
+4. The app opens in its own window. If Edge or Chrome is not found, it opens in your default browser.
 
 The portable exe also keeps its data in the per-user data folder (see section 1.3), not in the folder you extracted it to. Set `HYDRA_DATA_DIR` to an absolute path to keep data beside the exe instead.
 
-The app finds `ui` beside the exe. If you keep the UI in another folder, set `HYDRA_UI_DIR` to that folder before you start the app. If the browser shows a blank page or a "Not found" message, check that `ui\index.html` is next to the exe.
+The UI files are embedded in the exe, so the exe runs on its own. HydraLLMStudio opens in its own window with Microsoft Edge or Google Chrome in app mode, with no browser tabs or address bar. Set `HYDRA_NO_WINDOW=1` to skip the window, or `HYDRA_UI_DIR` to load UI files from a folder (for development). Start the exe again while HydraLLMStudio is running to reopen its app window; it does not start a second copy.
 
 ## 1.5 Run from source
 
@@ -133,7 +135,7 @@ Do these steps on a 64-bit Windows computer. The exe is built for the operating 
    powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-installer.ps1
    ```
 
-5. The script builds `dist\HydraLLMStudio.exe` with `bun build --compile`, copies `ui` to `dist\ui`, and compiles `installer\windows\HydraLLMStudio.iss`.
+5. The script builds `dist\HydraLLMStudio.exe` with `bun build --compile --asset ui` (UI embedded), copies the docs, and compiles `installer\windows\HydraLLMStudio.iss`.
 
 The result is:
 
@@ -159,7 +161,7 @@ To build only the executable, run:
 bun run build:exe
 ```
 
-This writes `dist\HydraLLMStudio.exe` (or `dist/HydraLLMStudio` on macOS and Linux) and copies the UI and docs to `dist`. Keep the `ui` folder beside the exe.
+This writes `dist\HydraLLMStudio.exe` (or `dist/HydraLLMStudio` on macOS and Linux) with the UI embedded, and copies the docs to `dist`. The exe runs on its own.
 
 ## 1.7 Start with Docker Compose (optional)
 
@@ -238,10 +240,11 @@ You can change these settings for a direct run (exe or source):
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `PORT` | `18765` | Port for the browser UI. If it is in use, pick another free port |
+| `PORT` | `18765` | Port for the browser UI. If HydraLLMStudio already uses it, a second start reopens the app window instead. If another program uses it, pick another free port |
 | `HOST` | `127.0.0.1` | Listen address. Keep the default for local-only use |
 | `HYDRA_DATA_DIR` | `./hydrallmstudio-data` from source; `%LOCALAPPDATA%\HydraLLMStudio` for the exe | Folder for settings, chats, backups and model folders |
-| `HYDRA_UI_DIR` | empty | Folder with the UI files. Useful when `ui` is not beside the exe |
+| `HYDRA_UI_DIR` | empty | Optional folder with custom UI files. Otherwise the exe uses the UI embedded in it (or `ui/` from source) |
+| `HYDRA_NO_WINDOW` | empty | Set to `1` to not open the app window; open the URL in a browser yourself. A second start with this set only prints the running URL and exits |
 
 `HYDRA_PORT` is for Docker Compose only. For a direct run, set `PORT`.
 
@@ -266,7 +269,7 @@ HydraLLMStudio.exe
 PORT=18766 HYDRA_DATA_DIR=/home/you/hydrallmstudio-data ./HydraLLMStudio
 ```
 
-In a batch file or shortcut, set the variables before the exe starts. Environment variables set in one terminal window apply only to that window.
+In a batch file or shortcut, set the variables before the exe starts. Environment variables set in one terminal window apply only to that window. A Start Menu or Desktop shortcut starts the exe the same way: if HydraLLMStudio is already running, the shortcut opens its app window instead of a second copy.
 
 Use an absolute path for `HYDRA_DATA_DIR` in scripts and shortcuts. Without it, the packaged exe uses the per-user data folder (`%LOCALAPPDATA%\HydraLLMStudio` on Windows), and `bun run start` uses `./hydrallmstudio-data` under the folder where you ran the command.
 
@@ -304,7 +307,7 @@ Where the operating system supports file permissions, the app creates the data f
    ```
 
 4. If the page does not load, check that the app is still running and that the port is free.
-5. If port `18765` is already in use, start the app with another port (for example `PORT=18766`), then open `http://127.0.0.1:18766`.
+5. If HydraLLMStudio is already running on port `18765`, start it again to reopen its app window. If another program uses port `18765`, start the app with another port (for example `PORT=18766`), then open `http://127.0.0.1:18766`.
 6. In Docker, run `docker compose ps`. The `hydra` service must show `healthy`.
 
 ## 1.10 Next steps

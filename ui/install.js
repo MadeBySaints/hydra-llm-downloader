@@ -24,6 +24,9 @@ const TOOL_ICONS = {
   freellmapi: '<circle cx="5" cy="12" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 12h5l5-6M12 12l5 6"/>',
   "claude-code": '<path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8Z"/><path d="m19 15 .9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9Z"/>',
   "codex-cli": '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/>',
+  buffy: '<rect x="4" y="6" width="16" height="12" rx="4"/><path d="M9 12h.01M15 12h.01M9 16c1.8 1 4.2 1 6 0"/>',
+  freecode: '<path d="m8 7-5 5 5 5M16 7l5 5-5 5M13 5l-2 14"/>',
+  capy: '<path d="M5 14c0-4 3-7 7-7s7 3 7 7v3H5Z"/><path d="M8 11h.01M16 11h.01M10 16h4"/>',
   default: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/>',
 };
 
@@ -123,7 +126,7 @@ export async function mount(root, hydra) {
     const btnClass = isPrimary ? "btn btn-primary btn-small" : "btn btn-small";
     const actions = [];
     if (method.url) {
-      actions.push(`<a class="${btnClass}" href="${escapeHtml(method.url)}" target="_blank" rel="noopener noreferrer">Open download page</a>`);
+      actions.push(`<a class="${btnClass}" href="${escapeHtml(method.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(method.linkLabel || "Open download page")}</a>`);
     }
     if (method.runnable) {
       const pending = Boolean(state.pendingRun && state.pendingRun.toolId === tool.id && state.pendingRun.methodId === method.id);
@@ -170,6 +173,25 @@ export async function mount(root, hydra) {
       </div>`;
   }
 
+  function toolBriefHtml(tool) {
+    const pros = Array.isArray(tool.pros) ? tool.pros : [];
+    const stats = Array.isArray(tool.stats) ? tool.stats : [];
+    if (!pros.length && !stats.length) return "";
+    const prosHtml = pros.length
+      ? `<div class="inst-brief-block">
+          <h4 class="inst-brief-title">Pros</h4>
+          <ul class="inst-pros" aria-label="Pros of ${escapeHtml(tool.name)}">${pros.map((pro) => `<li>${escapeHtml(pro)}</li>`).join("")}</ul>
+        </div>`
+      : "";
+    const statsHtml = stats.length
+      ? `<div class="inst-brief-block">
+          <h4 class="inst-brief-title">Key stats</h4>
+          <dl class="inst-stats" aria-label="Key stats for ${escapeHtml(tool.name)}">${stats.map((stat) => `<div class="inst-stat"><dt>${escapeHtml(stat.label)}</dt><dd>${escapeHtml(stat.value)}</dd></div>`).join("")}</dl>
+        </div>`
+      : "";
+    return `<div class="inst-brief">${prosHtml}${statsHtml}</div>`;
+  }
+
   function toolHtml(tool) {
     const installedBadge = tool.installed
       ? `<span class="badge badge-ok inst-status"><span class="pp-dot" aria-hidden="true"></span>Installed</span>`
@@ -197,6 +219,7 @@ export async function mount(root, hydra) {
             </div>
           </div>
         </header>
+        ${toolBriefHtml(tool)}
         <div class="inst-methods">
           ${tool.methods.map((method) => methodHtml(tool, method, primaryId)).join("")}
         </div>

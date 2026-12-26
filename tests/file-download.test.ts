@@ -148,6 +148,29 @@ describe("downloadFile", () => {
     expect(phases.has("verifying")).toBe(true);
   });
 
+  test("reports SHA-256 check progress up to the file size", async () => {
+    const checks: Array<{ done: number; total: number }> = [];
+    const result = await downloadFile(
+      baseOptions("ok", {
+        expectedSha256: payloadSha,
+        expectedSize: payload.length,
+        onProgress: (progress: DownloadProgress) => {
+          if (progress.phase !== "verifying") return;
+          expect(typeof progress.checkBytesDone).toBe("number");
+          expect(progress.checkBytesTotal).toBe(payload.length);
+          checks.push({ done: progress.checkBytesDone as number, total: progress.checkBytesTotal as number });
+        },
+      }),
+    );
+    expect(result.verified).toBe(true);
+    expect(checks.length).toBeGreaterThanOrEqual(2);
+    expect(checks[0]!.done).toBe(0);
+    expect(checks[checks.length - 1]!.done).toBe(payload.length);
+    for (let index = 1; index < checks.length; index++) {
+      expect(checks[index]!.done).toBeGreaterThanOrEqual(checks[index - 1]!.done);
+    }
+  });
+
   test("resumes an existing .part with a Range request", async () => {
     const file = target("range.gguf");
     const part = partPathFor(file);

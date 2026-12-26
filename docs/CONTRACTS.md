@@ -304,7 +304,7 @@ Inputs (`input[type=text|number|password|search]`, `select`, `textarea`) are sty
 ### Engine (`src/engine/`)
 
 - `limiter.ts`: `MB = 1_000_000`. `TokenBucket` (one per job; the rate is passed on every `take()` so config changes apply to the next chunk; burst = max(rate x 0.1 s, 64 KB)). `PriorityRateLimiter` (shared total budget; priority waiters are served before normal waiters, FIFO within a class; rate comes from a provider function that reads `getConfig().limits`; null = unlimited). Helpers: `jobRatePerSec(limits, priority)` (min of the job rate and the total rate), `totalRatePerSec(limits)`, `DownloadAbortedError`, `sleep(ms, signal)`.
-- `file.ts`: `downloadFile(options)` writes `<target>.part`, resumes with `Range`, falls back to a fresh write on HTTP 200, accepts a complete `.part` on HTTP 416, splits large network reads into consume pieces, verifies SHA-256 before renaming (a mismatch removes the part), retries network / 429 / 5xx twice with backoff, keeps the `.part` on abort. Exports `DownloadHttpError` (with `status`, `retryable`), `partPathFor`, `hashFile`.
+- `file.ts`: `downloadFile(options)` writes `<target>.part`, resumes with `Range`, falls back to a fresh write on HTTP 200, accepts a complete `.part` on HTTP 416, splits large network reads into consume pieces, verifies SHA-256 before renaming (a mismatch removes the part), retries network / 429 / 5xx twice with backoff, keeps the `.part` on abort. Exports `DownloadHttpError` (with `status`, `retryable`), `partPathFor`, `hashFile`. `hashFile(path, signal?, onProgress?)` reads the file once in 4 MB chunks and calls `onProgress(hashedBytes, totalBytes)` at most every 500 ms and once at the end; verification progress comes in `DownloadProgress.checkBytesDone` / `checkBytesTotal` (only during phase `verifying`).
 - `queue.ts`: `DownloadManager` manages jobs. One job = one file. Statuses: `queued | running | paused | done | error | cancelled`. Phase: `downloading | verifying | null`. Job shape:
 
   ```ts
@@ -314,6 +314,7 @@ Inputs (`input[type=text|number|password|search]`, `select`, `textarea`) are sty
     bytesDone: number; bytesTotal: number; speedBps: number;
     error: string | null; targetPath: string;
     sha256: string | null; verified: boolean | null; phase: JobPhase | null;
+    checkBytesDone: number; // bytes hashed so far while phase is "verifying" (0 otherwise)
     createdAt: string; updatedAt: string; finishedAt: string | null;
     meta?: { repo?: string; revision?: string; license?: string | null; gated?: boolean | string | null };
   }
@@ -346,7 +347,7 @@ Inputs (`input[type=text|number|password|search]`, `select`, `textarea`) are sty
 ### UI modules added in M1
 
 - `ui/models.js` mounts into `#models-root`: search form, GGUF toggle, collapsible token form, result cards, model detail with file checkboxes, selection toolbar, priority checkbox and Download button. Starting a download sets `location.hash = "#downloads"`.
-- `ui/downloads.js` mounts into `#downloads-root`: limits form (No limit switch, Total MB/s, Per-download MB/s, Priority MB/s, Parallel 1-10), queue summary, job cards with progress, live speed, badges and actions. It polls `GET /api/downloads` every 500 ms only while a job is queued/running and refreshes when the tab is shown. Saving the limits form sends only changed fields; editing Per-download alone lets the server apply the 2x priority rule.
+- `ui/downloads.js` mounts into `#downloads-root`: ongoing downloads list (`#dl-active-list`) above the limits form (No limit switch, Total MB/s, Per-download MB/s, Priority MB/s, Parallel 1-10). The list groups `running`, `queued`, `paused` and `error` jobs from `GET /api/downloads` by model repo, with an overall progress bar, saved/total size, percent, speed and time left per group. Each file row shows its own progress bar, size, percent, speed or phase (`verifying` shows "Checking file" with checked size, percent, check speed and time left), and Pause / Resume / Retry / Cancel or Remove actions. While a file is being checked, its bar shows how far the SHA-256 check has got. `totalSpeedBps` in the snapshot counts downloading jobs only. Group actions pause, resume, retry failed or cancel all jobs for that repo. Running Ollama pulls from `GET /api/ollama/pulls` show under "Ollama pulls" with **Stop waiting**. It refreshes when the tab is shown and polls every 1 s only while the tab is visible. Rows update in place instead of rebuilding the list, so scroll position and button focus stay while progress updates. Saving the limits form sends only changed fields; editing Per-download alone lets the server apply the 2x priority rule.
 - CSS for both modules is at the end of `ui/styles.css` under the "M1" header (`.hf-*` and `.dl-*` classes).
 
 ## 10. M2 additions: Ollama provider, pulls API and throttling tunnel
@@ -639,9 +640,12 @@ Version 0.2.0 renames the app to **HydraLLMStudio** (package `hydrallmstudio`, `
 | `HYDRA_ALLOWED_HOSTS` | request guard | Extra host names accepted in `Host` (and matching `Origin`), comma or space separated, no scheme or port. Default empty. |
 | `HYDRA_LLAMA_SERVER_BIN` | llama-server manager | Full path to `llama-server` or `llama`. Highest priority for binary lookup. |
 | `HYDRA_OLLAMA_LIBRARY_URL` | Ollama library browser | Base URL for the online Ollama library pages. Default `https://ollama.com`. Tests point it at a local mock. |
-| `HYDRA_UI_DIR` | static files | UI folder override. Otherwise `resolveUiRoot()` checks `<moduleDir>/ui`, `<moduleDir>/../ui`, `<exe dir>/ui`, then the source `ui/` folder. |
+| `HYDRA_UI_DIR` | static files | UI folder override. Otherwise `resolveUiRoot()` checks `<moduleDir>/ui` (inside the exe this is the embedded UI), `<moduleDir>/../ui`, `<exe dir>/ui`, then the source `ui/` folder. |
+| `HYDRA_NO_WINDOW` | server | Set to `1` to skip opening the app window on startup (tests, headless use). Docker never opens a window. A second start with this set only prints the running URL and exits. |
 
 `isPackagedExecutable()` returns true when the running file is named `HydraLLMStudio.exe` or `hydrallmstudio`; only then does `getDataDir()` use `userDataDir()`. Source runs, tests and Docker keep their existing defaults.
+
+Single instance (`src/server.ts`, `src/window.ts`): when HydraLLMStudio already runs on the target port, a new start opens (or reopens) the app window at the running server URL and exits 0. It does not start a second server or fail with a port error. If the new start runs with `HYDRA_NO_WINDOW=1` or in Docker, it only prints the running URL and exits without opening a window. A port held by another program still fails normally. In a normally launched instance, closing the app window still shuts it down (`onWindowClosed`), but an early exit of the browser launcher no longer triggers shutdown by mistake.
 
 ### 9.2 Request guard (`src/core/request-guard.ts`)
 
@@ -734,7 +738,7 @@ Version 0.2.0 renames the app to **HydraLLMStudio** (package `hydrallmstudio`, `
 
 - `model-meta.ts`: `MODEL_FEATURES`, `deriveModelFeatures`, `estimateParamsB`, `estimateModelSizeBytes`, `modelPageUrl`. Hugging Face and ModelScope search/info results gain `url`, `pageUrl`, `features`, `paramsB`, `estimatedSizeBytes`; Hugging Face info adds `contextLength`; Ollama library models gain `pageUrl` and `features`. All fields are additive to the existing shapes.
 - `GET /api/models/machine` -> `{ usableMemoryGB, memorySource, memoryLabel, ramGB, freeDiskGB, diskTotalGB, overridesApplied }` from `probeSystem()` and `usableMemory()`. It drives the **Fits this PC** filter (on by default) in `ui/models.js`.
-- `ui/models.js`: source tabs for Hugging Face, ModelScope and Ollama library; card grid with clickable title and **Open page ↗** links, a Features section, feature chips, GGUF-only filter, Fits this PC filter, sorting, **Download** on cards with per-card progress and pause/resume/cancel from `/api/downloads`, and inline Ollama library sizes with pulls from `/api/ollama/pulls`. Starting a download no longer redirects to `#downloads`. `ui/suggestions.js` shows progress on its cards too. CSS: `ui/styles-models.css`.
+- `ui/models.js`: source tabs for Hugging Face, ModelScope and Ollama library; card grid with clickable title and **Open page ↗** links, a Features section, feature chips, GGUF-only filter, Fits this PC filter, Uncensored only filter (client-side match of uncensored/abliterated words in name, tags and description), sorting, **Download** on cards with per-card progress and pause/resume/cancel from `/api/downloads`, and inline Ollama library sizes with pulls from `/api/ollama/pulls`. Starting a download no longer redirects to `#downloads`. `ui/suggestions.js` shows progress on its cards too. CSS: `ui/styles-models.css`.
 
 ### Library (`src/library/detect.ts`, `src/routes/library.ts`, `ui/library.js`)
 
@@ -742,6 +746,6 @@ Version 0.2.0 renames the app to **HydraLLMStudio** (package `hydrallmstudio`, `
 - `src/harness/scan.ts` now also includes symlinked GGUF files (for example Hugging Face cache snapshots linked to blobs), while symlinked folders are still skipped.
 - `ui/library.js`: tabs **Local models**, **Ollama**, **Hugging Face**, **llama.cpp**, **ModelScope**, **Ollama library** with counts; card grids for GGUF files and Ollama models; **Detect default locations** panel with **Use this folder** for GGUF locations (saved through `PUT /api/folders/:provider`); capability/installed filters and sort for Ollama library; **View tags / Hide tags** expands tag cards inside the selected Ollama library card (`grid-column: 1 / -1`) at the same scroll position; pulls start from tag cards with progress on the model card. Opening the Ollama library tab (including the first time, and the Ollama tab on `onShow`) always calls `loadPulls()`, so pulls started from Models show progress in Library. CSS: `ui/styles-library.css`.
 
-### Downloads settings (`ui/downloads.js`, `ui/styles-downloads.css`)
+### Downloads panel (`ui/downloads.js`, `ui/styles-downloads.css`)
 
-- `#panel-downloads` holds only the bandwidth and parallelism form (`#dl-limits-form`) and help cards with links to Models, Library and Online. It has no model pull form, installed model list or queue; `ui/ollama.js` and `#ollama-root` were removed. Progress for downloads and pulls shows on the model cards that started them.
+- `#panel-downloads` holds the ongoing downloads list (`#dl-active-card`: grouped job rows with progress bars, live speed, time left and pause/resume/retry/cancel controls), the bandwidth and parallelism form (`#dl-limits-form`) and help cards with links to Models, Library and Online. The list updates rows in place on each poll, so it keeps scroll position and button focus and does not jump to the top. It has no model download box or installed model list; `ui/ollama.js` and `#ollama-root` were removed. The same progress also shows on the model cards that started each download or pull.

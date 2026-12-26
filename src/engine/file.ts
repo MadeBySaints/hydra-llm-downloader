@@ -9,6 +9,10 @@ export interface DownloadProgress {
   bytesDone: number;
   bytesTotal: number;
   phase: DownloadPhase;
+  /** Bytes already hashed during phase "verifying" (0..checkBytesTotal). */
+  checkBytesDone?: number;
+  /** Total bytes to hash during phase "verifying". */
+  checkBytesTotal?: number;
 }
 
 export class DownloadHttpError extends Error {
@@ -66,11 +70,37 @@ export function partPathFor(targetPath: string): string {
   return `${targetPath}.part`;
 }
 
-/** Stream a file through SHA-256 (hex, lowercase). */
-export function hashFile(path: string, signal?: AbortSignal): Promise<string> {
+const HASH_CHUNK_BYTES = 4 * 1024 * 1024;
+const HASH_PROGRESS_INTERVAL_MS = 500;
+
+/**
+ * Stream a file through SHA-256 (hex, lowercase).
+ * `onProgress(doneBytes, totalBytes)` is called at most every 500 ms and once
+ * more when the check finishes. The check reads the file once and never
+ * changes it, so reporting progress does not interrupt or slow the result.
+ */
+export function hashFile(
+  path: string,
+  signal?: AbortSignal,
+  onProgress?: (doneBytes: number, totalBytes: number) => void,
+): Promise<string> {
   return new Promise((resolve, reject) => {
     const hash = createHash("sha256");
-    const stream = createReadStream(path);
+    const total = Math.max(0, fileSize(path));
+    let done = 0;
+    let lastReport = 0;
+    const report = (force: boolean) => {
+      if (!onProgress) return;
+      const now = Date.now();
+      if (!force && now - lastReport < HASH_PROGRESS_INTERVAL_MS) return;
+      lastReport = now;
+      try {
+        onProgress(done, total || done);
+      } catch {
+        // A progress listener must never stop the check.
+      }
+    };
+    const stream = createReadStream(path, { highWaterMark: HASH_CHUNK_BYTES });
     const onAbort = () => {
       stream.destroy();
       reject(new DownloadAbortedError());
@@ -81,13 +111,18 @@ export function hashFile(path: string, signal?: AbortSignal): Promise<string> {
       return;
     }
     signal?.addEventListener("abort", onAbort, { once: true });
-    stream.on("data", (chunk) => hash.update(chunk));
+    stream.on("data", (chunk) => {
+      hash.update(chunk);
+      done += chunk.length;
+      report(false);
+    });
     stream.on("error", (error) => {
       signal?.removeEventListener("abort", onAbort);
       reject(error);
     });
     stream.on("end", () => {
       signal?.removeEventListener("abort", onAbort);
+      report(true);
       resolve(hash.digest("hex"));
     });
   });
@@ -171,7 +206,22 @@ export async function downloadFile(options: DownloadFileOptions): Promise<Downlo
     if (expectedSize !== null && existingFinal !== expectedSize) {
       complete = false;
     } else if (expectedSha) {
-      const actual = await hashFile(targetPath, signal);
+      emit({
+        bytesDone: existingFinal,
+        bytesTotal: existingFinal,
+        phase: "verifying",
+        checkBytesDone: 0,
+        checkBytesTotal: existingFinal,
+      });
+      const actual = await hashFile(targetPath, signal, (checked) => {
+        emit({
+          bytesDone: existingFinal,
+          bytesTotal: existingFinal,
+          phase: "verifying",
+          checkBytesDone: checked,
+          checkBytesTotal: existingFinal,
+        });
+      });
       if (actual === expectedSha) verified = true;
       else complete = false;
     }
@@ -332,8 +382,16 @@ export async function downloadFile(options: DownloadFileOptions): Promise<Downlo
     let verified: boolean | null = null;
     let actualSha: string | null = null;
     if (expectedSha) {
-      emit({ bytesDone: partSize, bytesTotal: partSize, phase: "verifying" });
-      actualSha = await hashFile(partPath, signal);
+      emit({ bytesDone: partSize, bytesTotal: partSize, phase: "verifying", checkBytesDone: 0, checkBytesTotal: partSize });
+      actualSha = await hashFile(partPath, signal, (checked) => {
+        emit({
+          bytesDone: partSize,
+          bytesTotal: partSize,
+          phase: "verifying",
+          checkBytesDone: checked,
+          checkBytesTotal: partSize,
+        });
+      });
       if (actualSha !== expectedSha) {
         rmSync(partPath, { force: true });
         throw new DownloadHttpError(

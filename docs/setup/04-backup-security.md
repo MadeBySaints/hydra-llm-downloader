@@ -167,7 +167,8 @@ Set environment variables in the shell that starts the app, or in `.env` for Doc
 | `HYDRA_LLAMA_SERVER_BIN` | empty | App | Full path to a `llama-server` or `llama` binary. Takes priority over the saved path, `PATH` and known folders. |
 | `HYDRA_OLLAMA_URL` | `http://127.0.0.1:11434` (`http://ollama:11434` in Compose) | App | Address of your Ollama server. From Docker to a host Ollama use `http://host.docker.internal:11434` and start Ollama with `OLLAMA_HOST=0.0.0.0:11434`. |
 | `HYDRA_OLLAMA_LIBRARY_URL` | `https://ollama.com` | App | Base address for the online Ollama library pages. Change only for tests or a local mirror. |
-| `HYDRA_UI_DIR` | empty | App / exe | Folder that holds the UI files. By default the app looks beside the executable or module. Set it only if you move the `ui` folder. |
+| `HYDRA_UI_DIR` | empty | App / exe | Optional folder with custom UI files. Empty uses the UI embedded in the exe (or `ui/` from source). |
+| `HYDRA_NO_WINDOW` | empty | App / exe | Set to `1` to not open the app window. Open the URL in a browser yourself. Docker never opens a window. A second start with this set only prints the running URL and exits. |
 | `HYDRA_MOUNTS` | Compose sets `/data=<HYDRA_DATA_DIR>` | App | Maps container paths to real host paths for display and host commands. Pairs `containerPath=hostPath`, separated by `;`. |
 | `HYDRA_HOST_OS` | empty | App | Optional host OS name shown in the System tab and used in host commands, for example `Windows 11`. |
 | `HYDRA_HF_LOOKUPS_PER_MIN` | `30` | App | Hugging Face model lookup limit per minute. Extra lookups wait in a queue and can get HTTP 429. |
@@ -199,7 +200,7 @@ Use this table to find and fix common problems.
 
 | Problem | What to check and do |
 |---|---|
-| **Port 18765 is already in use** | Close another copy of HydraLLMStudio. Or start with another port: `PORT=18766` for the exe or source, or `HYDRA_PORT=18766` in `.env` for Compose. Open `http://127.0.0.1:18766`. |
+| **Port 18765 is already in use** | If HydraLLMStudio already runs on the port, start HydraLLMStudio again to reopen its app window. If the second start has `HYDRA_NO_WINDOW=1` set, it only prints the running URL; open that URL in a browser. If another program holds the port, start with another port: `PORT=18766` for the exe or source, or `HYDRA_PORT=18766` in `.env` for Compose. Open `http://127.0.0.1:18766`. |
 | **Ollama is not reachable** | Start Ollama (`ollama serve` or the desktop app). Test `http://127.0.0.1:11434/api/tags`. Set `HYDRA_OLLAMA_URL` if Ollama is elsewhere. In Docker, use `--profile ollama` or set `HYDRA_OLLAMA_URL=http://host.docker.internal:11434` and start host Ollama with `OLLAMA_HOST=0.0.0.0:11434`. |
 | **No models in the Chat picker** | Ollama needs a chat model; embedding-only models are hidden. Pull one in Library or Models. For the llama.cpp group, start a server with a model loaded, or press **Start llama-server** with a GGUF model from Library. Then press **Refresh models**. |
 | **Start llama-server says the binary was not found** | Install llama.cpp (Install tab or official builds). Enter the full path under Chat → Server → llama-server binary path, or set `HYDRA_LLAMA_SERVER_BIN`. The app looks for `llama-server`, then `llama`, in `PATH`, then in known folders. On Windows: `%LOCALAPPDATA%\Microsoft\WinGet\Links`, `~/.local/bin` and `~/.llama-app`. On macOS and Linux: `~/.local/bin`, `~/.llama-app`, `/usr/local/bin`, `/opt/homebrew/bin` and `/usr/bin`. |
@@ -219,7 +220,7 @@ Use this table to find and fix common problems.
 | **Windows SmartScreen warning** | The installer and exe are not code-signed. If you downloaded them from a source you trust, press **More info**, then **Run anyway**. If you are not sure, build from source or check the file hash with the publisher. |
 | **Where do I see logs?** | Server messages and security warnings print in the console that started the app. llama-server output shows in the Chat panel. Install output shows in the Install tab. For Docker use `docker compose logs -f hydra`. For a bug report, include the version from `http://127.0.0.1:18765/api/health`. |
 | **Docker: files are marked temporary or vanish** | A container sees only mounted folders. Keep models inside `${HYDRA_DATA_DIR:-./hydrallmstudio-data}` or another mounted folder. Set `HYDRA_MOUNTS` so the UI shows real host paths. Do not use a folder that is not mounted. |
-| **App refuses to start after moving folders (exe)** | Keep the `ui` folder beside `HydraLLMStudio.exe`, or set `HYDRA_UI_DIR` to the folder that holds `index.html`. |
+| **App window does not open (exe)** | Install Microsoft Edge or Google Chrome, or let the app fall back to your default browser. Set `HYDRA_NO_WINDOW=1` to open in a browser yourself. If you start a second copy with `HYDRA_NO_WINDOW=1`, it only prints the running URL; open that URL in a browser. If you set `HYDRA_UI_DIR`, make sure the folder holds `index.html`. |
 
 ## 4.5 Check it works
 

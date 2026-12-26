@@ -16,11 +16,11 @@ bun run typecheck
 ## Build the exe and Windows installer
 
 ```bash
-bun run build:exe        # dist/HydraLLMStudio.exe + dist/ui
+bun run build:exe        # single-file dist/HydraLLMStudio.exe (UI embedded)
 bun run build:installer  # exe + Windows setup (needs Inno Setup 6: winget install JRSoftware.InnoSetup)
 ```
 
-Without Inno Setup, `scripts/build-installer.ps1` writes a portable zip in `dist/installer/`. The exe needs `ui/` beside it. Tests and local builds do not call the internet: mocks and temp folders only.
+Without Inno Setup, `scripts/build-installer.ps1` writes a portable zip in `dist/installer/`. The UI is embedded in the exe, so it runs as one file. Tests and local builds do not call the internet: mocks and temp folders only.
 
 ## Docker
 
