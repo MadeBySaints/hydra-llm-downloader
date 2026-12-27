@@ -50,7 +50,9 @@ const inDocker = /^(1|true)$/i.test((process.env.HYDRA_IN_DOCKER ?? "").trim());
 // server and exits cleanly. No shutdown hook is attached to this short-lived process.
 function attachToRunningInstance(): never {
   if (isLoopbackBind && !noWindow && !inDocker) {
-    const handle = openAppWindow(baseUrl, joinPosix(getDataDir(), "window-profile"));
+    // This process exits right after opening the window, so the window process
+    // must be detached to stay alive.
+    const handle = openAppWindow(baseUrl, joinPosix(getDataDir(), "window-profile"), { detach: true });
     if (handle.kind === "window") {
       console.log(`${APP_TITLE} is already running. Opened the app window.`);
     } else if (handle.kind === "browser") {

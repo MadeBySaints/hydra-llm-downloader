@@ -65,6 +65,9 @@ export function shouldNotifyWindowClosed(
 export interface AppWindowOptions {
   /** Called when the app window closes, so the server can stop with it. */
   onWindowClosed?: () => void;
+  /** Start the window process detached so it outlives a short-lived caller
+   * (used when a second launch hands the window to an already running server). */
+  detach?: boolean;
   /** Minimum launcher lifetime before an exit counts as the window closing. */
   minLifetimeMs?: number;
   platform?: NodeJS.Platform;
@@ -116,7 +119,7 @@ export function openAppWindow(url: string, profileDir: string, options: AppWindo
           "--no-default-browser-check",
           "--window-size=1400,920",
         ],
-        { stdin: "ignore", stdout: "ignore", stderr: "ignore" },
+        { stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: options.detach ?? false },
       );
       if (child.pid) {
         child.exited.then(() => {
