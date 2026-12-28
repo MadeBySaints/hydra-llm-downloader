@@ -335,18 +335,62 @@ function formatDuration(ms: number): string {
   return `${Number.isInteger(minutes) ? minutes : minutes.toFixed(1)} min`;
 }
 
+/** Decode XML entities and PowerShell _xHHHH_ escapes used in CLIXML text. */
+function decodeClixmlText(text: string): string {
+  return text
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(parseInt(dec, 10)))
+    .replace(/&amp;/g, "&")
+    .replace(/_x([0-9a-fA-F]{4})_/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+}
+
+/**
+ * Split helper stderr into useful non-empty lines. Plain text is split as is.
+ * When Windows PowerShell writes its serialized error stream to a redirected
+ * stderr ("#< CLIXML" plus XML), the framing is dropped and the error text is
+ * decoded; a force-killed helper sends only the CLIXML header, which yields
+ * no lines at all.
+ */
+function trayStderrLines(stderr: string): string[] {
+  const text = stderr.replace(/\r\n?/g, "\n");
+  const isClixml = text.includes("#< CLIXML") || /<Objs\b/.test(text) || text.includes('<S S="Error">');
+  if (!isClixml) {
+    return text
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
+  }
+  const decoded: string[] = [];
+  const payload = /<S S="Error">([\s\S]*?)<\/S>/g;
+  let match: RegExpExecArray | null;
+  while ((match = payload.exec(text)) !== null) decoded.push(decodeClixmlText(match[1]));
+  const remainder = decodeClixmlText(
+    text
+      .replace(/#< CLIXML/g, "\n")
+      .replace(/<S S="Error">[\s\S]*?<\/S>/g, "\n")
+      .replace(/<[^>]*>/g, "\n"),
+  );
+  return [...decoded, remainder]
+    .join("\n")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+}
+
 /**
  * Short human-readable reason for a tray helper exit: exit code, uptime, and
- * the last non-empty stderr line (capped) when the helper wrote one.
+ * the last non-empty stderr line (capped) when the helper wrote one. PowerShell
+ * CLIXML stderr framing is ignored and its error text decoded.
  */
 export function formatTrayExitReason(info: TrayExitInfo): string {
   let base = info.code === null ? "unknown exit code" : `exit code ${info.code}`;
   if (info.signal) base += `, signal ${info.signal}`;
   if (info.uptimeMs !== undefined) base += ` after ${formatDuration(info.uptimeMs)}`;
-  const lines = (info.stderr ?? "")
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
+  const lines = trayStderrLines(info.stderr ?? "");
   let detail = lines.length > 0 ? lines[lines.length - 1] : "";
   if (detail.length > TRAY_REASON_MAX_CHARS) detail = `...${detail.slice(detail.length - TRAY_REASON_MAX_CHARS)}`;
   if (detail) return `${base}: ${detail}`;

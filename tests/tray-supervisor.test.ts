@@ -120,6 +120,33 @@ describe("tray exit reasons", () => {
     );
   });
 
+  test("ignores PowerShell CLIXML framing when the helper is force-killed", () => {
+    expect(formatTrayExitReason({ code: 255, stderr: "#< CLIXML\r\n", uptimeMs: 27200 })).toBe(
+      "exit code 255 after 27.2 s, no error output (likely terminated)",
+    );
+    expect(formatTrayExitReason({ code: 0, stderr: "#< CLIXML\r\n" })).toBe(
+      "exit code 0, no error output (helper stopped)",
+    );
+    // CLIXML frame without error text (for example a truncated tail) is not a reason.
+    expect(
+      formatTrayExitReason({ code: 255, stderr: '#< CLIXML\r\n<Objs Version="1.1.0.1" xmlns="http://schemas.microsoft.com/powershell/2004/04"></Objs>\r\n' }),
+    ).toBe("exit code 255, no error output (likely terminated)");
+  });
+
+  test("decodes CLIXML error payloads into the exit reason", () => {
+    const stderr =
+      '#< CLIXML\r\n<Objs Version="1.1.0.1" xmlns="http://schemas.microsoft.com/powershell/2004/04"><S S="Error">The pipeline has been stopped._x000D__x000A_</S></Objs>\r\n';
+    expect(formatTrayExitReason({ code: 255, stderr, uptimeMs: 27200 })).toBe(
+      "exit code 255 after 27.2 s: The pipeline has been stopped.",
+    );
+    expect(
+      formatTrayExitReason({
+        code: 1,
+        stderr: '#< CLIXML\r\n<Objs><S S="Error">&lt;tag&gt; &amp; things_x0009_ok</S></Objs>',
+      }),
+    ).toBe("exit code 1: <tag> & things\tok");
+  });
+
   test("keeps only the last non-empty stderr line and caps oversized text", () => {
     expect(formatTrayExitReason({ code: 1, stderr: "first line\r\n  second line  \n\nthird line\n" })).toBe(
       "exit code 1: third line",
