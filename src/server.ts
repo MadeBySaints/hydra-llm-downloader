@@ -4,6 +4,7 @@ import { APP_TITLE, VERSION } from "./core/version.ts";
 import { shutdownManagedLlamaServer } from "./engine/llama-server.ts";
 import { getDownloadManager } from "./engine/queue.ts";
 import { startTunnelFromEnv } from "./engine/tunnel.ts";
+import { closeAppWindows, isAppWindowRunning, setDesktopActions, startTray, type DesktopWindowResult, type TrayHandle } from "./tray.ts";
 import { openAppWindow, probeExistingInstance, type AppWindowHandle } from "./window.ts";
 
 function parsePort(raw: string | undefined): number {
@@ -104,7 +105,12 @@ if (tunnel) {
 }
 
 let appWindow: AppWindowHandle | null = null;
+let tray: TrayHandle | null = null;
 let shuttingDown = false;
+
+function windowProfileDir(): string {
+  return joinPosix(getDataDir(), "window-profile");
+}
 
 function shutdown(): void {
   if (shuttingDown) return;
@@ -114,6 +120,19 @@ function shutdown(): void {
   } catch {
     // ignore
   }
+  try {
+    // A full quit closes the app window too, even after an Edge handoff.
+    closeAppWindows(windowProfileDir());
+  } catch {
+    // ignore
+  }
+  try {
+    tray?.close();
+  } catch {
+    // ignore
+  }
+  tray = null;
+  setDesktopActions(null);
   try {
     shutdownManagedLlamaServer();
   } catch {
@@ -137,14 +156,50 @@ function shutdown(): void {
   process.exit(0);
 }
 
+/** Open the app window. */
+function openMainWindow(): DesktopWindowResult {
+  const handle = openAppWindow(baseUrl, windowProfileDir(), { onWindowClosed: handleWindowClosed });
+  appWindow = handle.kind === "none" ? null : handle;
+  return { opened: handle.kind !== "none", kind: handle.kind, browser: handle.browser };
+}
+
+/** The app window closed. Keep running in the tray when one is shown. */
+function handleWindowClosed(): void {
+  appWindow = null;
+  if (!tray) {
+    shutdown();
+    return;
+  }
+  console.log(`The app window closed. ${APP_TITLE} is still running in the system tray. Use the tray menu to open the window or to quit.`);
+}
+
 if (isLoopbackBind && !noWindow && !inDocker) {
-  appWindow = openAppWindow(baseUrl, joinPosix(getDataDir(), "window-profile"), { onWindowClosed: shutdown });
-  if (appWindow.kind === "window") {
-    console.log(`${APP_TITLE} opened in its own window (${appWindow.browser}). Close the window to quit.`);
-  } else if (appWindow.kind === "browser") {
+  // Windows gets a tray icon, so closing the window keeps downloads running.
+  // Elsewhere (or if the tray helper does not start), closing the window quits.
+  tray = startTray({ url: baseUrl, exePath: process.execPath });
+  const opened = openMainWindow();
+  if (opened.kind === "window") {
+    const closeHint = tray ? "Close the window to keep it running in the system tray." : "Close the window to quit.";
+    console.log(`${APP_TITLE} opened in its own window (${opened.browser}). ${closeHint}`);
+  } else if (opened.kind === "browser") {
     console.log(`${APP_TITLE} opened in your default browser: ${baseUrl}`);
   } else {
     console.log(`Open ${baseUrl} in a browser to use ${APP_TITLE}.`);
+  }
+  if (tray) {
+    console.log("System tray icon is active. Use the tray menu to open Hydra LLM Studio or to quit fully.");
+    setDesktopActions({
+      openWindow: async () => {
+        // The launcher process can exit early after handing the window to an
+        // existing Edge process, so ask Windows whether the app profile is in use.
+        if (await isAppWindowRunning(windowProfileDir())) return { opened: false, kind: "already-open" };
+        return openMainWindow();
+      },
+      // Give the HTTP reply a moment to leave before stopping the server.
+      quit: () => {
+        setTimeout(() => shutdown(), 250);
+      },
+    });
   }
 }
 

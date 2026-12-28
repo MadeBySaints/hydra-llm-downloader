@@ -43,12 +43,13 @@ A console window opens when the app starts, and the app opens in its own window.
 
 ```text
 Hydra LLM Studio v0.2.0 listening on http://127.0.0.1:18765
-Hydra LLM Studio opened in its own window (Microsoft Edge). Close the window to quit.
+Hydra LLM Studio opened in its own window (Microsoft Edge). Close the window to keep it running in the system tray.
+System tray icon is active. Use the tray menu to open Hydra LLM Studio or to quit fully.
 ```
 
-Keep the console window open while you use the app. Close the app window or press `Ctrl+C` to stop the app. The app window uses Microsoft Edge or Google Chrome in app mode, with no browser tabs or address bar. If neither browser is found, it opens in your default browser. Set `HYDRA_NO_WINDOW=1` to skip the window and use a browser yourself.
+Keep the console window open while you use the app. On Windows, Hydra LLM Studio adds a system tray icon. Close the app window to keep the app running in the tray, and downloads continue. Click the tray icon to open the window again, or choose **Quit Hydra LLM Studio** in the tray menu to stop the app fully. You can also press `Ctrl+C` in the console to stop it. On other systems, closing the app window stops the app. The app window uses Microsoft Edge or Google Chrome in app mode, with no browser tabs or address bar. If neither browser is found, it opens in your default browser. Set `HYDRA_NO_WINDOW=1` to skip the window and the tray icon, and use a browser yourself.
 
-If Hydra LLM Studio is already running, start it again from the Start Menu or Desktop shortcut to open (or reopen) its app window at the running address. The second start exits and does not start a second copy. If the second start runs with `HYDRA_NO_WINDOW=1` or in Docker, it only prints the running URL and exits without opening a window. An early exit of the browser launcher does not stop the server by mistake. Closing the app window of a normally started app quits it.
+If Hydra LLM Studio is already running, start it again from the Start Menu or Desktop shortcut to open (or reopen) its app window at the running address. The second start exits and does not start a second copy. If the second start runs with `HYDRA_NO_WINDOW=1` or in Docker, it only prints the running URL and exits without opening a window. An early exit of the browser launcher does not stop the server by mistake. On Windows, closing the app window of a normally started app keeps it running in the system tray. On other systems, closing the app window quits it.
 
 **Uninstall:** open **Settings → Apps → Installed apps**, select **Hydra LLM Studio** and press **Uninstall**. You can also run `unins000.exe` in the install folder. The uninstaller removes the app files and shortcuts. It does not remove your data folder in `%LOCALAPPDATA%\HydraLLMStudio`. Back up your data first if you plan to delete the app completely. See [4. Backup, security and troubleshooting](04-backup-security.md).
 

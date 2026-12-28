@@ -2,6 +2,7 @@ import type { Route } from "./base.ts";
 import { backupRoutes } from "./backups.ts";
 import { chatRoutes } from "./chat.ts";
 import { configRoutes } from "./config.ts";
+import { desktopRoutes } from "./desktop.ts";
 import { downloadRoutes } from "./downloads.ts";
 import { folderRoutes } from "./folders.ts";
 import { harnessRoutes } from "./harness.ts";
@@ -24,6 +25,7 @@ import { systemRoutes } from "./system.ts";
 export const routes: Route[] = [
   ...healthRoutes,
   ...configRoutes,
+  ...desktopRoutes,
   ...systemRoutes,
   ...folderRoutes,
   ...huggingFaceRoutes,
