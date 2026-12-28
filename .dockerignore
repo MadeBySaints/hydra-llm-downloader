@@ -1,9 +1,12 @@
-# version control and agents
+# version control and tooling
 .git
 .gitignore
 .gitattributes
 .worktrees
 .github
+
+# private internal notes
+internal
 
 # local data and secrets
 hydra-data
@@ -19,7 +22,6 @@ hydrallmstudio-data-*
 # docs and tests are not needed in the image
 docs
 tests
-PLAN.md
 README.md
 SECURITY.md
 CONTRIBUTING.md

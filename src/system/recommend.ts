@@ -5,7 +5,7 @@ import type { SystemInfo } from "./probe.ts";
  * Hugging Face (repo, file names and sizes checked against the Hugging Face
  * API) and scores each one against the machine's usable memory and free disk.
  *
- * Fit rule (PLAN.md): needed memory = file size x 1.1 (context cache and
+ * Fit rule: needed memory = file size x 1.1 (context cache and
  * overhead). Labels: Great <= 60%, Fits <= 90%, Tight <= 100%, Too large when
  * above 100% or when the disk does not have enough free space.
  */

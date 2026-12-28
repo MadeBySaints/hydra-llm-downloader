@@ -34,7 +34,7 @@ Version 0.2.0 adds `HYDRA_ALLOWED_HOSTS`, `HYDRA_LLAMA_SERVER_BIN`, `HYDRA_OLLAM
 - Every JSON response is `Cache-Control: no-store`; static UI files are `Cache-Control: no-cache`. Both send `X-Content-Type-Options: nosniff`.
 - Since 0.2.0, `src/app.ts` runs `checkRequest()` before routing. Non-loopback `Host` (unless in `HYDRA_ALLOWED_HOSTS`), mismatched or `null` `Origin`, and `Sec-Fetch-Site: cross-site` get 403; body requests without `Content-Type: application/json` get 415. See section 9.
 
-### Adding routes in M1-M4
+### Adding routes
 
 1. Create `src/routes/<feature>.ts`:
 
@@ -55,7 +55,7 @@ Version 0.2.0 adds `HYDRA_ALLOWED_HOSTS`, `HYDRA_LLAMA_SERVER_BIN`, `HYDRA_OLLAM
 
 3. Keep all feature logic in `src/<area>/` modules, not in the route file. Route handlers may be `async`.
 
-### M0 routes (stable)
+### Core routes (stable)
 
 `GET /api/health`
 
@@ -210,7 +210,7 @@ Rules to keep:
 - `applyOverrides(measured, overrides)`: pure. Enabled + (`gpuName` or `vramGB > 0`) replaces all GPUs with one manual GPU (name defaults to `"Manual GPU"`, backend defaults to `"cpu"`); `hostRamGB > 0` replaces RAM (source `"manual"`, `cgroupLimited: false`); `hostOS` replaces the host OS string. Returns a copy, never mutates input.
 - Pure parsers exported for tests: `parseCpuMax`, `parseCpuV1`, `parseMemoryMax`, `parseNvidiaSmi`, and since 0.2.0 `parseDfOutput`.
 - Since 0.2.0: `listDisks(dataDir?, platform?)` returns `VolumeInfo[]` (`path`, `label`, `freeGB`, `totalGB`, `usedGB`), `diskSpaceFor(path)` measures any folder, and `SystemInfo.disks` carries the list through `/api/system`.
-- M4 recommendation code should consume `SystemInfo`: usable memory = manual or measured GPU VRAM when a GPU is present (backend not `cpu`), else RAM. Fit rule (from PLAN.md): `size * 1.1` vs usable memory; Great <= 60%, Fits <= 90%, Tight <= 100%, Too large > 100% or free disk too small.
+- Model recommendation code should consume `SystemInfo`: usable memory = manual or measured GPU VRAM when a GPU is present (backend not `cpu`), else RAM. Fit rule: `size * 1.1` vs usable memory; Great <= 60%, Fits <= 90%, Tight <= 100%, Too large > 100% or free disk too small.
 
 ## 7. UI extension contract
 
@@ -222,12 +222,12 @@ Rules to keep:
 2. probes optional modules with `HEAD ./<name>.js` and, when the file exists, imports it and calls `mount(rootElement, window.Hydra)`;
 3. activates the tab from the URL hash (default `models`) and calls the registered `onShow` hook for that panel.
 
-| Optional module | Root element | Panel | Typical owner |
+| Optional module | Root element | Panel | Purpose |
 |---|---|---|---|
-| `ui/models.js` | `#models-root` | Models | M1 (search + download UI), later extended by M4 |
-| `ui/downloads.js` | `#downloads-root` | Downloads | M1 (queue, limits, priority controls) |
-| `ui/suggestions.js` | `#suggestions-root` | Models (above `#models-root`) | M4 |
-| `ui/harness.js` | `#harness-root` | Folders (below the folder cards) | M3 |
+| `ui/models.js` | `#models-root` | Models | Models browser (search, filters, download UI) |
+| `ui/downloads.js` | `#downloads-root` | Downloads | Download queue, limits and priority controls |
+| `ui/suggestions.js` | `#suggestions-root` | Models (above `#models-root`) | Model suggestions |
+| `ui/harness.js` | `#harness-root` | Folders (below the folder cards) | Harness visibility |
 
 Rules:
 
@@ -261,7 +261,7 @@ interface Hydra {
 
 - `api` throws `Error` with the server's `error` message on non-2xx responses, and a friendly message when the server cannot be reached. `body` objects are sent as JSON automatically.
 - Use `hydra.updateConfig` for limit changes so other panels (Downloads, System) stay in sync through `onConfigChange`.
-- Downloads UI (M1) owns the limits form; `system.js` owns `systemOverrides`.
+- The Downloads UI owns the limits form; `system.js` owns `systemOverrides`.
 
 ### Shared CSS (ui/styles.css)
 
@@ -290,16 +290,16 @@ Inputs (`input[type=text|number|password|search]`, `select`, `textarea`) are sty
 - Provider adapter inputs: folder from `getConfig().folders[provider]`, optional token from `getConfig().providerOptions`, target must pass `describeFolder(...).persistent` check (warn or refuse when temporary in Docker).
 - A download must write to `<final>.part`, resume with `Range`, and verify SHA-256 when the provider gives a digest. Do not overwrite an existing complete file unless the user asks.
 
-## 8. Docker/dev conventions for agents
+## 8. Docker and development conventions
 
-- One compose project per agent: `HYDRA_PORT=1808X HYDRA_DATA_DIR=./hydrallmstudio-data-test docker compose -p hydra-mX up -d --build`, then `docker compose -p hydra-mX down` when done. Never use the default `18765` port for tests.
+- One compose project per test run: `HYDRA_PORT=1808X HYDRA_DATA_DIR=./hydrallmstudio-data-test docker compose -p hydra-test up -d --build`, then `docker compose -p hydra-test down` when done. Never use the default `18765` port for tests.
 - Docker image build runs `bun run typecheck`; keep it green. The app runs as non-root `bun`; `/data` and `/tmp` are the only writable places. `HOME=/tmp`.
 - The compose service has `read_only: true`. Do not write inside `/app` at runtime. Anything you persist belongs under `getDataDir()`.
-- When M2 adds the Ollama service profile, give it a shared volume on `/data/ollama`, `OLLAMA_MODELS=/data/ollama`, and (for throttled pulls) `HTTPS_PROXY=http://hydra:8888` pointing at the app's tunnel. Do not publish Ollama's port beyond `127.0.0.1`.
+- The Ollama service profile (`--profile ollama`) uses a shared volume on `/data/ollama`, `OLLAMA_MODELS=/data/ollama`, and (for throttled pulls) `HTTPS_PROXY=http://hydra:8888` pointing at the app's tunnel. Do not publish Ollama's port beyond `127.0.0.1`.
 - Tests: `bun test` must stay fast and offline. Use temp dirs via `HYDRA_DATA_DIR` and `Bun.serve({ port: 0 })`. Reset module state with `resetConfigCache()` where needed.
-- Commit messages: conventional commits (`feat(m1): ...`). Keep `bun.lock` in sync with `package.json`.
+- Commit messages: conventional commits (for example `feat(downloads): ...`). Keep `bun.lock` in sync with `package.json`.
 
-## 9. M1 additions: download engine, downloads API, Hugging Face
+## 9. Download engine, downloads API, Hugging Face
 
 ### Engine (`src/engine/`)
 
@@ -324,7 +324,7 @@ Inputs (`input[type=text|number|password|search]`, `select`, `textarea`) are sty
   - State is saved atomically to `<DATA_DIR>/downloads.json` (debounced). On restart `running` jobs become `paused` (keeps the `.part`); `queued` jobs start again.
   - Methods: `enqueue(spec)`, `snapshot()` -> `{ jobs, activeCount, totalSpeedBps, counts, limits, maxParallel }`, `setPriority(id, priority)` (queued/running only), `action(id, "pause" | "resume" | "retry")`, `removeOrCancel(id)`, `clearFinished()`, `shutdown()`. Errors: `JobActionError` with `status` 404 / 409 / 400.
   - `getDownloadManager()` returns the API singleton; `resetDownloadManagerForTests()` resets it.
-- `sidecar.ts`: when a job with `meta.repo` completes, `<model folder>/hydra-model.json` is created or updated: `{ provider, repo, revision, model, license, gated, files: [{ path, size, sha256, verified }], completedAt, updatedAt }`. `path` is repo-relative. M3 should read this file (and/or scan for `*.gguf`) to list downloaded models. Completed files are never deleted by the manager; cancelling deletes only the `.part`.
+- `sidecar.ts`: when a job with `meta.repo` completes, `<model folder>/hydra-model.json` is created or updated: `{ provider, repo, revision, model, license, gated, files: [{ path, size, sha256, verified }], completedAt, updatedAt }`. `path` is repo-relative. The model scanners read this file (and scan for `*.gguf`) to list downloaded models. Completed files are never deleted by the manager; cancelling deletes only the `.part`.
 - Hugging Face destination: `<config.folders.huggingface>/<repo>/<repo file path>`, for example `/data/huggingface/org/name/sub/model-Q4_K_M.gguf`. Changed through `PUT /api/folders/huggingface`.
 
 ### Downloads API
@@ -341,16 +341,16 @@ Inputs (`input[type=text|number|password|search]`, `select`, `textarea`) are sty
 - `POST /api/huggingface/downloads` body `{ repo, revision?, files: string[], priority?: boolean }` -> `{ jobs, warnings }`. The server fetches model info itself (sizes and SHA-256), validates each file path against the repo, never trusts client URLs, and returns the existing job with a warning when the same target is already queued/running/paused. 400 for bad repo / file / body; 401 / 404 for gated or missing models.
 - Token routes: `GET /api/providers/huggingface/token` -> `{ configured, masked }` (for example `hf_…abcd`); `PUT /api/providers/huggingface/token` body `{ token }` -> same shape; `DELETE /api/providers/huggingface/token` -> `{ configured: false, masked: null }`. The token is stored in `config.json` under `providerOptions.huggingface.token` (helpers `setProviderOption` / `removeProviderOption` in `src/core/config.ts`). `GET /api/config` and `PATCH /api/config` redact secret-looking option keys to `"set"` (`publicConfig` in `src/routes/config.ts`), so the raw token never returns to a client. Never log it.
 - Provider (`src/providers/huggingface.ts`): official base `https://huggingface.co`. `HYDRA_HF_BASE_URL` overrides it for tests and dev only (the test suite points it at a local mock). Exports: `searchModels`, `getModelInfo`, `validateRepo`, `validateRevision`, `sanitizeRepoFilePath`, `modelDirectory`, `targetPathForFile`, `buildResolveUrl`, `parseQuant`, `isGguf`, `isMmproj`, `parseModelInfo`, `mergeTreeIntoInfo`, `parseSearchResults`, `getHfToken`, `maskToken`, `buildAuthHeaders`, `headersForJob`, `HuggingFaceError` (with `status`), `hfBaseUrl`, `HF_DEFAULT_BASE`.
-- M2 (Ollama): add `src/providers/ollama.ts` and `src/routes/ollama.ts`. Plain file pulls can reuse the manager by enqueueing jobs with `provider: "ollama"`; pulls through the Ollama API need their own progress adapter. Limits are read from `getConfig().limits`; keep `hydra.updateConfig` the single place where they change.
-- M4 (suggestions): reuse `searchModels` / `getModelInfo` (sizes in `files[].size`) for fit scoring. `ui/suggestions.js` mounts into `#suggestions-root` and can send users to `#models` for downloading.
+- Ollama (`src/providers/ollama.ts`, `src/routes/ollama.ts`): plain file pulls can reuse the manager by enqueueing jobs with `provider: "ollama"`; pulls through the Ollama API need their own progress adapter. Limits are read from `getConfig().limits`; keep `hydra.updateConfig` the single place where they change.
+- Suggestions: reuse `searchModels` / `getModelInfo` (sizes in `files[].size`) for fit scoring. `ui/suggestions.js` mounts into `#suggestions-root` and can send users to `#models` for downloading.
 
-### UI modules added in M1
+### UI modules
 
 - `ui/models.js` mounts into `#models-root`: search form, GGUF toggle, collapsible token form, result cards, model detail with file checkboxes, selection toolbar, priority checkbox and Download button. Starting a download sets `location.hash = "#downloads"`.
 - `ui/downloads.js` mounts into `#downloads-root`: ongoing downloads list (`#dl-active-list`) above the limits form (No limit switch, Total MB/s, Per-download MB/s, Priority MB/s, Parallel 1-10). The list groups `running`, `queued`, `paused` and `error` jobs from `GET /api/downloads` by model repo, with an overall progress bar, saved/total size, percent, speed and time left per group. Each file row shows its own progress bar, size, percent, speed or phase (`verifying` shows "Checking file" with checked size, percent, check speed and time left), and Pause / Resume / Retry / Cancel or Remove actions. While a file is being checked, its bar shows how far the SHA-256 check has got. `totalSpeedBps` in the snapshot counts downloading jobs only. Group actions pause, resume, retry failed or cancel all jobs for that repo. Running Ollama pulls from `GET /api/ollama/pulls` show under "Ollama pulls" with **Stop waiting**. It refreshes when the tab is shown and polls every 1 s only while the tab is visible. Rows update in place instead of rebuilding the list, so scroll position and button focus stay while progress updates. Saving the limits form sends only changed fields; editing Per-download alone lets the server apply the 2x priority rule.
-- CSS for both modules is at the end of `ui/styles.css` under the "M1" header (`.hf-*` and `.dl-*` classes).
+- CSS for both modules is at the end of `ui/styles.css` under the "Models panel (Hugging Face) and Downloads panel" header (`.hf-*` and `.dl-*` classes).
 
-## 10. M2 additions: Ollama provider, pulls API and throttling tunnel
+## 10. Ollama provider, pulls API and throttling tunnel
 
 ### Environment variables
 
@@ -401,11 +401,11 @@ Errors are `{ error }` with status 400, 404, 502, 503 or 504.
 - The `hydra` service sets `HYDRA_OLLAMA_URL` (default `http://ollama:11434`) and `HYDRA_TUNNEL_PORT=8888`.
 - Without the profile, the Downloads tab shows that Ollama is not reachable and how to start it (or set `HYDRA_OLLAMA_URL` for an Ollama on the host).
 
-### UI module added in M2
+### UI module
 
-- The M2 `ui/ollama.js` module and `#ollama-root` form were removed in 0.2.0. Ollama pulls are started from model cards in **Models** and **Library**, with progress on each card; see section 16. The `/api/ollama/*` routes are unchanged.
+- The `ui/ollama.js` module and `#ollama-root` form were removed in 0.2.0. Ollama pulls are started from model cards in **Models** and **Library**, with progress on each card; see section 16. The `/api/ollama/*` routes are unchanged.
 
-## 11. M3 additions: harness visibility
+## 11. Harness visibility
 
 ### Scan (`src/harness/scan.ts`)
 
@@ -424,7 +424,7 @@ Errors are `{ error }` with status 400, 404, 502, 503 or 504.
   - Ollama: `visible` only when the live `/api/tags` check finds the suggested model name (`hydra-<slug>-<quant>`); else `action` with `ollama create` commands (Modelfile). `mmproj` is `unavailable`.
   - LM Studio, Jan, GPT4All, text-generation-webui: `visible` when the host path is inside that app's models folder (known folder-name patterns or `context.harnessFolders[harnessId]`); else `action` with copy-paste link commands (PowerShell junction on Windows, `ln -s` on macOS and Linux) to point the app's models folder at the download folder.
   - Transformers / vLLM: `visible` when the host path is inside the Hugging Face cache layout (`.cache/huggingface/hub/`); else `action` with `vllm serve <path>` and a Transformers `from_pretrained(..., gguf_file=...)` one-liner. `mmproj` is `unavailable`.
-- The live Ollama check is read-only: `getOllamaStatus({ url?, timeoutMs?, fetchImpl? })` calls `GET <url>/api/tags` (1.2 s timeout) and never throws. URL order: `HYDRA_OLLAMA_URL`, `providerOptions.ollama.url`, then `http://ollama:11434` in Docker or `http://127.0.0.1:11434` locally. It shares the env var and defaults with M2.
+- The live Ollama check is read-only: `getOllamaStatus({ url?, timeoutMs?, fetchImpl? })` calls `GET <url>/api/tags` (1.2 s timeout) and never throws. URL order: `HYDRA_OLLAMA_URL`, `providerOptions.ollama.url`, then `http://ollama:11434` in Docker or `http://127.0.0.1:11434` locally. It shares the env var and defaults with the Ollama provider.
 - Host commands use the host OS from `HYDRA_HOST_OS` / `getHostOS()`. Paths are quoted for PowerShell (single quotes, `''` escape) or POSIX shell (single quotes, `'\''` escape).
 - Exported helpers for tests: `hostOsToKey`, `suggestOllamaName`, `slugify`, `quotePosix`, `quotePowerShell`, `dirnameHost`, `isPathInsideHostFolder`, `parseOllamaTags`, `resolveOllamaUrl`, `harnessDefinition`.
 - Visibility is based on file locations and folder names. Hydra does not read or change another app's index or settings, and never runs commands on the host.
@@ -447,11 +447,11 @@ Errors are `{ error }` with status 400, 404, 502, 503 or 504.
 - `defaultOS` is `windows`, `macos`, `linux`, or `null` when the host OS is unknown.
 - 500 `{ error }` only when the scan itself fails unexpectedly.
 
-### UI module added in M3
+### UI module
 
-- `ui/harness.js` mounts into `#harness-root` in the Folders panel: Docker note, harness reference cards (env var, default host folder for the selected OS), downloaded model cards with app path, host path, and one visibility row per harness with state badge and reason. **Show commands** opens copy-paste commands with Windows / macOS / Linux tabs and a Copy button. Polls about every 4 s only while the Folders panel is visible and refreshes when the tab is opened. CSS is at the end of `ui/styles.css` under the M3 header (`.harness-*`, `.hm-*` classes).
+- `ui/harness.js` mounts into `#harness-root` in the Folders panel: Docker note, harness reference cards (env var, default host folder for the selected OS), downloaded model cards with app path, host path, and one visibility row per harness with state badge and reason. **Show commands** opens copy-paste commands with Windows / macOS / Linux tabs and a Copy button. Polls about every 4 s only while the Folders panel is visible and refreshes when the tab is opened. CSS is at the end of `ui/styles.css` under the "Harnesses & model visibility (Folders panel)" header (`.harness-*`, `.hm-*` classes).
 
-## 12. M4 additions: ModelScope and suggestions
+## 12. ModelScope and suggestions
 
 ### Environment variable
 
@@ -494,9 +494,9 @@ Errors are `{ error }` with status 400, 404, 502, 503 or 504.
 - `recommendModels(system)` scores every catalog entry and sorts: great, fits, tight, too-large; within fitting ratings the largest first, within too-large the smallest first. Returns `{ system: { usableMemoryGB, memorySource, memoryLabel, ramGB, freeDiskGB, diskTotalGB, inDocker, hostOS, overridesApplied }, suggestions: [{ id, repo, name, quant, files, sizeBytes, sizeGB, paramsB, license, summary, memoryNeededGB, percentOfMemory, rating, ratingLabel, diskShort }] }`.
 - `GET /api/suggestions` runs `probeSystem()` (so manual overrides in `systemOverrides` apply) and returns the `recommendModels` result. 500 `{ error }` only when the probe fails.
 - `ui/suggestions.js` mounts into `#suggestions-root` above the Models panel: memory and disk summary, the top 4 suggestions (with Show all), rating badges, fit lines and a **Download** button that queues the model files through `POST /api/huggingface/downloads` and switches to `#downloads`. It reloads when config changes (for example after System overrides are saved) and has a Refresh button.
-- `ui/models.js` now has a provider switch (Hugging Face | ModelScope) in the Models header. Search, model files, downloads and the token form use `/api/huggingface/*` or `/api/modelscope/*` and `/api/providers/<provider>/token` according to the selected provider. Switching providers resets search results and detail. CSS is at the end of `ui/styles.css` under the M4 header (`.hf-provider-*`, `.sg-*` classes).
+- `ui/models.js` now has a provider switch (Hugging Face | ModelScope) in the Models header. Search, model files, downloads and the token form use `/api/huggingface/*` or `/api/modelscope/*` and `/api/providers/<provider>/token` according to the selected provider. Switching providers resets search results and detail. CSS is at the end of `ui/styles.css` under the "Model suggestions and provider switch (Models panel)" header (`.hf-provider-*`, `.sg-*` classes).
 
-## 13. M5 additions: model browser and lookup rate limiting
+## 13. Model browser and lookup rate limiting
 
 ### Lookup gate (`src/providers/lookup.ts`)
 
@@ -564,9 +564,9 @@ Returns the current gate state for each provider:
 - The Models panel browses automatically: one page of popular models for the active provider (empty query = browse). Typing a query and pressing Search searches instead. The sort select (Most downloads, Trending, Most likes, Recently updated) applies to Hugging Face; it is disabled for ModelScope, which has only its default order.
 - **Load more** appends the next page (HF cursor, ModelScope `page + 1`) and skips duplicate ids. **GGUF only** is sent as `gguf=1`; for ModelScope a note explains that filtering happens after the lookup, and the UI asks for 50 raw items per page so enough GGUF models remain.
 - **Refresh files** in the model detail view sends `refresh=1`, so it always asks the provider for fresh model info (one lookup slot) instead of showing the cached file list.
-- A lookup note under the search row shows the active provider's limit, free slots now and cache minutes from `/api/lookups`; it refreshes after every lookup. 429 errors appear as a notice with the server message, which includes the wait time. CSS is at the end of `ui/styles.css` under the M5 header (`.hf-sort-select`, `.hf-lookup-note`, `.hf-more`, `.hf-end-note`).
+- A lookup note under the search row shows the active provider's limit, free slots now and cache minutes from `/api/lookups`; it refreshes after every lookup. 429 errors appear as a notice with the server message, which includes the wait time. CSS is at the end of `ui/styles.css` under the "Model browser: sort control, lookup limit note, load more" header (`.hf-sort-select`, `.hf-lookup-note`, `.hf-more`, `.hf-end-note`).
 
-## 14. Chat harness and installer (M6)
+## 14. Chat harness and installer
 
 ### Chat storage (`src/chat/store.ts`)
 
@@ -627,7 +627,7 @@ Backends (`src/chat/backends.ts`):
 - `PANEL_IDS` in `ui/app.js` is `chat`, `models`, `downloads`, `folders`, `install`, `system`. The fallback panel is `chat`. Both new modules are in `OPTIONAL_MODULES` with root ids `chat-root` and `install-root`, and both use the `registerPanel` `onShow` hook.
 - Chat: saved-chat sidebar (title and remembered model per item), **New chat**, **Rename**, **Delete**, a model picker grouped by backend, **Refresh models**, and **Server settings** for the llama.cpp / LM Studio / Jan URL. A chat's remembered model stays selectable as "not found now" when its server is down. Messages render with escaped HTML, fenced code blocks with a **Copy** button, inline code and bold. The composer sends on **Enter**, adds a line on **Shift+Enter**, and shows **Stop** while streaming. Changing the picker on an existing chat PATCHes the chat. A new chat is created on the first Send. The last pick is stored in `localStorage` (`hydra.chat.lastModel`) only as the default for new chats. When there is no saved pick, a new chat prefers a model offered by the llama.cpp server, then the smallest Ollama chat model by file size.
 - Install: card per tool with installed badge and found path, method rows with a kind badge, **Copy** for commands, **Open download page** for GUI methods, **Run install** with a confirmation dialog, and a live output console polled from `/api/install/jobs/:id`. Output stays after the job ends until **Hide output**. The catalog refreshes when the panel opens and after a job ends, so installed badges update.
-- CSS is at the end of `ui/styles.css` under the M6 header (`.chat-*`, `.inst-*`). Tests: `tests/chat.test.ts` and `tests/install.test.ts`.
+- CSS is at the end of `ui/styles.css` under the "Chat harness and installer" header (`.chat-*`, `.inst-*`). Tests: `tests/chat.test.ts` and `tests/install.test.ts`.
 
 ## 9. Hydra LLM Studio 0.2.0 additions
 
