@@ -176,7 +176,7 @@ function handleWindowClosed(): void {
 if (isLoopbackBind && !noWindow && !inDocker) {
   // Windows gets a tray icon, so closing the window keeps downloads running.
   // Elsewhere (or if the tray helper does not start), closing the window quits.
-  tray = startTray({ url: baseUrl, exePath: process.execPath });
+  tray = startTray({ url: baseUrl, exePath: process.execPath, logPath: joinPosix(getDataDir(), "tray.log") });
   const opened = openMainWindow();
   if (opened.kind === "window") {
     const closeHint = tray ? "Close the window to keep it running in the system tray." : "Close the window to quit.";

@@ -2,9 +2,11 @@
 // a notification-area icon with a menu: "Open Hydra LLM Studio" (asks the
 // server to show the app window again) and "Quit Hydra LLM Studio" (asks the
 // server to stop fully). No npm packages: Windows PowerShell is part of
-// Windows. The helper exits on its own when the server stops answering.
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+// Windows. The helper exits on its own when the server stops answering; the
+// supervisor below restarts it if it exits while the server is still running
+// and logs why it exited (console and tray.log).
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 export interface TrayHandle {
   pid: number;
@@ -19,6 +21,8 @@ export interface TrayOptions {
   exePath?: string;
   platform?: NodeJS.Platform;
   env?: Record<string, string | undefined>;
+  /** File that receives timestamped copies of the [tray] log lines (optional). */
+  logPath?: string;
 }
 
 export interface DesktopWindowResult {
@@ -76,7 +80,10 @@ function psQuote(value: string): string {
 export function buildTrayScript(options: { url: string; exePath?: string }): string {
   // Paths are appended to this base, so drop any trailing slashes.
   const baseUrl = options.url.replace(/\/+$/, "");
-  const template = `Add-Type -AssemblyName System.Windows.Forms
+  const template = `$ErrorActionPreference = 'Stop'
+$notify = $null
+try {
+Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 $baseUrl = __HYDRA_URL__
 $exePath = __HYDRA_EXE__
@@ -134,6 +141,7 @@ $openItem.Add_Click({ [void](Send-HydraRequest 'POST' '/api/desktop/open-window'
 $quitItem = New-Object System.Windows.Forms.ToolStripMenuItem
 $quitItem.Text = 'Quit Hydra LLM Studio'
 $quitItem.Add_Click({
+  $script:hydraTrayStopReason = 'quit requested from the tray menu'
   $script:hydraTrayRunning = $false
   try { $notify.Visible = $false; $notify.Dispose() } catch { }
   [void](Send-HydraRequest 'POST' '/api/desktop/quit' 4000)
@@ -145,6 +153,7 @@ $notify.Add_DoubleClick({ [void](Send-HydraRequest 'POST' '/api/desktop/open-win
 $notify.Visible = $true
 $script:hydraTrayRunning = $true
 $script:hydraTrayTicks = 0
+$script:hydraTrayStopReason = 'server health check failed'
 while ($script:hydraTrayRunning) {
   [System.Windows.Forms.Application]::DoEvents()
   Start-Sleep -Milliseconds 150
@@ -152,11 +161,19 @@ while ($script:hydraTrayRunning) {
   if ($script:hydraTrayTicks -ge 40) {
     $script:hydraTrayTicks = 0
     if (-not (Send-HydraRequest 'GET' '/api/health' 2000)) {
+      $script:hydraTrayStopReason = 'server health check failed'
       $script:hydraTrayRunning = $false
     }
   }
 }
-try { $notify.Visible = $false; $notify.Dispose() } catch { }
+try { if ($notify) { $notify.Visible = $false; $notify.Dispose() } } catch { }
+[Console]::Error.WriteLine('Hydra tray helper stopped: ' + $script:hydraTrayStopReason)
+exit 0
+} catch {
+  try { if ($notify) { $notify.Visible = $false; $notify.Dispose() } } catch { }
+  [Console]::Error.WriteLine('Hydra tray helper error: ' + $_.Exception.Message)
+  exit 1
+}
 `;
   return template.replace("__HYDRA_URL__", psQuote(baseUrl)).replace("__HYDRA_EXE__", psQuote(options.exePath ?? ""));
 }
@@ -265,10 +282,277 @@ export function closeAppWindows(
   }
 }
 
+export const TRAY_FIRST_RESTART_DELAY_MS = 1000;
+export const TRAY_MAX_RESTART_DELAY_MS = 30_000;
+export const TRAY_STABLE_UPTIME_MS = 30_000;
+export const TRAY_STDERR_TAIL_BYTES = 2048;
+export const TRAY_LOG_MAX_BYTES = 64 * 1024;
+const TRAY_REASON_MAX_CHARS = 400;
+
+export interface TrayExitInfo {
+  /** Exit code of the helper process (null when it is unknown). */
+  code: number | null;
+  /** Signal name when the process was ended by a signal, if known. */
+  signal?: string | null;
+  /** Last stderr text of the helper (bounded tail). */
+  stderr?: string;
+  /** How long the helper ran before it exited, in milliseconds. */
+  uptimeMs?: number;
+}
+
+export interface TrayProcess {
+  pid: number;
+  exited: Promise<number>;
+  kill: () => void;
+  stderr?: ReadableStream<Uint8Array> | null;
+}
+
+export interface TraySupervisorDeps {
+  /** Spawn one tray helper process. Return null (or throw) when it cannot start. */
+  spawnHelper: () => TrayProcess | null;
+  /** Console sink for the [tray] log lines. Defaults to console.log. */
+  log?: (line: string) => void;
+  /** Append timestamped copies of the log lines to this file (optional). */
+  logPath?: string;
+  now?: () => number;
+  setTimer?: (callback: () => void, ms: number) => unknown;
+  clearTimer?: (handle: unknown) => void;
+  logMaxBytes?: number;
+  stderrTailBytes?: number;
+  firstDelayMs?: number;
+  maxDelayMs?: number;
+  stableUptimeMs?: number;
+}
+
+function formatDuration(ms: number): string {
+  const value = Math.max(0, ms);
+  if (value < 1000) return `${Math.round(value)} ms`;
+  if (value < 60_000) {
+    const seconds = value / 1000;
+    return `${Number.isInteger(seconds) ? seconds : seconds.toFixed(1)} s`;
+  }
+  const minutes = value / 60_000;
+  return `${Number.isInteger(minutes) ? minutes : minutes.toFixed(1)} min`;
+}
+
 /**
- * Show the system tray icon on Windows. Returns null on other systems or when
- * the helper cannot start; the caller then keeps the old "close the window to
- * quit" behavior.
+ * Short human-readable reason for a tray helper exit: exit code, uptime, and
+ * the last non-empty stderr line (capped) when the helper wrote one.
+ */
+export function formatTrayExitReason(info: TrayExitInfo): string {
+  let base = info.code === null ? "unknown exit code" : `exit code ${info.code}`;
+  if (info.signal) base += `, signal ${info.signal}`;
+  if (info.uptimeMs !== undefined) base += ` after ${formatDuration(info.uptimeMs)}`;
+  const lines = (info.stderr ?? "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+  let detail = lines.length > 0 ? lines[lines.length - 1] : "";
+  if (detail.length > TRAY_REASON_MAX_CHARS) detail = `...${detail.slice(detail.length - TRAY_REASON_MAX_CHARS)}`;
+  if (detail) return `${base}: ${detail}`;
+  if (info.code === 0) return `${base}, no error output (helper stopped)`;
+  return `${base}, no error output (likely terminated)`;
+}
+
+/** Append one line to the tray log, keeping the file under maxBytes. Never throws. */
+export function appendTrayLogLine(logPath: string, line: string, maxBytes: number = TRAY_LOG_MAX_BYTES): void {
+  try {
+    mkdirSync(dirname(logPath), { recursive: true, mode: 0o700 });
+    let existing = "";
+    try {
+      existing = readFileSync(logPath, "utf8");
+    } catch {
+      existing = "";
+    }
+    const entry = line.endsWith("\n") ? line : `${line}\n`;
+    let content = existing + entry;
+    const cap = Math.max(1, maxBytes);
+    const size = Buffer.byteLength(content, "utf8");
+    if (size > cap) {
+      const buffer = Buffer.from(content, "utf8");
+      let tail = buffer.subarray(size - cap);
+      const newline = tail.indexOf(0x0a);
+      if (newline >= 0 && newline < tail.length - 1) tail = tail.subarray(newline + 1);
+      content = tail.toString("utf8");
+    }
+    writeFileSync(logPath, content, { encoding: "utf8", mode: 0o600 });
+  } catch {
+    // Logging must never break the server (for example when the data folder is read-only).
+  }
+}
+
+async function readStderrTail(stream: ReadableStream<Uint8Array>, maxBytes: number): Promise<string> {
+  const reader = stream.getReader();
+  let tail = new Uint8Array(0);
+  try {
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      const value = chunk.value;
+      if (!value || value.byteLength === 0) continue;
+      const combined = new Uint8Array(tail.length + value.byteLength);
+      combined.set(tail, 0);
+      combined.set(value, tail.length);
+      tail = combined.byteLength > maxBytes ? combined.subarray(combined.byteLength - maxBytes) : combined;
+    }
+  } catch {
+    // A broken pipe only loses some stderr text; keep what we have.
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // ignore
+    }
+  }
+  return new TextDecoder().decode(tail).trim();
+}
+
+/**
+ * Supervise the tray helper: restart it with backoff when it exits while the
+ * server runs, and log why it exited. Returns null when the first helper
+ * cannot start; after that the handle stays valid while helpers restart.
+ */
+export function createTraySupervisor(deps: TraySupervisorDeps): TrayHandle | null {
+  const log = deps.log ?? ((line: string) => console.log(line));
+  const logPath = deps.logPath;
+  const logMaxBytes = deps.logMaxBytes ?? TRAY_LOG_MAX_BYTES;
+  const stderrTailBytes = deps.stderrTailBytes ?? TRAY_STDERR_TAIL_BYTES;
+  const firstDelayMs = Math.max(1, deps.firstDelayMs ?? TRAY_FIRST_RESTART_DELAY_MS);
+  const maxDelayMs = Math.max(firstDelayMs, deps.maxDelayMs ?? TRAY_MAX_RESTART_DELAY_MS);
+  const stableUptimeMs = Math.max(0, deps.stableUptimeMs ?? TRAY_STABLE_UPTIME_MS);
+  const now = deps.now ?? (() => Date.now());
+  const setTimer =
+    deps.setTimer ??
+    ((callback: () => void, ms: number) => {
+      const timer = setTimeout(callback, ms);
+      if (typeof timer === "object" && timer !== null && "unref" in timer && typeof timer.unref === "function") timer.unref();
+      return timer;
+    });
+  const clearTimer = deps.clearTimer ?? ((handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>));
+
+  const emit = (message: string): void => {
+    try {
+      if (logPath) appendTrayLogLine(logPath, `${new Date(now()).toISOString()} ${message}`, logMaxBytes);
+    } catch {
+      // Logging must never throw.
+    }
+    try {
+      log(message);
+    } catch {
+      // ignore
+    }
+  };
+
+  let closed = false;
+  let generation = 0;
+  let current: TrayProcess | null = null;
+  let timer: unknown = null;
+  let hasTimer = false;
+  let attempt = 0;
+  let lastDelayMs = firstDelayMs;
+  let initialPid = 0;
+
+  function scheduleNextRestart(): void {
+    if (closed) return;
+    attempt += 1;
+    const delayMs = attempt === 1 ? firstDelayMs : Math.min(maxDelayMs, lastDelayMs * 2);
+    lastDelayMs = delayMs;
+    emit(`[tray] Restarting the tray helper in ${formatDuration(delayMs)} (attempt ${attempt}).`);
+    hasTimer = true;
+    timer = setTimer(() => {
+      timer = null;
+      hasTimer = false;
+      if (closed) return;
+      launch(true);
+    }, delayMs);
+  }
+
+  function launch(isRestart: boolean): boolean {
+    if (closed) return false;
+    let proc: TrayProcess | null = null;
+    let failure = "";
+    try {
+      proc = deps.spawnHelper();
+    } catch (error) {
+      failure = error instanceof Error ? error.message : String(error);
+    }
+    if (!proc || !proc.pid) {
+      if (!isRestart) return false;
+      emit(`[tray] Could not restart the tray helper${failure ? `: ${failure}` : ""}.`);
+      scheduleNextRestart();
+      return false;
+    }
+    const pid = proc.pid;
+    const startedAt = now();
+    const myGeneration = ++generation;
+    current = proc;
+    if (!isRestart) initialPid = pid;
+    let stderrText = "";
+    const stderrDone = proc.stderr
+      ? readStderrTail(proc.stderr, stderrTailBytes).catch(() => "")
+      : Promise.resolve("");
+    stderrDone.then((text) => { stderrText = text; }).catch(() => {});
+    proc.exited
+      .then(async (code) => {
+        if (myGeneration !== generation) return;
+        try {
+          stderrText = (await stderrDone) || stderrText;
+        } catch {
+          // keep what we have
+        }
+        if (closed || myGeneration !== generation) return;
+        current = null;
+        const uptimeMs = Math.max(0, now() - startedAt);
+        const reason = formatTrayExitReason({ code, stderr: stderrText, uptimeMs });
+        emit(`[tray] Tray helper exited unexpectedly (pid ${pid}): ${reason}`);
+        if (uptimeMs >= stableUptimeMs) {
+          attempt = 0;
+          lastDelayMs = firstDelayMs;
+        }
+        scheduleNextRestart();
+      })
+      .catch(() => {});
+    if (isRestart) emit(`[tray] Tray helper restarted (pid ${pid}, attempt ${attempt}).`);
+    return true;
+  }
+
+  if (!launch(false)) return null;
+  if (!initialPid) return null;
+
+  return {
+    pid: initialPid,
+    close: () => {
+      if (closed) return;
+      closed = true;
+      generation += 1;
+      if (hasTimer) {
+        hasTimer = false;
+        const pending = timer;
+        timer = null;
+        try {
+          clearTimer(pending);
+        } catch {
+          // ignore
+        }
+      }
+      const proc = current;
+      current = null;
+      if (proc) {
+        try {
+          proc.kill();
+        } catch {
+          // ignore
+        }
+      }
+    },
+  };
+}
+
+/**
+ * Show the system tray icon on Windows and keep it alive. Returns null on other
+ * systems or when the first helper cannot start; the caller then keeps the old
+ * "close the window to quit" behavior. Once started, an unexpected helper exit
+ * is logged and the helper is restarted while the server runs.
  */
 export function startTray(options: TrayOptions): TrayHandle | null {
   const platform = options.platform ?? process.platform;
@@ -278,24 +562,30 @@ export function startTray(options: TrayOptions): TrayHandle | null {
   if (!existsSync(exe)) return null;
   try {
     const script = buildTrayScript({ url: options.url, exePath: options.exePath });
-    const child = Bun.spawn(
-      [exe, "-NoProfile", "-NonInteractive", "-Sta", "-WindowStyle", "Hidden", "-EncodedCommand", encodePowerShellCommand(script)],
-      { stdin: "ignore", stdout: "ignore", stderr: "ignore", windowsHide: true },
-    );
-    if (!child.pid) return null;
-    let closed = false;
-    return {
-      pid: child.pid,
-      close: () => {
-        if (closed) return;
-        closed = true;
-        try {
-          child.kill();
-        } catch {
-          // ignore
-        }
+    const command = [
+      exe,
+      "-NoProfile",
+      "-NonInteractive",
+      "-Sta",
+      "-WindowStyle",
+      "Hidden",
+      "-EncodedCommand",
+      encodePowerShellCommand(script),
+    ];
+    return createTraySupervisor({
+      spawnHelper: () => {
+        const child = Bun.spawn(command, { stdin: "ignore", stdout: "ignore", stderr: "pipe", windowsHide: true });
+        if (!child.pid) return null;
+        return {
+          pid: child.pid,
+          exited: child.exited,
+          kill: () => child.kill(),
+          stderr: child.stderr ?? null,
+        };
       },
-    };
+      log: (line) => console.log(line),
+      logPath: options.logPath,
+    });
   } catch {
     return null;
   }
