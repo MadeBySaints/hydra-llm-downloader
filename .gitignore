@@ -4,6 +4,9 @@ node_modules/
 # agent worktrees
 .worktrees/
 
+# private internal notes (not part of the public repo)
+internal/
+
 # local runtime data (models, config, logs)
 hydra-data/
 hydrallmstudio-data/
