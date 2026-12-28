@@ -2,13 +2,14 @@
 
 Hydra LLM Studio (package name `hydrallmstudio`) is a local app to download local LLMs, browse online model libraries, manage your model library and disk space, chat with local or online models using your own API keys, detect model APIs already running on your computer, start a local llama-server, compact long chats, back up your data, and install local model tools.
 
-Run it on your own computer with the Windows installer or standalone exe, from source with Bun, or in Docker. The browser UI is served on `127.0.0.1:18765` and only your local user can reach it.
+Run it on your own computer with the Windows installer or standalone exe, from source with Bun, or in Docker. The browser UI is served on `127.0.0.1:18765` and only this computer can reach it (any program on this computer can open it).
 
-> **Status: version 0.2.0.** All features below are ready. For step-by-step instructions, read the **[Hydra LLM Studio Setup Guide](docs/SETUP.md)**.
+> **Status: version 0.2.0, early release.** All features below are ready. For step-by-step instructions, read the **[Hydra LLM Studio Setup Guide](docs/SETUP.md)**.
 
 ## Features
 
 - **Windows installer and standalone exe.** `bun run build:installer` builds `dist/HydraLLMStudio.exe` with Bun and wraps it in a per-user Inno Setup installer (Start Menu shortcut, optional Desktop shortcut, no admin rights, uninstaller keeps your data folder). You can also build only the exe (`bun run build:exe`) or get a portable zip. The UI files are embedded in the exe, so it runs as one file and opens in its own window (Microsoft Edge or Google Chrome in app mode).
+- **Windows system tray.** On Windows desktop mode, the app adds a tray icon. Closing the app window keeps Hydra LLM Studio running in the tray, and downloads continue. Use the tray menu to open the window again or quit fully.
 - **Runs locally, or in Docker.** One process serves the browser UI and can see files in any folder on any drive. Docker is optional; the container sees only the folders you mount.
 - **Local-only access by design.** No login and no accounts. The server binds to `127.0.0.1` by default. A request guard accepts only loopback `Host` names (`localhost`, `*.localhost`, `127.x.x.x`, `::1`), requires `Origin` to match `Host`, blocks cross-site browser requests, and requires `Content-Type: application/json` for requests with a body. Extra host names can be allowed for a trusted local reverse proxy with `HYDRA_ALLOWED_HOSTS`. See [SECURITY.md](SECURITY.md).
 - **Downloader with bandwidth limits.** Parallel downloads (1–10), a total MB/s limit, a per-download limit, priority downloads with their own rate, resumable `.part` files, HTTP Range support, SHA-256 checks, retries, pause/resume/cancel/retry, and a queue that survives restarts. Hugging Face and ModelScope downloads go to `<provider folder>/<org>/<name>/...` with a `hydra-model.json` sidecar.
@@ -42,7 +43,7 @@ This creates `dist\installer\HydraLLMStudio-Setup-0.2.0.exe`. Run it to install 
 
 - Installer script: `installer/windows/HydraLLMStudio.iss`. Run `bun run build:installer` or `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-installer.ps1`. It builds the single-file exe, copies the docs, and compiles the installer. Without Inno Setup it writes `dist\installer\HydraLLMStudio-0.2.0-win-x64-portable.zip` instead and prints how to get Inno Setup.
 - Exe only: `bun run build:exe` writes `dist/HydraLLMStudio.exe` (or `dist/HydraLLMStudio` on macOS/Linux) with the UI embedded. The exe runs on its own; no `ui` folder is needed. It opens in its own app window, or in your default browser when Edge and Chrome are not found.
-- After install, the app opens in its own window and listens on <http://127.0.0.1:18765>. Start Hydra LLM Studio again while it is running to reopen its app window; it does not start a second copy. The app keeps your data outside the install folder, in a per-user folder: `%LOCALAPPDATA%\HydraLLMStudio` on Windows (`~/Library/Application Support/HydraLLMStudio` on macOS, `~/.local/share/hydrallmstudio` on Linux). Set `HYDRA_DATA_DIR` to an absolute path if you want your data elsewhere.
+- After install, the app opens in its own window and listens on <http://127.0.0.1:18765>. Start Hydra LLM Studio again while it is running to reopen its app window; it does not start a second copy. The app keeps your data outside the install folder, in a per-user folder: `%LOCALAPPDATA%\HydraLLMStudio` on Windows (`~/Library/Application Support/HydraLLMStudio` on macOS, `~/.local/share/hydrallmstudio` on Linux). Set `HYDRA_DATA_DIR` to an absolute path if you want your data elsewhere. On Windows, closing the app window keeps the app in the system tray and downloads continue; open the window again or quit fully from the tray menu.
 
 The installer and exe are not code-signed yet. Windows SmartScreen may ask you to confirm.
 
@@ -248,7 +249,7 @@ Open the **Install** tab. Each card shows whether the tool is installed and wher
 - Ollama: on Windows, winget and the PowerShell script install for your user; winget may show a UAC prompt. On macOS and Linux the shell script can ask for your password, so it is copy-only.
 - llama.cpp: on Windows use winget (Vulkan build for NVIDIA, AMD and Intel GPUs) or the llama.app PowerShell installer. On macOS and Linux the llama.app script installs to `~/.local/bin` without admin rights; Homebrew is copy-only.
 - LM Studio and Jan: install the desktop app, then turn on its local server and set the URL under **Chat → Server**.
-- Buffy (Freebuff) and FreeCode: only the referral share link is shown. The cards list pros and key stats such as models, context and daily limits. There is no CLI install option on these cards.
+- Buffy (Freebuff) and FreeCode: only the referral share link is shown. These are referral links: the author may receive a benefit if you sign up through them. The cards list pros and key stats such as models, context and daily limits. There is no CLI install option on these cards.
 - Capy.ai: open the download page or the web app. The card lists pros and key stats such as free models, context and limits. There is no CLI install option on this card.
 - In Docker the tab is copy-only.
 
@@ -393,6 +394,8 @@ All API routes are JSON under `/api`. Errors look like `{ "error": "message" }`.
 | PATCH | `/api/downloads/:id` | `{ priority? }` or `{ action: "pause" \| "resume" \| "retry" }` |
 | DELETE | `/api/downloads/:id` | Cancel an active job or remove a finished one |
 | POST | `/api/downloads/clear` | Remove done, failed and cancelled jobs |
+| POST | `/api/desktop/open-window` | Open or reopen the app window (`{ ok, opened, kind, browser? }`; `kind` is `window`, `browser`, `already-open` or `none`); 409 when desktop controls are not available |
+| POST | `/api/desktop/quit` | Quit Hydra LLM Studio fully (`{ ok: true }`); 409 when desktop controls are not available |
 
 `GET /api/config` and `PATCH /api/config` redact stored secrets (a saved token shows as `"set"`). Backups strip secret-looking keys instead. See [docs/CONTRACTS.md](docs/CONTRACTS.md) for request and response shapes and the UI extension contract.
 
@@ -404,6 +407,7 @@ src/app.ts                  request guard + API/static request handler
 src/router.ts               small route matcher
 src/static.ts               static files, CSP and UI folder lookup (HYDRA_UI_DIR, embedded UI)
 src/window.ts               opens the app in its own Edge/Chrome window
+src/tray.ts                 Windows tray icon, open-window and quit actions, window checks
 src/core/version.ts         app name and version
 src/core/config.ts          settings, per-provider folders, atomic save, replaceConfig
 src/core/request-guard.ts   loopback Host, Origin, Sec-Fetch-Site and JSON body checks
@@ -429,14 +433,15 @@ src/chat/tokens.ts          shared token estimates
 src/install/                install catalog (fixed commands), installed detection, job runner
 src/routes/                 API routes (health, config, system, folders, library, llama-server,
                             backups, huggingface, modelscope, lookups, suggestions, ollama,
-                            harness, downloads, chat, install)
+                            harness, downloads, chat, install, desktop)
+src/routes/desktop.ts       POST /api/desktop/open-window and POST /api/desktop/quit
 ui/                         browser UI: plain ES modules (chat, library, backup, install,
                             models, suggestions, downloads, ollama, harness, folders, system)
 tests/                      bun:test unit and API tests
 scripts/build-exe.ts        Bun standalone executable build
 scripts/build-installer.ps1 exe + Inno Setup installer (or portable zip fallback)
 installer/windows/          Inno Setup script (HydraLLMStudio.iss)
-docs/SETUP.md               full setup guide; chapter files in docs/setup/
+docs/SETUP.md               full setup guide
 Dockerfile, compose.yaml    container image and local stack
 ```
 
@@ -446,7 +451,7 @@ This app is for local use. It has no login and binds to `127.0.0.1` by default. 
 
 ## Setup guide
 
-Read [docs/SETUP.md](docs/SETUP.md) for installation, model libraries, chat settings, workspaces, llama-server, backups and troubleshooting. The guide chapters are also in `docs/setup/`: [1. Install](docs/setup/01-install.md), [2. Models and disks](docs/setup/02-models.md), [3. Chat and workspaces](docs/setup/03-chat.md), [4. Backups, security and troubleshooting](docs/setup/04-backup-security.md).
+Read [docs/SETUP.md](docs/SETUP.md) for installation, model libraries, chat settings, workspaces, llama-server, backups and troubleshooting.
 
 ## Contributing
 
