@@ -5,7 +5,7 @@
 ;   ISCC.exe /DAppVersion=0.2.0 installer\windows\HydraLLMStudio.iss
 ;
 ; The install is per user (no administrator rights needed) and the uninstaller
-; leaves your data folder (hydrallmstudio-data) in place.
+; leaves your data folder (%LOCALAPPDATA%\HydraLLMStudio) in place.
 
 #ifndef AppVersion
   #define AppVersion "0.2.0"

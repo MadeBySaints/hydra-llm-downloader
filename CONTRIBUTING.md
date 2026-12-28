@@ -4,7 +4,7 @@ Thanks for helping. Keep changes small, tested, and focused.
 
 ## Development setup
 
-Requirements: Bun 1.4 or newer and Docker (for the container smoke test).
+Requirements: Bun 1.4 or newer. Docker is optional (needed only for the container path and smoke test).
 
 ```bash
 bun install
@@ -48,7 +48,7 @@ docker compose -p hydra-dev down
 - Never commit tokens, `.env`, or downloaded models.
 - Read `docs/CONTRACTS.md` before you add API routes or UI panels.
 - API requests with a body need `Content-Type: application/json` (the request guard refuses other types).
-- Update `docs/setup/` chapters and `docs/SETUP.md` when user steps change.
+- Update `docs/SETUP.md` when user steps change.
 - Use clear commit messages, for example `feat(engine): add resumable downloader`.
 
 ## Pull requests
