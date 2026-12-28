@@ -2,9 +2,9 @@
 
 Hydra LLM Studio is a local app for Windows, macOS and Linux. Use it to download local LLMs, browse the online model libraries, manage your model library and disk space, chat with local models using per-chat settings and an optional scoped workspace, start a local llama-server, compact long chats, and back up your data. The app serves its browser UI on `http://127.0.0.1:18765` and is reachable only from your computer.
 
-This guide has four chapters. Each chapter is also a separate file in `docs/setup/`.
+This guide has four chapters. Each chapter is a section of this guide.
 
-- [1. Install and start Hydra LLM Studio](#1-install-and-start-hydrallmstudio)
+- [1. Install and start Hydra LLM Studio](#1-install-and-start-hydra-llm-studio)
 - [2. Models, libraries and disk space](#2-models-libraries-and-disk-space)
 - [3. Chat, settings, workspaces and llama-server](#3-chat-settings-workspaces-and-llama-server)
 - [4. Backups, security and troubleshooting](#4-backups-security-and-troubleshooting)
@@ -15,7 +15,7 @@ Quick links: [README](../README.md) | [Security](../SECURITY.md) | [API contract
 
 # 1. Install and start Hydra LLM Studio
 
-Hydra LLM Studio is a local app. It downloads local language models, shows your model library and lets you chat with models on your own computer. The app starts a small web server on `127.0.0.1` and serves its user interface in your browser. It has no login. Only your local user can open it.
+Hydra LLM Studio is a local app. It downloads local language models, shows your model library and lets you chat with models on your own computer. The app starts a small web server on `127.0.0.1` and serves its user interface in your browser. It has no login. Only this computer can open it.
 
 This chapter shows how to install the app, how to start it and where it keeps your data.
 
@@ -64,7 +64,7 @@ System tray icon is active. Use the tray menu to open Hydra LLM Studio or to qui
 
 Keep the console window open while you use the app. On Windows, Hydra LLM Studio adds a system tray icon. Close the app window to keep the app running in the tray, and downloads continue. Click the tray icon to open the window again, or choose **Quit Hydra LLM Studio** in the tray menu to stop the app fully. You can also press `Ctrl+C` in the console to stop it. On other systems, closing the app window stops the app. The app window uses Microsoft Edge or Google Chrome in app mode, with no browser tabs or address bar. If neither browser is found, it opens in your default browser. Set `HYDRA_NO_WINDOW=1` to skip the window and the tray icon, and use a browser yourself.
 
-If Hydra LLM Studio is already running, start it again to open (or reopen) its app window at the running address. The second start exits and does not start a second copy. If the second start runs with `HYDRA_NO_WINDOW=1` or in Docker, it only prints the running URL and exits without opening a window. An early exit of the browser launcher does not stop the server by mistake. On Windows, closing the app window of a normally started app keeps it running in the system tray. On other systems, closing the app window quits it.
+If Hydra LLM Studio is already running, start it again from the Start Menu or Desktop shortcut to open (or reopen) its app window at the running address. The second start exits and does not start a second copy. If the second start runs with `HYDRA_NO_WINDOW=1` or in Docker, it only prints the running URL and exits without opening a window. An early exit of the browser launcher does not stop the server by mistake. On Windows, closing the app window of a normally started app keeps it running in the system tray. On other systems, closing the app window quits it.
 
 **Uninstall:** open **Settings → Apps → Installed apps**, select **Hydra LLM Studio** and press **Uninstall**. You can also run `unins000.exe` in the install folder. The uninstaller removes the app files and shortcuts. It does not remove your data folder in `%LOCALAPPDATA%\HydraLLMStudio`. Back up your data first if you plan to delete the app completely. See [4. Backup, security and troubleshooting](#4-backups-security-and-troubleshooting).
 
@@ -76,7 +76,7 @@ The build makes one executable with the UI files inside:
 
 ```text
 dist/
-  HydraLLMStudio.exe   (or Hydra LLM Studio on macOS and Linux)
+  HydraLLMStudio.exe   (or HydraLLMStudio on macOS and Linux)
   README.md, SETUP.md, SECURITY.md, LICENSE   optional docs
 ```
 
@@ -97,7 +97,7 @@ To use the portable copy:
 
 The portable exe also keeps its data in the per-user data folder (see section 1.3), not in the folder you extracted it to. Set `HYDRA_DATA_DIR` to an absolute path to keep data beside the exe instead.
 
-The UI files are embedded in the exe, so the exe runs on its own. Hydra LLM Studio opens in its own window with Microsoft Edge or Google Chrome in app mode, with no browser tabs or address bar. Set `HYDRA_NO_WINDOW=1` to skip the window, or `HYDRA_UI_DIR` to load UI files from a folder (for development). Start the exe again while Hydra LLM Studio is running to reopen its app window; it does not start a second copy.
+The UI files are embedded in the exe, so the exe runs on its own. Hydra LLM Studio opens in its own window with Microsoft Edge or Google Chrome in app mode, with no browser tabs or address bar. Set `HYDRA_NO_WINDOW=1` to skip the window and the tray icon, or `HYDRA_UI_DIR` to load UI files from a folder (for development). Start the exe again while Hydra LLM Studio is running to reopen its app window; it does not start a second copy.
 
 ## 1.5 Run from source
 
@@ -1000,8 +1000,12 @@ Set environment variables in the shell that starts the app, or in `.env` for Doc
 | `HYDRA_LLAMA_SERVER_BIN` | empty | App | Full path to a `llama-server` or `llama` binary. Takes priority over the saved path, `PATH` and known folders. |
 | `HYDRA_OLLAMA_URL` | `http://127.0.0.1:11434` (`http://ollama:11434` in Compose) | App | Address of your Ollama server. From Docker to a host Ollama use `http://host.docker.internal:11434` and start Ollama with `OLLAMA_HOST=0.0.0.0:11434`. |
 | `HYDRA_OLLAMA_LIBRARY_URL` | `https://ollama.com` | App | Base address for the online Ollama library pages. Change only for tests or a local mirror. |
+| `HYDRA_OPENROUTER_URL` | `https://openrouter.ai/api/v1` | Tests / dev only | Points OpenRouter API calls at a mock server or local mirror. Do not use in normal setups. |
+| `HYDRA_FREELLMAPI_URL` | `http://127.0.0.1:3001` | Tests / dev only | Points FreeLLMAPI calls at a mock server. The FreeLLMAPI address itself is editable in the Online tab. Do not use in normal setups. |
+| `HYDRA_ANTHROPIC_URL` | `https://api.anthropic.com/v1` | Tests / dev only | Points Anthropic API calls at a mock server or local mirror. Do not use in normal setups. |
+| `HYDRA_OPENAI_URL` | `https://api.openai.com/v1` | Tests / dev only | Points OpenAI API calls at a mock server or local mirror. Do not use in normal setups. |
 | `HYDRA_UI_DIR` | empty | App / exe | Optional folder with custom UI files. Empty uses the UI embedded in the exe (or `ui/` from source). |
-| `HYDRA_NO_WINDOW` | empty | App / exe | Set to `1` to not open the app window. Open the URL in a browser yourself. Docker never opens a window. A second start with this set only prints the running URL and exits. |
+| `HYDRA_NO_WINDOW` | empty | App / exe | Set to `1` to not open the app window or the Windows tray icon. Open the URL in a browser yourself. Docker never opens a window. A second start with this set only prints the running URL and exits. |
 | `HYDRA_MOUNTS` | Compose sets `/data=<HYDRA_DATA_DIR>` | App | Maps container paths to real host paths for display and host commands. Pairs `containerPath=hostPath`, separated by `;`. |
 | `HYDRA_HOST_OS` | empty | App | Optional host OS name shown in the System tab and used in host commands, for example `Windows 11`. |
 | `HYDRA_HF_LOOKUPS_PER_MIN` | `30` | App | Hugging Face model lookup limit per minute. Extra lookups wait in a queue and can get HTTP 429. |
