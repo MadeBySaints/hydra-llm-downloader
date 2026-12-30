@@ -30,6 +30,7 @@ export async function mount(root, hydra) {
   let system = null;
   let form = null;
   let loadError = "";
+  let startup = { supported: false, enabled: false, reason: "", saving: false, message: "", error: false };
 
   function sourceTag(tone, text) {
     return `<span class="sys-source sys-source-${escapeHtml(tone)}"><span class="pp-dot" aria-hidden="true"></span>${escapeHtml(text)}</span>`;
@@ -261,6 +262,31 @@ export async function mount(root, hydra) {
       </section>`;
   }
 
+  function renderAppControls() {
+    const supported = Boolean(startup.supported);
+    const statusText = startup.message || (supported ? "" : startup.reason || "Start at sign-in is available in the installed Windows app.");
+    const statusClass = startup.error ? "is-error" : startup.message ? "is-ok" : "";
+    const statusRole = startup.error ? "alert" : "status";
+    return `
+      <section class="card override-card sys-override-card" aria-label="App controls">
+        <header class="card-head override-head">
+          <div>
+            <h3>Hydra LLM Studio</h3>
+            <p class="muted small">Start in the background when you sign in to Windows, or quit the app fully. Closing the app window keeps downloads running in the system tray.</p>
+          </div>
+        </header>
+        <div class="override-actions">
+          <label class="switch override-switch">
+            <input type="checkbox" id="startup-enabled" ${startup.enabled ? "checked" : ""} ${supported && !startup.saving ? "" : "disabled"}>
+            <span>Start when I sign in</span>
+          </label>
+          <button type="button" class="btn btn-ghost" data-action="quit-app">Quit Hydra LLM Studio</button>
+          <span class="override-status ${statusClass}" role="${statusRole}" aria-live="polite">${escapeHtml(statusText)}</span>
+        </div>
+        <p class="override-note">Start at sign-in starts Hydra LLM Studio in the background with no window. Open it again from the tray icon. Quit stops the tray icon and the server. Running downloads pause and resume on the next launch when resume on launch is on.</p>
+      </section>`;
+  }
+
   function render() {
     if (loadError) {
       root.innerHTML = `
@@ -271,7 +297,7 @@ export async function mount(root, hydra) {
       return;
     }
     if (!system) return;
-    root.innerHTML = `${renderHardware()}${renderDisks()}${form ? renderForm() : ""}`;
+    root.innerHTML = `${renderHardware()}${renderDisks()}${renderAppControls()}${form ? renderForm() : ""}`;
     bindForm();
   }
 
@@ -319,6 +345,40 @@ export async function mount(root, hydra) {
       });
       formEl.addEventListener("input", clearSavedStatus);
       formEl.addEventListener("change", clearSavedStatus);
+    }
+
+    const startupToggle = root.querySelector("#startup-enabled");
+    if (startupToggle) {
+      startupToggle.addEventListener("change", async () => {
+        const wanted = startupToggle.checked;
+        startup.saving = true;
+        startup.message = "";
+        startup.error = false;
+        render();
+        try {
+          const result = await api("/api/desktop/startup", { method: "PUT", body: { enabled: wanted } });
+          startup = {
+            supported: Boolean(result.supported),
+            enabled: Boolean(result.enabled),
+            reason: result.reason || "",
+            saving: false,
+            message: wanted ? "Start at sign-in is on." : "Start at sign-in is off.",
+            error: false,
+          };
+          render();
+          toast(startup.message, "success");
+        } catch (error) {
+          startup = {
+            ...startup,
+            enabled: !wanted,
+            saving: false,
+            message: error && error.message ? error.message : "Could not update start at sign-in.",
+            error: true,
+          };
+          render();
+          toast(startup.message, "error");
+        }
+      });
     }
   }
 
@@ -378,9 +438,25 @@ export async function mount(root, hydra) {
 
   async function refresh(keepForm = false) {
     try {
-      const [info, config] = await Promise.all([api("/api/system"), hydra.getConfig(true)]);
+      const [info, config, startupInfo] = await Promise.all([
+        api("/api/system"),
+        hydra.getConfig(true),
+        api("/api/desktop/startup").catch(() => ({
+          supported: false,
+          enabled: false,
+          reason: "Start at sign-in is available in the installed Windows app.",
+        })),
+      ]);
       system = info;
       loadError = "";
+      startup = {
+        supported: Boolean(startupInfo && startupInfo.supported),
+        enabled: Boolean(startupInfo && startupInfo.enabled),
+        reason: startupInfo && startupInfo.reason ? String(startupInfo.reason) : "",
+        saving: false,
+        message: startup.message && !startup.error ? startup.message : "",
+        error: false,
+      };
       if (!keepForm || !form) {
         const overrides = config.systemOverrides || {};
         form = {
@@ -415,6 +491,17 @@ export async function mount(root, hydra) {
       button.disabled = true;
       button.textContent = "Refreshing…";
       await refresh(true);
+    } else if (action === "quit-app") {
+      const ok = window.confirm("Quit Hydra LLM Studio completely? Running downloads pause and the tray icon stops.");
+      if (!ok) return;
+      button.disabled = true;
+      try {
+        await api("/api/desktop/quit", { method: "POST", body: {} });
+        toast("Quitting Hydra LLM Studio…", "info");
+      } catch (error) {
+        button.disabled = false;
+        toast(error && error.message ? error.message : "Quit is only available in the desktop app.", "error");
+      }
     }
   });
 

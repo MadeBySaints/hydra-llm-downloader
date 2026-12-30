@@ -39,6 +39,8 @@ export interface AppConfig {
   folders: Record<ProviderId, string>;
   limits: Limits;
   maxParallel: number;
+  /** Resume downloads that were interrupted by a close or crash on the next launch. */
+  resumeOnLaunch: boolean;
   systemOverrides: SystemOverrides;
   providerOptions: Record<string, unknown>;
 }
@@ -156,6 +158,7 @@ export function defaultConfig(dataDir: string = getDataDir()): AppConfig {
     folders: defaultFolders(dataDir),
     limits: { ...DEFAULT_LIMITS },
     maxParallel: DEFAULT_MAX_PARALLEL,
+    resumeOnLaunch: true,
     systemOverrides: defaultSystemOverrides(),
     providerOptions: {},
   };
@@ -300,7 +303,7 @@ function assertGigabytes(value: unknown, field: string): number {
   return roundGB(value);
 }
 
-const CONFIG_PATCH_KEYS = new Set(["limits", "maxParallel", "systemOverrides"]);
+const CONFIG_PATCH_KEYS = new Set(["limits", "maxParallel", "resumeOnLaunch", "systemOverrides"]);
 
 export function applyConfigPatch(current: AppConfig, patch: unknown): AppConfig {
   if (!isPlainObject(patch)) throw new ConfigError("Request body must be a JSON object.");
@@ -326,6 +329,13 @@ export function applyConfigPatch(current: AppConfig, patch: unknown): AppConfig 
       throw new ConfigError(`maxParallel must be a whole number from ${MIN_PARALLEL} to ${MAX_PARALLEL}.`);
     }
     next.maxParallel = value;
+  }
+
+  if ("resumeOnLaunch" in patch) {
+    if (typeof patch.resumeOnLaunch !== "boolean") {
+      throw new ConfigError("resumeOnLaunch must be true or false.");
+    }
+    next.resumeOnLaunch = patch.resumeOnLaunch;
   }
 
   if ("systemOverrides" in patch) {
@@ -374,6 +384,10 @@ export function sanitizeStoredConfig(raw: unknown, dataDir: string = getDataDir(
     raw.maxParallel <= MAX_PARALLEL
   ) {
     config.maxParallel = raw.maxParallel;
+  }
+
+  if (typeof raw.resumeOnLaunch === "boolean") {
+    config.resumeOnLaunch = raw.resumeOnLaunch;
   }
 
   if (isPlainObject(raw.systemOverrides)) {
