@@ -36,6 +36,8 @@ export interface SystemOverrides {
 }
 
 export interface AppConfig {
+  /** Base folder for provider folders that use the default path. */
+  defaultModelsDir: string;
   folders: Record<ProviderId, string>;
   limits: Limits;
   maxParallel: number;
@@ -143,18 +145,19 @@ export function getConfigPath(): string {
   return joinPosix(getDataDir(), "config.json");
 }
 
-export function getDefaultProviderFolder(provider: ProviderId, dataDir: string = getDataDir()): string {
-  return joinPosix(dataDir, provider);
+export function getDefaultProviderFolder(provider: ProviderId, baseDir: string = getDataDir()): string {
+  return joinPosix(baseDir, provider);
 }
 
-export function defaultFolders(dataDir: string = getDataDir()): Record<ProviderId, string> {
+export function defaultFolders(baseDir: string = getDataDir()): Record<ProviderId, string> {
   const folders = {} as Record<ProviderId, string>;
-  for (const id of PROVIDER_IDS) folders[id] = getDefaultProviderFolder(id, dataDir);
+  for (const id of PROVIDER_IDS) folders[id] = getDefaultProviderFolder(id, baseDir);
   return folders;
 }
 
 export function defaultConfig(dataDir: string = getDataDir()): AppConfig {
   return {
+    defaultModelsDir: dataDir,
     folders: defaultFolders(dataDir),
     limits: { ...DEFAULT_LIMITS },
     maxParallel: DEFAULT_MAX_PARALLEL,
@@ -353,6 +356,15 @@ export function sanitizeStoredConfig(raw: unknown, dataDir: string = getDataDir(
   const config = defaultConfig(dataDir);
   if (!isPlainObject(raw)) return config;
 
+  if (typeof raw.defaultModelsDir === "string") {
+    try {
+      config.defaultModelsDir = normalizeFolderPath(raw.defaultModelsDir);
+      config.folders = defaultFolders(config.defaultModelsDir);
+    } catch {
+      // keep the data folder default
+    }
+  }
+
   if (isPlainObject(raw.folders)) {
     for (const id of PROVIDER_IDS) {
       const value = raw.folders[id];
@@ -515,8 +527,26 @@ export function resetProviderFolder(provider: string): AppConfig {
   const current = getConfig();
   const next: AppConfig = {
     ...current,
-    folders: { ...current.folders, [id]: getDefaultProviderFolder(id) },
+    folders: { ...current.folders, [id]: getDefaultProviderFolder(id, current.defaultModelsDir) },
   };
+  persist(next);
+  return next;
+}
+
+/**
+ * Change the default base folder for models. Provider folders that still point
+ * at the old default follow the new base; custom provider folders stay put.
+ */
+export function setDefaultModelsDir(folderPath: string): AppConfig {
+  const normalized = normalizeFolderPath(folderPath);
+  const current = getConfig();
+  const folders: Record<ProviderId, string> = { ...current.folders };
+  for (const id of PROVIDER_IDS) {
+    if (folders[id] === getDefaultProviderFolder(id, current.defaultModelsDir)) {
+      folders[id] = getDefaultProviderFolder(id, normalized);
+    }
+  }
+  const next: AppConfig = { ...current, defaultModelsDir: normalized, folders };
   persist(next);
   return next;
 }

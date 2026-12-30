@@ -119,6 +119,7 @@ describe("M0 API", () => {
   test("config defaults and patches", async () => {
     const initial = await getJson("/api/config");
     expect(initial.status).toBe(200);
+    expect(initial.body.defaultModelsDir).toBe(posixDir);
     expect(initial.body.folders).toEqual({
       huggingface: `${posixDir}/huggingface`,
       ollama: `${posixDir}/ollama`,
@@ -236,6 +237,7 @@ describe("M0 API", () => {
     expect(list.status).toBe(200);
     expect(list.body.inDocker).toBe(false);
     expect(list.body.dataDir).toBe(posixDir);
+    expect(list.body.defaultModelsDir).toBe(posixDir);
     expect(list.body.providers.map((provider: any) => provider.provider)).toEqual([
       "huggingface",
       "ollama",
@@ -264,6 +266,35 @@ describe("M0 API", () => {
     expect(reset.status).toBe(200);
     expect(reset.body.folder.path).toBe(`${posixDir}/llamacpp`);
     expect(reset.body.folder.isDefault).toBe(true);
+
+    // The default models folder moves default provider folders and keeps custom ones.
+    const customHf = join(tempDir, "custom", "hf-models").replace(/\\/g, "/");
+    await sendJson("PUT", "/api/folders/huggingface", { path: customHf });
+    const base = join(tempDir, "models-root").replace(/\\/g, "/");
+    const setBase = await sendJson("PUT", "/api/folders/default", { path: base });
+    expect(setBase.status).toBe(200);
+    expect(setBase.body.defaultModelsDir).toBe(base);
+    expect(existsSync(base)).toBe(true);
+    const movedLlama = setBase.body.providers.find((provider: any) => provider.provider === "llamacpp");
+    expect(movedLlama.path).toBe(`${base}/llamacpp`);
+    expect(movedLlama.defaultPath).toBe(`${base}/llamacpp`);
+    expect(movedLlama.isDefault).toBe(true);
+    const keptHf = setBase.body.providers.find((provider: any) => provider.provider === "huggingface");
+    expect(keptHf.path).toBe(customHf);
+    const listAfterBase = await getJson("/api/folders");
+    expect(listAfterBase.body.defaultModelsDir).toBe(base);
+
+    const badBase = await sendJson("PUT", "/api/folders/default", { path: "relative/folder" });
+    expect(badBase.status).toBe(400);
+    const missingBase = await sendJson("PUT", "/api/folders/default", {});
+    expect(missingBase.status).toBe(400);
+
+    const resetBase = await sendJson("POST", "/api/folders/default/reset", {});
+    expect(resetBase.status).toBe(200);
+    expect(resetBase.body.defaultModelsDir).toBe(posixDir);
+    expect(resetBase.body.providers.find((provider: any) => provider.provider === "llamacpp").path).toBe(`${posixDir}/llamacpp`);
+    expect(resetBase.body.providers.find((provider: any) => provider.provider === "huggingface").path).toBe(customHf);
+    await sendJson("POST", "/api/folders/huggingface/reset", {});
 
     const relative = await sendJson("PUT", "/api/folders/ollama", { path: "relative/folder" });
     expect(relative.status).toBe(400);

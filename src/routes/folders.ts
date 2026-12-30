@@ -10,6 +10,7 @@ import {
   getDefaultProviderFolder,
   normalizeFolderPath,
   resetProviderFolder,
+  setDefaultModelsDir,
   setProviderFolder,
   type ProviderId,
 } from "../core/config.ts";
@@ -79,7 +80,7 @@ function folderInfo(provider: ProviderId): FolderInfo {
   const config = getConfig();
   const path = config.folders[provider];
   const location = describeFolder(path);
-  const defaultPath = getDefaultProviderFolder(provider);
+  const defaultPath = getDefaultProviderFolder(provider, config.defaultModelsDir);
   return {
     provider,
     label: PROVIDER_LABELS[provider],
@@ -121,6 +122,40 @@ function parseProvider(value: string | undefined): ProviderId {
   }
 }
 
+function prepareFolderPath(rawPath: unknown): string {
+  if (typeof rawPath !== "string") {
+    throw new HttpError('Request body must be { "path": "<absolute folder>" }.', 400);
+  }
+
+  const path = normalizeFolderPath(rawPath);
+
+  if (existsSync(path) && !isDirectory(path)) {
+    throw new HttpError(`Path exists but is not a folder: ${path}`, 400);
+  }
+  try {
+    mkdirSync(path, { recursive: true });
+  } catch (error) {
+    throw new HttpError(`Cannot create folder "${path}": ${messageOf(error)}`, 400);
+  }
+  if (!canWrite(path)) {
+    throw new HttpError(`Folder is not writable: ${path}`, 400);
+  }
+  return path;
+}
+
+function requestPath(body: unknown): unknown {
+  return typeof body === "object" && body !== null && !Array.isArray(body)
+    ? (body as Record<string, unknown>).path
+    : undefined;
+}
+
+function foldersSnapshot(): { defaultModelsDir: string; providers: FolderInfo[] } {
+  return {
+    defaultModelsDir: getConfig().defaultModelsDir,
+    providers: PROVIDER_IDS.map(folderInfo),
+  };
+}
+
 export const folderRoutes: Route[] = [
   {
     method: "GET",
@@ -132,8 +167,27 @@ export const folderRoutes: Route[] = [
         dataDir: getDataDir(),
         mounts: getMounts(),
         roots: listRoots(),
+        defaultModelsDir: getConfig().defaultModelsDir,
         providers: PROVIDER_IDS.map(folderInfo),
       }),
+  },
+  {
+    method: "PUT",
+    path: "/api/folders/default",
+    handler: async ({ req }) => {
+      const body = await readJsonBody(req);
+      const path = prepareFolderPath(requestPath(body));
+      setDefaultModelsDir(path);
+      return json(foldersSnapshot());
+    },
+  },
+  {
+    method: "POST",
+    path: "/api/folders/default/reset",
+    handler: () => {
+      setDefaultModelsDir(getDataDir());
+      return json(foldersSnapshot());
+    },
   },
   {
     method: "PUT",
@@ -141,28 +195,7 @@ export const folderRoutes: Route[] = [
     handler: async ({ req, params }) => {
       const provider = parseProvider(params.provider);
       const body = await readJsonBody(req);
-      const rawPath =
-        typeof body === "object" && body !== null && !Array.isArray(body)
-          ? (body as Record<string, unknown>).path
-          : undefined;
-      if (typeof rawPath !== "string") {
-        throw new HttpError('Request body must be { "path": "<absolute folder>" }.', 400);
-      }
-
-      const path = normalizeFolderPath(rawPath);
-
-      if (existsSync(path) && !isDirectory(path)) {
-        throw new HttpError(`Path exists but is not a folder: ${path}`, 400);
-      }
-      try {
-        mkdirSync(path, { recursive: true });
-      } catch (error) {
-        throw new HttpError(`Cannot create folder "${path}": ${messageOf(error)}`, 400);
-      }
-      if (!canWrite(path)) {
-        throw new HttpError(`Folder is not writable: ${path}`, 400);
-      }
-
+      const path = prepareFolderPath(requestPath(body));
       setProviderFolder(provider, path);
       return json({ folder: folderInfo(provider) });
     },

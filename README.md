@@ -86,7 +86,7 @@ Tabs in the UI:
 - **Online** tab: detected local APIs, online providers with API keys (OpenRouter, FreeLLMAPI, Claude, OpenAI), model filters and install/update buttons for Claude Code, Codex CLI and FreeLLMAPI.
 - **Library** tab: tabs for Local models, Ollama, Hugging Face, llama.cpp, ModelScope and Ollama library, card grids, **Detect default locations**, space stats and delete.
 - **Downloads** tab: ongoing downloads with live progress (updated in place, so scroll position stays) and pause/resume/retry/cancel controls, then download settings: bandwidth limits, priority rate, parallel downloads and **Resume interrupted downloads on launch**. Progress also shows on each downloading card.
-- **Folders** tab: set the download folder for each provider and see which harnesses can use each downloaded model.
+- **Folders** tab: set one **Default models folder** for all provider defaults, change the folder for one provider, and see which harnesses can use each downloaded model.
 - **Install** tab: install Ollama, llama.cpp, LM Studio, Jan, FreeLLMAPI, Claude Code, Codex CLI, Buffy, FreeCode or Capy.ai. In Docker, copy the commands and run them on your computer.
 - **System** tab: CPU, RAM, GPU, every disk or volume with free space details, manual hardware values, and (in the Windows app) **Start when I sign in** and **Quit Hydra LLM Studio**.
 - **Backup** tab: back up, download, restore and delete backups of chats and settings.
@@ -297,7 +297,7 @@ Backups do **not** copy model files or workspace folder contents, and they strip
 
 Compose passes `HYDRA_HF_LOOKUPS_PER_MIN`, `HYDRA_MODELSCOPE_LOOKUPS_PER_MIN` and `HYDRA_LLAMACPP_URL` from `.env` (defaults 30, 20 and empty). See [.env.example](.env.example).
 
-Provider folders, bandwidth limits, priority rate, parallel download count, the resume-on-launch setting (`resumeOnLaunch`, default `true`), saved tokens and online API keys (OpenRouter, FreeLLMAPI, Anthropic, OpenAI), the FreeLLMAPI address, the saved chat server URL, the saved llama-server path and manual hardware details are saved in `config.json`. Start at sign-in is stored as a Windows Startup shortcut, not in `config.json`. Chats (with per-chat settings, workspace paths, summaries and tool notes) are saved in `chats.json`. Environment variables are set in the shell that starts the app, or in `.env` for Compose. On Windows, the Start Menu shortcut does not set custom variables; start the exe from a terminal with variables set if you need them.
+The default models folder (`defaultModelsDir`), provider folders, bandwidth limits, priority rate, parallel download count, the resume-on-launch setting (`resumeOnLaunch`, default `true`), saved tokens and online API keys (OpenRouter, FreeLLMAPI, Anthropic, OpenAI), the FreeLLMAPI address, the saved chat server URL, the saved llama-server path and manual hardware details are saved in `config.json`. Start at sign-in is stored as a Windows Startup shortcut, not in `config.json`. Chats (with per-chat settings, workspace paths, summaries and tool notes) are saved in `chats.json`. Environment variables are set in the shell that starts the app, or in `.env` for Compose. On Windows, the Start Menu shortcut does not set custom variables; start the exe from a terminal with variables set if you need them.
 
 > **Windows tip:** in `.env`, use forward slashes (`C:/Users/you/hydrallmstudio-data`) or double backslashes. An absolute `HYDRA_DATA_DIR` makes host paths usable in a terminal.
 >
@@ -343,8 +343,10 @@ All API routes are JSON under `/api`. Errors look like `{ "error": "message" }`.
 | PATCH | `/api/config` | Update `limits`, `maxParallel`, `resumeOnLaunch`, `systemOverrides` |
 | GET | `/api/system` | CPU, RAM, GPU, data disk, all `disks` volumes, runtime, overrides |
 | GET | `/api/folders` | Current folders, defaults, host paths, mounts |
+| PUT | `/api/folders/default` | Set the default models folder (`{ "path": "/abs/path" }`); default provider folders move with it |
+| POST | `/api/folders/default/reset` | Reset the default models folder to the data folder |
 | PUT | `/api/folders/:provider` | Set a provider folder (`{ "path": "/abs/path" }`) |
-| POST | `/api/folders/:provider/reset` | Reset a provider folder to its default |
+| POST | `/api/folders/:provider/reset` | Reset a provider folder to its default under the default models folder |
 | GET | `/api/fs/list?path=` | List subfolders for the folder picker |
 | GET | `/api/huggingface/search?q=&gguf=1&limit=20&sort=downloads&cursor=` | Browse (empty `q`) or search Hugging Face models |
 | GET | `/api/huggingface/model?repo=org/name` | Files, sizes, SHA-256, licence, target folder |

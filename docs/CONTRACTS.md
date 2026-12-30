@@ -101,6 +101,7 @@ Version 0.2.0 adds `HYDRA_ALLOWED_HOSTS`, `HYDRA_LLAMA_SERVER_BIN`, `HYDRA_OLLAM
   "dataDir": "/data",
   "mounts": [{ "containerPath": "/data", "hostPath": "C:\\Users\\you\\hydrallmstudio-data" }],
   "roots": ["/data", "/data/ollama-mount"],
+  "defaultModelsDir": "/data",
   "providers": [
     {
       "provider": "huggingface",
@@ -121,13 +122,22 @@ Version 0.2.0 adds `HYDRA_ALLOWED_HOSTS`, `HYDRA_LLAMA_SERVER_BIN`, `HYDRA_OLLAM
 
 Outside Docker (local mode), `inDocker` is `false`, `hostPath` equals `path`, every folder is `persistent`, and `roots` lists the existing drive roots and the home folder before the data dir. In Docker, `roots` lists the data dir and configured mounts.
 
+`PUT /api/folders/default` with `{ "path": "/abs/folder" }`
+
+- Sets `defaultModelsDir`. Validates the path (absolute, no `..`), creates the folder (`mkdir -p`), checks it is a writable directory, saves the config.
+- Provider folders that equal the old default (`<old defaultModelsDir>/<provider>`) move to `<new defaultModelsDir>/<provider>`. Custom provider folders stay where they are.
+- Returns `{ "defaultModelsDir": "/abs/folder", "providers": [<FolderInfo>...] }`.
+- 400 on bad path / not writable / not a folder.
+
+`POST /api/folders/default/reset` sets `defaultModelsDir` back to `getDataDir()` with the same rules and response shape.
+
 `PUT /api/folders/:provider` with `{ "path": "/abs/folder" }`
 
 - Validates the path (absolute, no `..`), creates the folder (`mkdir -p`), checks it is a writable directory, saves the config.
 - Returns `{ "folder": <FolderInfo> }` (same shape as one item of `providers`).
 - 400 on bad path / not writable / not a folder; 404 on unknown provider.
 
-`POST /api/folders/:provider/reset` returns `{ "folder": <FolderInfo> }` with the default path.
+`POST /api/folders/:provider/reset` returns `{ "folder": <FolderInfo> }` with the default path under `defaultModelsDir`.
 
 `GET /api/fs/list?path=<absolute folder>`
 
@@ -170,7 +180,8 @@ export interface SystemOverrides {
 }
 
 export interface AppConfig {
-  folders: Record<ProviderId, string>;   // defaults: <DATA_DIR>/<provider>
+  defaultModelsDir: string;              // default: DATA_DIR; base for default provider folders
+  folders: Record<ProviderId, string>;   // defaults: <defaultModelsDir>/<provider>
   limits: Limits;
   maxParallel: number;                   // default 3, whole number 1..10
   resumeOnLaunch: boolean;               // default true; resume interrupted downloads on launch
@@ -184,8 +195,9 @@ Exported functions and classes:
 - `getConfig()`: cached config for the current `HYDRA_DATA_DIR` (reloads if the path changed).
 - `loadConfig()`: force reload from disk. Missing file = defaults. Broken JSON is renamed to `config.json.corrupt-<timestamp>` and defaults are used. Invalid fields fall back to defaults field by field.
 - `updateConfig(patch)`: validate with `applyConfigPatch`, save atomically (temp file + rename), update cache, return the new config.
-- `setProviderFolder(provider, path)` / `resetProviderFolder(provider)`: validate and persist. They do not create folders.
-- `getDataDir()`, `getConfigPath()`, `getDefaultProviderFolder(provider)`, `defaultConfig()`, `resetConfigCache()` (tests).
+- `setProviderFolder(provider, path)` / `resetProviderFolder(provider)`: validate and persist. They do not create folders. `resetProviderFolder` resets to `<defaultModelsDir>/<provider>`.
+- `setDefaultModelsDir(path)`: validate and persist the default models folder; default provider folders follow the new base, custom ones stay put. Does not create folders.
+- `getDataDir()`, `getConfigPath()`, `getDefaultProviderFolder(provider, baseDir = getDataDir())`, `defaultConfig()`, `resetConfigCache()` (tests).
 - `normalizeFolderPath(input)`: validates and normalizes a folder path; throws `ConfigError`.
 - `assertProviderId(value)` / `isProviderId(value)`.
 - Pure validators: `applyLimitsPatch(current, patch)`, `applySystemOverridesPatch(current, patch)`, `applyConfigPatch(current, patch)`, `sanitizeStoredConfig(raw, dataDir)`.
@@ -194,6 +206,7 @@ Rules to keep:
 
 - **Priority 2x rule.** When `perDownloadMBps` changes and the old `priorityMBps` was exactly `2 * old perDownloadMBps`, `priorityMBps` becomes `2 * new perDownloadMBps`. If the patch also sets `priorityMBps`, or the user had changed priority away from 2x, priority keeps its value. Effective rates for the engine: when `limits.unlimited` is true, ignore all rates. Otherwise a normal job is capped by `min(perDownloadMBps, totalMBps)` and a priority job by `min(priorityMBps, totalMBps)`; the total across all running jobs never exceeds `totalMBps`. Priority jobs get tokens first.
 - `resumeOnLaunch` must be a boolean in a patch (400 otherwise). Stored non-boolean values fall back to `true`; `defaultConfig()` sets `true`.
+- `defaultModelsDir` is stored as an absolute normalized path. Missing or invalid stored values fall back to `DATA_DIR`. Provider folders without a stored value default to `<defaultModelsDir>/<provider>`. It is not patchable through `PATCH /api/config`; use `PUT /api/folders/default`.
 - `providerOptions` is intentionally not patchable through `PATCH /api/config`. Add a dedicated route for tokens (for example `PUT /api/providers/huggingface/token`) and never log the value or return it unmasked.
 - Do not store large job lists in `config.json`. Engine state (queue, partial downloads) must live in separate files under the data dir.
 

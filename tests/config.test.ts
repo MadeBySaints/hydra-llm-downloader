@@ -13,12 +13,14 @@ import {
   getConfig,
   getConfigPath,
   getDataDir,
+  getDefaultProviderFolder,
   isPackagedExecutable,
   loadConfig,
   normalizeFolderPath,
   resetConfigCache,
   resetProviderFolder,
   sanitizeStoredConfig,
+  setDefaultModelsDir,
   setProviderFolder,
   updateConfig,
   userDataDir,
@@ -52,12 +54,14 @@ describe("config defaults and loading", () => {
 
     expect(getDataDir()).toBe(dataDir);
     expect(getConfigPath()).toBe(`${dataDir}/config.json`);
+    expect(config.defaultModelsDir).toBe(dataDir);
     expect(config.folders).toEqual({
       huggingface: `${dataDir}/huggingface`,
       ollama: `${dataDir}/ollama`,
       llamacpp: `${dataDir}/llamacpp`,
       modelscope: `${dataDir}/modelscope`,
     });
+    expect(getDefaultProviderFolder("huggingface", dataDir)).toBe(`${dataDir}/huggingface`);
     expect(config.limits).toEqual(DEFAULT_LIMITS);
     expect(config.maxParallel).toBe(3);
     expect(config.resumeOnLaunch).toBe(true);
@@ -147,10 +151,29 @@ describe("config defaults and loading", () => {
   test("sanitizeStoredConfig handles non-object input", () => {
     const config = sanitizeStoredConfig("oops", "/data");
     expect(config.folders.huggingface).toBe("/data/huggingface");
+    expect(config.defaultModelsDir).toBe("/data");
     expect(config.maxParallel).toBe(3);
     expect(config.resumeOnLaunch).toBe(true);
     expect(sanitizeStoredConfig({ resumeOnLaunch: false }, "/data").resumeOnLaunch).toBe(false);
     expect(sanitizeStoredConfig({ resumeOnLaunch: "yes" }, "/data").resumeOnLaunch).toBe(true);
+  });
+
+  test("sanitizeStoredConfig keeps a stored default models folder", () => {
+    const dataDir = posixTemp();
+    const custom = join(tempDir, "shared-models").replace(/\\/g, "/");
+    const customOllama = join(tempDir, "custom-ollama").replace(/\\/g, "/");
+    const config = sanitizeStoredConfig(
+      { defaultModelsDir: custom, folders: { ollama: customOllama } },
+      dataDir,
+    );
+    expect(config.defaultModelsDir).toBe(custom);
+    expect(config.folders.huggingface).toBe(`${custom}/huggingface`);
+    expect(config.folders.ollama).toBe(customOllama);
+    expect(config.folders.llamacpp).toBe(`${custom}/llamacpp`);
+
+    const bad = sanitizeStoredConfig({ defaultModelsDir: "relative/path" }, dataDir);
+    expect(bad.defaultModelsDir).toBe(dataDir);
+    expect(bad.folders.huggingface).toBe(`${dataDir}/huggingface`);
   });
 });
 
@@ -262,6 +285,7 @@ describe("config patches", () => {
     expect(() => applyConfigPatch(current, { maxParallel: "3" })).toThrow(ConfigError);
     expect(() => applyConfigPatch(current, { limits: "fast" })).toThrow(ConfigError);
     expect(() => applyConfigPatch(current, { resumeOnLaunch: "true" })).toThrow(ConfigError);
+    expect(() => applyConfigPatch(current, { defaultModelsDir: "/models" })).toThrow(ConfigError);
   });
 });
 
@@ -280,7 +304,35 @@ describe("provider folders", () => {
     expect(getConfig().folders.llamacpp).toBe(`${posixTemp()}/llamacpp`);
   });
 
+  test("setDefaultModelsDir moves default folders and keeps custom ones", () => {
+    const base = join(tempDir, "models-root").replace(/\\/g, "/");
+    const custom = join(tempDir, "custom-llama").replace(/\\/g, "/");
+    setProviderFolder("llamacpp", custom);
+
+    const saved = setDefaultModelsDir(base);
+    expect(saved.defaultModelsDir).toBe(base);
+    expect(saved.folders.huggingface).toBe(`${base}/huggingface`);
+    expect(saved.folders.ollama).toBe(`${base}/ollama`);
+    expect(saved.folders.modelscope).toBe(`${base}/modelscope`);
+    expect(saved.folders.llamacpp).toBe(custom);
+
+    resetConfigCache();
+    expect(getConfig().defaultModelsDir).toBe(base);
+
+    // Resetting a provider folder goes to its default under the chosen base.
+    expect(resetProviderFolder("llamacpp").folders.llamacpp).toBe(`${base}/llamacpp`);
+
+    // Moving the base back leaves custom folders alone.
+    setProviderFolder("llamacpp", custom);
+    const back = setDefaultModelsDir(posixTemp());
+    expect(back.defaultModelsDir).toBe(posixTemp());
+    expect(back.folders.huggingface).toBe(`${posixTemp()}/huggingface`);
+    expect(back.folders.llamacpp).toBe(custom);
+  });
+
   test("rejects bad provider ids and paths", () => {
+    expect(() => setDefaultModelsDir("relative/folder")).toThrow(ConfigError);
+    expect(() => setDefaultModelsDir("/tmp/a/../b")).toThrow(ConfigError);
     expect(() => setProviderFolder("bogus", "/tmp/x")).toThrow(ConfigError);
     expect(() => resetProviderFolder("bogus")).toThrow(ConfigError);
     expect(() => setProviderFolder("ollama", "relative/folder")).toThrow(ConfigError);
