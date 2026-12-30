@@ -482,9 +482,11 @@ Press **Refresh** in a section to load the list and the space figures again.
 
 ## 2.5 Model folders
 
-Open the **Folders** tab. You see one card for each provider: Hugging Face, Ollama, llama.cpp and ModelScope.
+Open the **Folders** tab. At the top is a **Default models folder** card. Below it is one card for each provider: Hugging Face, Ollama, llama.cpp and ModelScope.
 
-Each card shows:
+The **Default models folder** sets the base folder for model storage. Provider folders that still use their default path go under it, one folder per provider (for example `<default folder>/huggingface` and `<default folder>/ollama`). Press **Change default folder** to pick a new base folder. Press **Use default** to go back to the app data folder. Provider folders that you changed by hand keep their own path when the default changes.
+
+Each provider card shows:
 
 - **Folder in app**: the path the app writes to.
 - **On your host**: the real path on your computer when the app runs in Docker and knows the host mount. In local mode, the folder is already a real path on this computer.
@@ -493,9 +495,9 @@ Press **Change folder** to open the folder picker:
 
 1. Click a subfolder to enter it, or click a drive or mount in the **Jump to** row.
 2. Type a path in the box and press **Go** to go straight to it.
-3. Press **Select this folder** to save. Press **Use default** to go back to the default folder for that provider.
+3. Press **Select this folder** to save. Press **Use default** to go back to the default folder for that provider under the default models folder.
 
-Default folders sit under the data folder, one folder per provider (for example `hydrallmstudio-data/huggingface` and `hydrallmstudio-data/ollama`). On a normal local run you can pick any folder on any drive.
+By default the default models folder is the app data folder, so provider folders sit under it (for example `hydrallmstudio-data/huggingface` and `hydrallmstudio-data/ollama`). You can change it to any folder on any drive. New downloads for a provider use its current folder.
 
 In Docker, a folder inside a host mount is marked **kept**. A folder outside a host mount is marked **temporary**, and the picker shows a warning before you save.
 

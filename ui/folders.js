@@ -86,6 +86,42 @@ export async function mount(root, hydra) {
       </article>`;
   }
 
+  function defaultFolderExample(base, name) {
+    return `${String(base || "").replace(/\/+$/, "")}/${name}`.replace(/^\/\//, "/");
+  }
+
+  function defaultCardHtml() {
+    if (!data) return "";
+    const base = data.defaultModelsDir || data.dataDir || "";
+    const isDataDir = base === data.dataDir;
+    const example = defaultFolderExample(base, "huggingface");
+    return `
+      <section class="card folder-card folder-default-card" aria-label="Default models folder">
+        <header class="folder-head">
+          <div class="folder-title">
+            <span class="folder-default-icon" aria-hidden="true">${ICONS.folder}</span>
+            <h3>Default models folder</h3>
+          </div>
+          <div class="folder-state-row">
+            ${isDataDir
+              ? `<span class="lib-state is-ok"><span class="lib-dot lib-dot-ok"></span>App data folder</span>`
+              : `<span class="lib-state is-info"><span class="lib-dot lib-dot-info"></span>Custom</span>`}
+          </div>
+        </header>
+        <p class="folder-note muted small">Provider folders that use their default path go under this folder, for example <code>${escapeHtml(example)}</code>. Folders you changed by hand stay where they are.</p>
+        <div class="folder-paths">
+          <div class="folder-path-row">
+            <span class="folder-path-label">Folder</span>
+            <code class="folder-path" title="${escapeHtml(base)}">${escapeHtml(base)}</code>
+          </div>
+        </div>
+        <footer class="folder-foot">
+          <button type="button" class="btn btn-small" data-action="change-default">${ICONS.folder} Change default folder</button>
+          <button type="button" class="btn btn-ghost btn-small" data-action="reset-default" ${isDataDir ? "disabled" : ""}>Use default</button>
+        </footer>
+      </section>`;
+  }
+
   function render() {
     if (loadError) {
       root.innerHTML = `
@@ -112,11 +148,12 @@ export async function mount(root, hydra) {
          </div>`
       : `<div class="folders-intro">
            <span class="lib-dot lib-dot-ok" aria-hidden="true"></span>
-           <span><strong>Local mode.</strong> Downloads go straight to folders on this computer. Pick any folder on any drive; each provider keeps its own folder.</span>
+           <span><strong>Local mode.</strong> Downloads go straight to folders on this computer. Set one default models folder, or change the folder for one provider. Pick any folder on any drive.</span>
          </div>`;
 
     root.innerHTML = `
       ${intro}
+      ${defaultCardHtml()}
       <div class="folder-grid">
         ${data.providers.map(cardHtml).join("")}
       </div>`;
@@ -145,6 +182,20 @@ export async function mount(root, hydra) {
       const result = await api(`/api/folders/${encodeURIComponent(provider)}/reset`, { method: "POST" });
       applyFolderUpdate(result.folder);
       toast(`${result.folder.label} folder reset to the default.`, "success");
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }
+
+  async function resetDefaultFolder() {
+    try {
+      const result = await api("/api/folders/default/reset", { method: "POST" });
+      if (data) {
+        data.defaultModelsDir = result.defaultModelsDir;
+        data.providers = result.providers;
+      }
+      render();
+      toast("Default models folder reset to the app data folder.", "success");
     } catch (error) {
       toast(error.message, "error");
     }
@@ -234,7 +285,7 @@ export async function mount(root, hydra) {
         <div class="modal lib-folder-modal" role="dialog" aria-modal="true" aria-labelledby="picker-title">
           <header class="modal-header">
             <div>
-              <p class="eyebrow">Download folder for</p>
+              <p class="eyebrow">${escapeHtml(state.eyebrow || "Download folder for")}</p>
               <h2 id="picker-title">${escapeHtml(state.label)}</h2>
             </div>
             <button type="button" class="icon-btn" data-action="close" aria-label="Close folder picker">${ICONS.close}</button>
@@ -338,21 +389,21 @@ export async function mount(root, hydra) {
     renderModal();
   }
 
-  async function openPicker(providerId) {
-    const provider = data && data.providers.find((item) => item.provider === providerId);
-    if (!provider) return;
+  async function openPickerFor({ target, label, eyebrow, path }) {
     picker = {
-      provider: provider.provider,
-      label: provider.label,
-      path: provider.path,
+      provider: target,
+      isDefault: target === "default",
+      eyebrow,
+      label,
+      path,
       parent: null,
       roots: data
         ? (Array.isArray(data.roots) && data.roots.length ? data.roots : [data.dataDir, ...(data.mounts || []).map((mount) => mount.containerPath)])
         : [],
       entries: [],
       truncated: false,
-      selectedPath: provider.path,
-      typedPath: provider.path,
+      selectedPath: path,
+      typedPath: path,
       error: "",
       notice: "",
       busy: true,
@@ -361,30 +412,65 @@ export async function mount(root, hydra) {
     pickerReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     document.addEventListener("keydown", onModalKey);
     renderModal();
-    await navigateTo(provider.path);
+    await navigateTo(path);
     if (picker) {
       picker.focusInput = true;
       renderModal();
     }
   }
 
+  function openPicker(providerId) {
+    const provider = data && data.providers.find((item) => item.provider === providerId);
+    if (!provider) return;
+    void openPickerFor({
+      target: provider.provider,
+      label: provider.label,
+      eyebrow: "Download folder for",
+      path: provider.path,
+    });
+  }
+
+  function openDefaultPicker() {
+    if (!data) return;
+    void openPickerFor({
+      target: "default",
+      label: "Default models folder",
+      eyebrow: "Base folder for models",
+      path: data.defaultModelsDir || data.dataDir,
+    });
+  }
+
   async function saveFolder(path) {
     if (!picker) return;
-    const provider = picker.provider;
+    const target = picker.provider;
     picker.busy = true;
     picker.error = "";
     picker.notice = "";
     renderModal();
 
     try {
-      const result = await api(`/api/folders/${encodeURIComponent(provider)}`, {
-        method: "PUT",
-        body: { path },
-      });
-      const folder = result.folder;
-      closePicker();
-      applyFolderUpdate(folder);
-      toast(`${folder.label} folder saved.`, "success");
+      if (target === "default") {
+        const result = await api("/api/folders/default", {
+          method: "PUT",
+          body: { path },
+        });
+        closePicker();
+        if (data) {
+          data.defaultModelsDir = result.defaultModelsDir;
+          data.providers = result.providers;
+        }
+        render();
+        toast("Default models folder saved.", "success");
+      } else {
+        const result = await api(`/api/folders/${encodeURIComponent(target)}`, {
+          method: "PUT",
+          body: { path },
+        });
+        const folder = result.folder;
+        closePicker();
+        applyFolderUpdate(folder);
+        toast(`${folder.label} folder saved.`, "success");
+      }
     } catch (error) {
       if (!picker) return;
       picker.busy = false;
@@ -400,6 +486,10 @@ export async function mount(root, hydra) {
 
   function selectDefault() {
     if (!picker || !data) return;
+    if (picker.provider === "default") {
+      saveFolder(data.dataDir);
+      return;
+    }
     const provider = data.providers.find((item) => item.provider === picker.provider);
     if (provider) saveFolder(provider.defaultPath);
   }
@@ -413,7 +503,9 @@ export async function mount(root, hydra) {
     if (!button) return;
     const action = button.dataset.action;
     if (action === "change") openPicker(button.dataset.provider || "");
+    else if (action === "change-default") openDefaultPicker();
     else if (action === "reset") resetFolder(button.dataset.provider || "");
+    else if (action === "reset-default") resetDefaultFolder();
     else if (action === "reload") refresh();
   });
 
