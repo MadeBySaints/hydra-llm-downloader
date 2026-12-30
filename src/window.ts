@@ -83,15 +83,27 @@ export interface AppWindowHandle {
   close: () => void;
 }
 
+export interface DefaultBrowserLaunch {
+  command: string[];
+  windowsHide: boolean;
+}
+
+/** Command that opens a URL in the default browser. On Windows, hide cmd's console window. */
+export function defaultBrowserLaunch(url: string, platform: NodeJS.Platform): DefaultBrowserLaunch {
+  if (platform === "win32") return { command: ["cmd", "/c", "start", "", url], windowsHide: true };
+  if (platform === "darwin") return { command: ["open", url], windowsHide: false };
+  return { command: ["xdg-open", url], windowsHide: false };
+}
+
 function openDefaultBrowser(url: string, platform: NodeJS.Platform): boolean {
   try {
-    const command =
-      platform === "win32"
-        ? ["cmd", "/c", "start", "", url]
-        : platform === "darwin"
-          ? ["open", url]
-          : ["xdg-open", url];
-    const child = Bun.spawn(command, { stdin: "ignore", stdout: "ignore", stderr: "ignore" });
+    const launch = defaultBrowserLaunch(url, platform);
+    const child = Bun.spawn(launch.command, {
+      stdin: "ignore",
+      stdout: "ignore",
+      stderr: "ignore",
+      ...(launch.windowsHide ? { windowsHide: true } : {}),
+    });
     return Boolean(child.pid);
   } catch {
     return false;

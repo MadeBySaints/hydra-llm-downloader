@@ -1,5 +1,7 @@
 import { createApp } from "./app.ts";
+import { installAppLog } from "./core/app-log.ts";
 import { getDataDir, joinPosix } from "./core/config.ts";
+import { showStartupErrorDialog } from "./core/error-dialog.ts";
 import { APP_TITLE, VERSION } from "./core/version.ts";
 import { shutdownManagedLlamaServer } from "./engine/llama-server.ts";
 import { getDownloadManager } from "./engine/queue.ts";
@@ -26,6 +28,9 @@ function isAddressInUse(error: unknown): boolean {
   return /EADDRINUSE|address already in use/i.test(String(record.message ?? error));
 }
 
+// Keep a persistent record of console output before the first startup message.
+const appLog = installAppLog({ logPath: joinPosix(getDataDir(), "app.log") });
+
 const port = parsePort(process.env.PORT);
 const hostname = process.env.HOST?.trim() || "127.0.0.1";
 const baseUrl = appBaseUrl(hostname, port);
@@ -46,11 +51,14 @@ async function hasRunningInstance(): Promise<boolean> {
 // (for tests or when the UI is opened by hand). Docker never opens a window.
 const noWindow = /^(1|true|yes|on)$/i.test((process.env.HYDRA_NO_WINDOW ?? "").trim());
 const inDocker = /^(1|true)$/i.test((process.env.HYDRA_IN_DOCKER ?? "").trim());
+// --background starts the server and tray with no app window (used by the
+// Windows startup-at-sign-in shortcut). A normal launch still opens the window.
+const background = process.argv.slice(1).includes("--background");
 
 // A second launch against a running server opens the app window for that
 // server and exits cleanly. No shutdown hook is attached to this short-lived process.
 function attachToRunningInstance(): never {
-  if (isLoopbackBind && !noWindow && !inDocker) {
+  if (isLoopbackBind && !noWindow && !inDocker && !background) {
     // This process exits right after opening the window, so the window process
     // must be detached to stay alive.
     const handle = openAppWindow(baseUrl, joinPosix(getDataDir(), "window-profile"), { detach: true });
@@ -85,6 +93,12 @@ try {
   if (isAddressInUse(error) && (await hasRunningInstance())) attachToRunningInstance();
   const message = error instanceof Error ? error.message : String(error);
   console.error(`${APP_TITLE} could not start on http://${hostname}:${port}: ${message}`);
+  if (!inDocker && !noWindow) {
+    await showStartupErrorDialog({
+      title: APP_TITLE,
+      message: `${APP_TITLE} could not start on http://${hostname}:${port}.\n\n${message}\n\nLog file: ${appLog.logPath}`,
+    });
+  }
   process.exit(1);
 }
 
@@ -102,6 +116,16 @@ if (!isLoopbackBind) {
 const tunnel = await startTunnelFromEnv();
 if (tunnel) {
   console.log(`[tunnel] Ollama throttling tunnel listening on ${tunnel.host}:${tunnel.port}`);
+}
+
+// Desktop and background launches load the saved download queue right away so
+// interrupted downloads can resume without waiting for the UI to open.
+if (isLoopbackBind && !noWindow && !inDocker) {
+  try {
+    getDownloadManager();
+  } catch (error) {
+    console.warn("[downloads] Could not load the download queue:", error);
+  }
 }
 
 let appWindow: AppWindowHandle | null = null;
@@ -177,17 +201,28 @@ if (isLoopbackBind && !noWindow && !inDocker) {
   // Windows gets a tray icon, so closing the window keeps downloads running.
   // Elsewhere (or if the tray helper does not start), closing the window quits.
   tray = startTray({ url: baseUrl, exePath: process.execPath, logPath: joinPosix(getDataDir(), "tray.log") });
-  const opened = openMainWindow();
-  if (opened.kind === "window") {
-    const closeHint = tray ? "Close the window to keep it running in the system tray." : "Close the window to quit.";
-    console.log(`${APP_TITLE} opened in its own window (${opened.browser}). ${closeHint}`);
-  } else if (opened.kind === "browser") {
-    console.log(`${APP_TITLE} opened in your default browser: ${baseUrl}`);
+  if (background) {
+    // Startup at sign-in: keep the server and tray running with no app window.
+    if (tray) {
+      console.log(`${APP_TITLE} started in the background. Use the tray menu to open Hydra LLM Studio or to quit fully.`);
+    } else {
+      console.log(`${APP_TITLE} started in the background at ${baseUrl}.`);
+    }
   } else {
-    console.log(`Open ${baseUrl} in a browser to use ${APP_TITLE}.`);
+    const opened = openMainWindow();
+    if (opened.kind === "window") {
+      const closeHint = tray ? "Close the window to keep it running in the system tray." : "Close the window to quit.";
+      console.log(`${APP_TITLE} opened in its own window (${opened.browser}). ${closeHint}`);
+    } else if (opened.kind === "browser") {
+      console.log(`${APP_TITLE} opened in your default browser: ${baseUrl}`);
+    } else {
+      console.log(`Open ${baseUrl} in a browser to use ${APP_TITLE}.`);
+    }
+    if (tray) {
+      console.log("System tray icon is active. Use the tray menu to open Hydra LLM Studio or to quit fully.");
+    }
   }
   if (tray) {
-    console.log("System tray icon is active. Use the tray menu to open Hydra LLM Studio or to quit fully.");
     setDesktopActions({
       openWindow: async () => {
         // The launcher process can exit early after handing the window to an
@@ -202,6 +237,14 @@ if (isLoopbackBind && !noWindow && !inDocker) {
     });
   }
 }
+
+process.on("uncaughtException", (error) => {
+  console.error("[fatal] Uncaught exception:", error);
+  process.exit(1);
+});
+process.on("unhandledRejection", (reason) => {
+  console.error("[fatal] Unhandled promise rejection:", reason);
+});
 
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
