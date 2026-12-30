@@ -23,7 +23,7 @@ This chapter shows how to install the app, how to start it and where it keeps yo
 
 | Method | Operating system | Best for |
 |---|---|---|
-| Windows installer | 64-bit Windows 10 or 11 | Most Windows users. One setup file, Start Menu shortcut, no admin rights. |
+| Windows installer | 64-bit Windows 10 or 11 | Most Windows users. One setup file, Start Menu shortcut, optional start-at-sign-in task, no admin rights. |
 | Portable exe or zip | Windows (exe), macOS and Linux (exe) | Users who do not want an installer, or who want to run the app from a USB disk. |
 | Run from source | Windows, macOS, Linux | Developers and users who have Bun 1.4 or newer. |
 | Docker Compose | Any OS with Docker | Users who want a container. The container sees only the folders you mount. |
@@ -46,7 +46,7 @@ The app listens on `127.0.0.1` by default. Keep it that way. Do not publish it t
 
 1. Double-click `HydraLLMStudio-Setup-0.2.0.exe`.
 2. Follow the wizard. The installer is per-user. It does not ask for administrator rights.
-3. Optional: tick **Create a desktop icon** on the tasks page.
+3. On the tasks page, **Start Hydra LLM Studio in the system tray when I sign in** is checked by default. Optional: tick **Create a desktop icon**.
 4. Press **Install**. The setup copies the app and the docs.
 5. Leave **Launch Hydra LLM Studio** ticked to start the app when the setup ends.
 
@@ -54,19 +54,17 @@ The default install folder is `%LOCALAPPDATA%\Programs\Hydra LLM Studio`. The se
 
 The app keeps your data outside the install folder, in a per-user data folder: `%LOCALAPPDATA%\HydraLLMStudio` on Windows, `~/Library/Application Support/HydraLLMStudio` on macOS and `~/.local/share/hydrallmstudio` on Linux (or `$XDG_DATA_HOME/hydrallmstudio` when `XDG_DATA_HOME` is set). Updates and uninstall do not touch it. Set `HYDRA_DATA_DIR` to an absolute path to use a different folder.
 
-A console window opens when the app starts, and the app opens in its own window. The console shows lines like:
+On Windows the app is a GUI program, so no terminal window opens. The app opens in its own window. Server messages and errors go to `app.log` in the data folder (`%LOCALAPPDATA%\HydraLLMStudio\app.log`). The file is timestamped, keeps the newest entries and is capped at 256 KB. If the app cannot start (for example, port 18765 is held by another program), a Windows error message box shows the problem and the log path. On macOS and Linux, messages print in the terminal that started the app.
 
-```text
-Hydra LLM Studio v0.2.0 listening on http://127.0.0.1:18765
-Hydra LLM Studio opened in its own window (Microsoft Edge). Close the window to keep it running in the system tray.
-System tray icon is active. Use the tray menu to open Hydra LLM Studio or to quit fully.
-```
+Hydra LLM Studio adds a system tray icon on Windows. Close the app window to keep the app and downloads running in the tray. Click the tray icon to open the window again, or choose **Quit Hydra LLM Studio** in the tray menu, or use **System → Quit Hydra LLM Studio**, to stop the app fully. The tray helper puts its icon back after an Explorer restart. It checks the server every ~6 s and retries three times before it stops. If the tray helper stops while the app is running, the app starts it again by itself. To see why it stopped, look at the `[tray]` lines in `app.log` or at `%LOCALAPPDATA%\HydraLLMStudio\tray.log` (capped at 64 KB). On other systems, closing the app window stops the app. The app window uses Microsoft Edge or Google Chrome in app mode, with no browser tabs or address bar. If neither browser is found, it opens in your default browser. Set `HYDRA_NO_WINDOW=1` to skip the window and the tray icon, and use a browser yourself.
 
-Keep the console window open while you use the app. On Windows, Hydra LLM Studio adds a system tray icon. Close the app window to keep the app running in the tray, and downloads continue. Click the tray icon to open the window again, or choose **Quit Hydra LLM Studio** in the tray menu to stop the app fully. If the tray helper stops while the app is running, the app starts it again by itself. To see why it stopped, look at the `[tray]` lines in the console or at `%LOCALAPPDATA%\HydraLLMStudio\tray.log`. You can also press `Ctrl+C` in the console to stop it. On other systems, closing the app window stops the app. The app window uses Microsoft Edge or Google Chrome in app mode, with no browser tabs or address bar. If neither browser is found, it opens in your default browser. Set `HYDRA_NO_WINDOW=1` to skip the window and the tray icon, and use a browser yourself.
+**Start when I sign in.** The setup adds a Startup shortcut by default: `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\Hydra LLM Studio.lnk`. It starts the installed exe with `--background`, which runs the server and the tray icon with no app window. Use the **Start when I sign in** checkbox in the **System** tab to add or remove it. The uninstaller removes the Startup shortcut.
 
-If Hydra LLM Studio is already running, start it again from the Start Menu or Desktop shortcut to open (or reopen) its app window at the running address. The second start exits and does not start a second copy. If the second start runs with `HYDRA_NO_WINDOW=1` or in Docker, it only prints the running URL and exits without opening a window. An early exit of the browser launcher does not stop the server by mistake. On Windows, closing the app window of a normally started app keeps it running in the system tray. On other systems, closing the app window quits it.
+**Resume interrupted downloads.** By default, downloads that were running when the app closed or crashed resume on the next launch. Downloads you paused by hand stay paused. Change this with **Resume interrupted downloads on launch** in the **Downloads** tab (saved as `resumeOnLaunch` in `config.json`).
 
-**Uninstall:** open **Settings → Apps → Installed apps**, select **Hydra LLM Studio** and press **Uninstall**. You can also run `unins000.exe` in the install folder. The uninstaller removes the app files and shortcuts. It does not remove your data folder in `%LOCALAPPDATA%\HydraLLMStudio`. Back up your data first if you plan to delete the app completely. See [4. Backup, security and troubleshooting](#4-backups-security-and-troubleshooting).
+If Hydra LLM Studio is already running, start it again from the Start Menu or Desktop shortcut to open (or reopen) its app window at the running address. The second start exits and does not start a second copy. If the second start runs with `--background`, `HYDRA_NO_WINDOW=1` or in Docker, it exits without opening a window (the headless modes only print the running URL). An early exit of the browser launcher does not stop the server by mistake. On Windows, closing the app window of a normally started app keeps it running in the system tray. On other systems, closing the app window quits it.
+
+**Uninstall:** open **Settings → Apps → Installed apps**, select **Hydra LLM Studio** and press **Uninstall**. You can also run `unins000.exe` in the install folder. The uninstaller removes the app files and shortcuts, including the Startup shortcut. It does not remove your data folder in `%LOCALAPPDATA%\HydraLLMStudio`. Back up your data first if you plan to delete the app completely. See [4. Backup, security and troubleshooting](#4-backups-security-and-troubleshooting).
 
 **Silent install (optional):** run the setup file with `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART`. Add `/DIR="D:\Apps\HydraLLMStudio"` to pick another folder. The launch step is skipped in silent mode.
 
@@ -93,11 +91,11 @@ To use the portable copy:
 1. Extract the whole zip into one folder, for example `D:\HydraLLMStudio`.
 2. Run `HydraLLMStudio.exe`. It needs no other files.
 3. Double-click `HydraLLMStudio.exe`.
-4. The app opens in its own window. If Edge or Chrome is not found, it opens in your default browser.
+4. The app opens in its own window with no terminal window. If Edge or Chrome is not found, it opens in your default browser.
 
 The portable exe also keeps its data in the per-user data folder (see section 1.3), not in the folder you extracted it to. Set `HYDRA_DATA_DIR` to an absolute path to keep data beside the exe instead.
 
-The UI files are embedded in the exe, so the exe runs on its own. Hydra LLM Studio opens in its own window with Microsoft Edge or Google Chrome in app mode, with no browser tabs or address bar. Set `HYDRA_NO_WINDOW=1` to skip the window and the tray icon, or `HYDRA_UI_DIR` to load UI files from a folder (for development). Start the exe again while Hydra LLM Studio is running to reopen its app window; it does not start a second copy.
+The UI files are embedded in the exe, so the exe runs on its own. On Windows it opens with no terminal window and uses the same `app.log` and tray icon as the installed app. Hydra LLM Studio opens in its own window with Microsoft Edge or Google Chrome in app mode, with no browser tabs or address bar. Set `HYDRA_NO_WINDOW=1` to skip the window and the tray icon, or `HYDRA_UI_DIR` to load UI files from a folder (for development). Start the exe again while Hydra LLM Studio is running to reopen its app window; it does not start a second copy.
 
 ## 1.5 Run from source
 
@@ -108,7 +106,7 @@ bun install
 bun run start
 ```
 
-Open <http://127.0.0.1:18765>. The app saves data in `./hydrallmstudio-data` under the folder where you ran the command.
+Open <http://127.0.0.1:18765>. The app saves data in `./hydrallmstudio-data` under the folder where you ran the command. On Windows, a source run keeps the terminal open and prints server messages there, still adds a tray icon, and stops with `Ctrl+C` in the terminal.
 
 For development, use watch mode:
 
@@ -151,7 +149,7 @@ Do these steps on a 64-bit Windows computer. The exe is built for the operating 
    powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-installer.ps1
    ```
 
-5. The script builds `dist\HydraLLMStudio.exe` with `bun build --compile --asset ui` (UI embedded), copies the docs, and compiles `installer\windows\HydraLLMStudio.iss`.
+5. The script builds `dist\HydraLLMStudio.exe` with `bun build --compile --asset ui` (UI embedded). On Windows the exe is a GUI program built with `--windows-hide-console` and metadata from `package.json` and `assets/hydra.ico`, so no terminal window opens. The script copies the docs and compiles `installer\windows\HydraLLMStudio.iss`.
 
 The result is:
 
@@ -169,7 +167,7 @@ To compile the installer file yourself, run:
 ISCC.exe /DAppVersion=0.2.0 installer\windows\HydraLLMStudio.iss
 ```
 
-The installer is per-user (`PrivilegesRequired=lowest`), supports 64-bit Windows (`x64compatible`), adds a Start Menu shortcut, offers an optional Desktop shortcut, starts the app after install, and leaves your data folder in place on uninstall.
+The installer is per-user (`PrivilegesRequired=lowest`), supports 64-bit Windows (`x64compatible`), adds a Start Menu shortcut, offers an optional Desktop shortcut, adds a default start-at-sign-in task (a Startup folder shortcut that launches the app with `--background`), starts the app after install, and leaves your data folder in place on uninstall.
 
 To build only the executable, run:
 
@@ -177,7 +175,7 @@ To build only the executable, run:
 bun run build:exe
 ```
 
-This writes `dist\HydraLLMStudio.exe` (or `dist/HydraLLMStudio` on macOS and Linux) with the UI embedded, and copies the docs to `dist`. The exe runs on its own.
+This writes `dist\HydraLLMStudio.exe` (or `dist/HydraLLMStudio` on macOS and Linux) with the UI embedded, and copies the docs to `dist`. The exe runs on its own. GitHub Actions runs these checks on Windows (`.github/workflows/windows.yml`) and attaches the exe and installer to a GitHub release when a `v*` tag is pushed (`.github/workflows/release.yml`).
 
 ## 1.7 Start with Docker Compose (optional)
 
@@ -258,11 +256,13 @@ You can change these settings for a direct run (exe or source):
 |---|---|---|
 | `PORT` | `18765` | Port for the browser UI. If Hydra LLM Studio already uses it, a second start reopens the app window instead. If another program uses it, pick another free port |
 | `HOST` | `127.0.0.1` | Listen address. Keep the default for local-only use |
-| `HYDRA_DATA_DIR` | `./hydrallmstudio-data` from source; `%LOCALAPPDATA%\HydraLLMStudio` for the exe | Folder for settings, chats, backups and model folders |
+| `HYDRA_DATA_DIR` | `./hydrallmstudio-data` from source; `%LOCALAPPDATA%\HydraLLMStudio` for the exe | Folder for settings, chats, backups, logs and model folders |
 | `HYDRA_UI_DIR` | empty | Optional folder with custom UI files. Otherwise the exe uses the UI embedded in it (or `ui/` from source) |
 | `HYDRA_NO_WINDOW` | empty | Set to `1` to not open the app window; open the URL in a browser yourself. A second start with this set only prints the running URL and exits |
 
 `HYDRA_PORT` is for Docker Compose only. For a direct run, set `PORT`.
+
+On Windows the exe also accepts the argument `--background`. It starts the server and the tray icon with no app window. The start-at-sign-in shortcut uses it.
 
 Examples for a direct run:
 
@@ -302,14 +302,15 @@ hydrallmstudio-data/
   ollama/           default folder for Ollama models
   llamacpp/         default folder for llama.cpp files
   modelscope/       default folder for ModelScope downloads
-  tray.log          tray helper exit and restart log (Windows only, capped at 64 KB, safe to delete)
+  app.log           server log mirror (timestamped, capped at 256 KB, safe to delete)
+  tray.log          tray helper log (Windows only, capped at 64 KB, safe to delete)
 ```
 
-Where the operating system supports file permissions, the app creates the data folder with private permissions and saves `config.json` and `chats.json` with owner-only access. Tokens are stored in `config.json`. Backups leave tokens out on purpose. You can change each model folder in the **Folders** tab. Changed folders are saved in `config.json`.
+Where the operating system supports file permissions, the app creates the data folder with private permissions and saves `config.json` and `chats.json` with owner-only access. Tokens are stored in `config.json`. Backups leave tokens out on purpose. The resume-on-launch setting (`resumeOnLaunch`, default `true`) is also saved in `config.json`. Log files (`app.log`, `tray.log`) are safe to delete. You can change each model folder in the **Folders** tab. Changed folders are saved in `config.json`.
 
 ## 1.9 Check it works
 
-1. Look at the console window. It must show `Hydra LLM Studio v0.2.0 listening on http://127.0.0.1:18765` (or your chosen port).
+1. Open `app.log` in your data folder (on Windows `%LOCALAPPDATA%\HydraLLMStudio\app.log`). The newest lines include `Hydra LLM Studio v0.2.0 listening on http://127.0.0.1:18765` (or your chosen port). For a source run, the same lines print in the terminal.
 2. Open <http://127.0.0.1:18765>. The page title shows **Hydra LLM Studio**. The main tabs are: Chat, Models, Online, Library, Downloads, Folders, Install, System and Backup.
 3. Open <http://127.0.0.1:18765/api/health> in the browser, or run:
 
@@ -359,9 +360,9 @@ Open the top bar and pick a tab:
 | **Models** | See suggested models for this computer. Browse cards from Hugging Face, ModelScope and the Ollama library with supported features, **Fits this PC**, filters, sorting and **Download** on each card. |
 | **Online** | See local APIs that are running (Ollama, llama.cpp, LM Studio, Jan, vLLM, FreeLLMAPI). Save API keys for OpenRouter, FreeLLMAPI, Claude and OpenAI, browse and filter their models, send one to Chat, and install or update Claude Code, Codex CLI and FreeLLMAPI. |
 | **Library** | Tabs for **Local models**, **Ollama**, **Hugging Face**, **llama.cpp**, **ModelScope** and **Ollama library**, shown as card grids. Detect models in default provider folders, see sizes and free disk space, delete models, open Ollama tags inside the card and pull models. |
-| **Downloads** | Ongoing downloads with live progress per model and per file (pause, resume, retry, cancel) and no scroll jump on updates, plus bandwidth limits, priority and parallel downloads. Progress bars also show on the cards that started each download or pull. |
+| **Downloads** | Ongoing downloads with live progress per model and per file (pause, resume, retry, cancel) and no scroll jump on updates, plus bandwidth limits, priority, parallel downloads and **Resume interrupted downloads on launch**. Progress bars also show on the cards that started each download or pull. |
 | **Folders** | Pick one download folder for each provider: Hugging Face, Ollama, llama.cpp and ModelScope. |
-| **System** | See CPU, memory, GPU and every disk or volume. Enter manual details if the app cannot measure them. |
+| **System** | See CPU, memory, GPU and every disk or volume. Enter manual details if the app cannot measure them. In the Windows app, also manage **Start when I sign in** and **Quit Hydra LLM Studio**. |
 
 ## 2.2 Suggested models for this computer
 
@@ -534,6 +535,8 @@ Open the **Downloads** tab.
 - **Parallel downloads**: how many downloads run at once (1 to 10).
 
 Press **Save limits**. Changes apply to running downloads within a moment. Limits are in MB/s, where 1 MB = 1,000,000 bytes.
+
+Below the limits is **Resume interrupted downloads on launch** (on by default). When on, downloads that were running when Hydra LLM Studio closed or crashed start again on the next launch. Downloads you paused by hand stay paused. This saves `resumeOnLaunch` in `config.json`.
 
 The top of the **Downloads** tab lists ongoing downloads. Each model group shows an overall progress bar, saved and total size, percent, speed and time left. Each file row shows its own progress bar, size, percent, speed or file check, and **Pause**, **Resume**, **Retry**, **Remove** or **Cancel** buttons. Use **Pause all**, **Resume all**, **Retry failed** or **Cancel all** on a group. Running Ollama pulls show under **Ollama pulls** with **Stop waiting**. The list refreshes about once per second while the tab is visible and shows "No downloads in progress" when the queue is empty. Rows update in place, so the list keeps your scroll position and button focus and does not jump back to the top.
 
@@ -924,7 +927,7 @@ Hydra LLM Studio is a local app. It has **no login and no user accounts**. It is
 
 - By default the server listens on `127.0.0.1:18765`. Other computers cannot connect.
 - `HOST` changes the listen address and `PORT` changes the port.
-- If `HOST` is not a loopback address, the server prints a warning in its console. The request guard still applies.
+- If `HOST` is not a loopback address, the server writes a warning to its log (and to the terminal for a source run). The request guard still applies.
 - Do **not** expose the app to the internet. Do **not** forward its port on your router.
 
 Docker publishes the UI only on `127.0.0.1`: the port line in `compose.yaml` is `127.0.0.1:${HYDRA_PORT:-18765}:18765`. The bundled Ollama service is not published to the host at all. The Ollama tunnel port is also never published.
@@ -992,7 +995,7 @@ Set environment variables in the shell that starts the app, or in `.env` for Doc
 
 | Variable | Default | Used by | Purpose |
 |---|---|---|---|
-| `HYDRA_DATA_DIR` | `./hydrallmstudio-data` from source; `%LOCALAPPDATA%\HydraLLMStudio` for the exe | App | Data folder for `config.json`, `chats.json`, `backups/` and default provider folders. Docker sets `/data`. Use an absolute path for a fixed place. |
+| `HYDRA_DATA_DIR` | `./hydrallmstudio-data` from source; `%LOCALAPPDATA%\HydraLLMStudio` for the exe | App | Data folder for `config.json`, `chats.json`, `backups/`, `app.log` and default provider folders. Docker sets `/data`. Use an absolute path for a fixed place. |
 | `HOST` | `127.0.0.1` | App | Listen address. The Docker image sets `0.0.0.0` inside the container only. The server warns when this is not loopback. |
 | `PORT` | `18765` | App | Port the app listens on. |
 | `HYDRA_PORT` | `18765` | Compose | Host port published on `127.0.0.1`. It maps to port `18765` in the container. |
@@ -1023,6 +1026,8 @@ Set environment variables in the shell that starts the app, or in `.env` for Doc
 hydrallmstudio-data/
   config.json          settings and saved tokens (tokens show as "set" in the API)
   chats.json           chats, messages, per-chat settings, workspace paths
+  app.log              server log mirror (timestamped, capped at 256 KB, safe to delete)
+  tray.log             tray helper log (Windows only, capped at 64 KB, safe to delete)
   backups/             backup JSON files (newest 20)
   huggingface/         default Hugging Face download folder
   ollama/              default Ollama folder (/data/ollama with the Compose Ollama profile)
@@ -1030,7 +1035,7 @@ hydrallmstudio-data/
   modelscope/          default ModelScope folder
 ```
 
-You can change provider folders in the **Folders** tab. Chat model settings, workspace paths and compaction results are saved inside `chats.json`. Bandwidth limits, parallel downloads, manual hardware values and the saved server URL and binary path are saved in `config.json`.
+You can change provider folders in the **Folders** tab. Chat model settings, workspace paths and compaction results are saved inside `chats.json`. Bandwidth limits, parallel downloads, the resume-on-launch setting (`resumeOnLaunch`, default `true`), manual hardware values and the saved server URL and binary path are saved in `config.json`. Start at sign-in is stored as a Windows Startup shortcut, not in `config.json`.
 
 ## 4.4 Troubleshooting
 
@@ -1038,7 +1043,7 @@ Use this table to find and fix common problems.
 
 | Problem | What to check and do |
 |---|---|
-| **Port 18765 is already in use** | If Hydra LLM Studio already runs on the port, start Hydra LLM Studio again to reopen its app window. If the second start has `HYDRA_NO_WINDOW=1` set, it only prints the running URL; open that URL in a browser. If another program holds the port, start with another port: `PORT=18766` for the exe or source, or `HYDRA_PORT=18766` in `.env` for Compose. Open `http://127.0.0.1:18766`. |
+| **Port 18765 is already in use** | If Hydra LLM Studio already runs on the port, start Hydra LLM Studio again to reopen its app window. If the second start has `HYDRA_NO_WINDOW=1` set, it only prints the running URL; open that URL in a browser. If another program holds the port, the Windows app shows an error message box with the path to `app.log`. Start with another port: `PORT=18766` for the exe or source, or `HYDRA_PORT=18766` in `.env` for Compose. Open `http://127.0.0.1:18766`. |
 | **Ollama is not reachable** | Start Ollama (`ollama serve` or the desktop app). Test `http://127.0.0.1:11434/api/tags`. Set `HYDRA_OLLAMA_URL` if Ollama is elsewhere. In Docker, use `--profile ollama` or set `HYDRA_OLLAMA_URL=http://host.docker.internal:11434` and start host Ollama with `OLLAMA_HOST=0.0.0.0:11434`. |
 | **No models in the Chat picker** | Ollama needs a chat model; embedding-only models are hidden. Pull one in Library or Models. For the llama.cpp group, start a server with a model loaded, or press **Start llama-server** with a GGUF model from Library. Then press **Refresh models**. |
 | **Start llama-server says the binary was not found** | Install llama.cpp (Install tab or official builds). Enter the full path under Chat → Server → llama-server binary path, or set `HYDRA_LLAMA_SERVER_BIN`. The app looks for `llama-server`, then `llama`, in `PATH`, then in known folders. On Windows: `%LOCALAPPDATA%\Microsoft\WinGet\Links`, `~/.local/bin` and `~/.llama-app`. On macOS and Linux: `~/.local/bin`, `~/.llama-app`, `/usr/local/bin`, `/opt/homebrew/bin` and `/usr/bin`. |
@@ -1056,9 +1061,9 @@ Use this table to find and fix common problems.
 | **Errors 403: cross-site requests are not allowed** | Open the app from its own address. Do not embed it in another page or frame. A proxy must keep the `Host` header and send a matching `Origin`. Browser extensions that rewrite headers can cause this. |
 | **Error 415: Content-Type must be application/json** | Custom scripts and `curl` calls that send a body must add `-H "Content-Type: application/json"`. The built-in UI does this for you. Requests without a body do not need the header. |
 | **Windows SmartScreen warning** | The installer and exe are not code-signed. If you downloaded them from a source you trust, press **More info**, then **Run anyway**. If you are not sure, build from source or check the file hash with the publisher. |
-| **Where do I see logs?** | Server messages and security warnings print in the console that started the app. llama-server output shows in the Chat panel. Install output shows in the Install tab. For Docker use `docker compose logs -f hydra`. For a bug report, include the version from `http://127.0.0.1:18765/api/health`. |
+| **Where do I see logs?** | In the Windows app, server messages and security warnings go to `%LOCALAPPDATA%\HydraLLMStudio\app.log`; tray helper messages go to `tray.log` in the same folder. In a source run they print in the terminal. llama-server output shows in the Chat panel. Install output shows in the Install tab. For Docker use `docker compose logs -f hydra`. For a bug report, include the version from `http://127.0.0.1:18765/api/health`. |
 | **Docker: files are marked temporary or vanish** | A container sees only mounted folders. Keep models inside `${HYDRA_DATA_DIR:-./hydrallmstudio-data}` or another mounted folder. Set `HYDRA_MOUNTS` so the UI shows real host paths. Do not use a folder that is not mounted. |
-| **App window does not open (exe)** | Install Microsoft Edge or Google Chrome, or let the app fall back to your default browser. Set `HYDRA_NO_WINDOW=1` to open in a browser yourself. If you start a second copy with `HYDRA_NO_WINDOW=1`, it only prints the running URL; open that URL in a browser. If you set `HYDRA_UI_DIR`, make sure the folder holds `index.html`. |
+| **App window does not open (exe)** | Install Microsoft Edge or Google Chrome, or let the app fall back to your default browser. Set `HYDRA_NO_WINDOW=1` to open in a browser yourself. If you start a second copy with `HYDRA_NO_WINDOW=1`, it only prints the running URL; open that URL in a browser. If you set `HYDRA_UI_DIR`, make sure the folder holds `index.html`. If startup failed, read the error message box or `app.log` in the data folder. |
 
 ## 4.5 Check it works
 
