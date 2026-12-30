@@ -702,6 +702,19 @@ export function getDownloadManager(): DownloadManager {
   return singleton.manager;
 }
 
+/**
+ * Stop the download manager only if it was already created this run. Used on
+ * shutdown so headless modes never create/load the queue just to stop it.
+ * Returns true when an existing manager was shut down.
+ */
+export function shutdownDownloadManagerIfStarted(): boolean {
+  const existing = singleton;
+  if (!existing) return false;
+  singleton = null;
+  existing.manager.shutdown();
+  return true;
+}
+
 export function resetDownloadManagerForTests(): void {
   singleton?.manager.shutdown();
   singleton = null;

@@ -4,7 +4,7 @@ import { getDataDir, joinPosix } from "./core/config.ts";
 import { showStartupErrorDialog } from "./core/error-dialog.ts";
 import { APP_TITLE, VERSION } from "./core/version.ts";
 import { shutdownManagedLlamaServer } from "./engine/llama-server.ts";
-import { getDownloadManager } from "./engine/queue.ts";
+import { getDownloadManager, shutdownDownloadManagerIfStarted } from "./engine/queue.ts";
 import { startTunnelFromEnv } from "./engine/tunnel.ts";
 import { closeAppWindows, isAppWindowRunning, setDesktopActions, startTray, type DesktopWindowResult, type TrayHandle } from "./tray.ts";
 import { openAppWindow, probeExistingInstance, type AppWindowHandle } from "./window.ts";
@@ -163,7 +163,7 @@ function shutdown(): void {
     // ignore
   }
   try {
-    getDownloadManager().shutdown();
+    shutdownDownloadManagerIfStarted();
   } catch {
     // ignore
   }
