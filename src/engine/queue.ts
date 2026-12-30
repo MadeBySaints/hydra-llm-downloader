@@ -40,6 +40,8 @@ export interface DownloadJob {
   updatedAt: string;
   finishedAt: string | null;
   meta?: JobMeta;
+  /** True while a paused job was interrupted by shutdown or a crash and can resume on launch. */
+  autoResume?: boolean;
 }
 
 export interface NewDownloadJob {
@@ -136,7 +138,9 @@ function sanitizeStoredJob(raw: unknown): DownloadJob | null {
   if (typeof url !== "string" || typeof targetPath !== "string") return null;
 
   let status = statuses.includes(record.status as JobStatus) ? (record.status as JobStatus) : "error";
-  if (status === "running") status = "paused";
+  const interrupted = status === "running";
+  if (interrupted) status = "paused";
+  const autoResume = status === "paused" && (interrupted || record.autoResume === true);
 
   const numberOr = (value: unknown, fallback = 0): number =>
     typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : fallback;
@@ -173,6 +177,7 @@ function sanitizeStoredJob(raw: unknown): DownloadJob | null {
     updatedAt: typeof record.updatedAt === "string" ? record.updatedAt : now,
     finishedAt: typeof record.finishedAt === "string" ? record.finishedAt : null,
     meta,
+    ...(autoResume ? { autoResume: true } : {}),
   };
 }
 
@@ -231,6 +236,8 @@ export class DownloadManager {
     }
     const record = asRecord(raw);
     const list = record && Array.isArray(record.jobs) ? record.jobs : [];
+    const resumeOnLaunch = getConfig().resumeOnLaunch !== false;
+    let resumed = false;
     for (const item of list) {
       const job = sanitizeStoredJob(item);
       if (!job || this.jobs.has(job.id)) continue;
@@ -239,8 +246,22 @@ export class DownloadManager {
         const part = fileSize(partPathFor(job.targetPath));
         if (part > 0) job.bytesDone = part;
       }
+      // Jobs that were running when the app closed or crashed resume on launch
+      // when the setting is on. Jobs the user paused by hand have no marker.
+      if (job.status === "paused" && job.autoResume && resumeOnLaunch) {
+        job.status = "queued";
+        job.error = null;
+        job.phase = null;
+        job.checkBytesDone = 0;
+        job.speedBps = 0;
+        job.finishedAt = null;
+        job.updatedAt = new Date().toISOString();
+        delete job.autoResume;
+        resumed = true;
+      }
       this.jobs.set(job.id, job);
     }
+    if (resumed && this.persistEnabled) this.persistNow();
   }
 
   private persistNow(): void {
@@ -358,12 +379,14 @@ export class DownloadManager {
     if (action === "pause") {
       if (job.status === "queued") {
         job.status = "paused";
+        delete job.autoResume;
         job.updatedAt = now;
         this.persistSoon(0);
         return cloneJob(job);
       }
       if (job.status !== "running") throw new JobActionError("Only queued or running downloads can be paused.", 409);
       job.status = "paused";
+      delete job.autoResume;
       job.speedBps = 0;
       job.phase = null;
       job.checkBytesDone = 0;
@@ -407,6 +430,7 @@ export class DownloadManager {
     }
 
     job.status = "cancelled";
+    delete job.autoResume;
     job.speedBps = 0;
     job.phase = null;
     job.checkBytesDone = 0;
@@ -436,6 +460,11 @@ export class DownloadManager {
     return removed;
   }
 
+  /** Load saved jobs and resume any interrupted ones when the setting allows (server startup). */
+  loadOnLaunch(): void {
+    this.ensureLoaded();
+  }
+
   /** Stop every job and timer (shutdown and tests). Running jobs become paused. */
   shutdown(): void {
     this.stopped = true;
@@ -448,6 +477,7 @@ export class DownloadManager {
       const job = this.jobs.get(id);
       if (job && job.status === "running") {
         job.status = "paused";
+        job.autoResume = true;
         job.speedBps = 0;
         job.phase = null;
         job.checkBytesDone = 0;
@@ -472,6 +502,7 @@ export class DownloadManager {
 
   private requeue(job: DownloadJob): void {
     job.status = "queued";
+    delete job.autoResume;
     job.error = null;
     job.phase = null;
     job.checkBytesDone = 0;
@@ -512,6 +543,7 @@ export class DownloadManager {
     const controller = new AbortController();
     const runtime: Runtime = { controller, bucket: new TokenBucket(), samples: [] };
     job.status = "running";
+    delete job.autoResume;
     job.phase = "downloading";
     job.checkBytesDone = 0;
     job.error = null;
@@ -661,7 +693,11 @@ export function getDownloadManager(): DownloadManager {
   const dataDir = getDataDir();
   if (!singleton || singleton.dataDir !== dataDir) {
     singleton?.manager.shutdown();
-    singleton = { dataDir, manager: new DownloadManager({ dataDir }) };
+    const manager = new DownloadManager({ dataDir });
+    singleton = { dataDir, manager };
+    // A server startup call loads saved jobs here, so interrupted downloads
+    // resume without waiting for the first /api/downloads request.
+    manager.loadOnLaunch();
   }
   return singleton.manager;
 }

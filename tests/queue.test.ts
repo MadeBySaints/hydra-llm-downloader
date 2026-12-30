@@ -329,7 +329,7 @@ describe("DownloadManager", () => {
   });
 
   test("saves state, turns running jobs into paused on restart and resumes queued jobs", async () => {
-    updateConfig({ maxParallel: 1 });
+    updateConfig({ maxParallel: 1, resumeOnLaunch: false });
     const slowBody = payloadFor(96 * 1024, 7);
     const slow = addJob("restart-slow.gguf", slowBody, { delayMs: 25 });
     await waitFor(() => {

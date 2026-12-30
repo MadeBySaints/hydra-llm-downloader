@@ -60,6 +60,7 @@ describe("config defaults and loading", () => {
     });
     expect(config.limits).toEqual(DEFAULT_LIMITS);
     expect(config.maxParallel).toBe(3);
+    expect(config.resumeOnLaunch).toBe(true);
     expect(config.systemOverrides).toEqual(defaultSystemOverrides());
     expect(config.providerOptions).toEqual({});
     expect(loadConfig().providerOptions).toEqual({});
@@ -80,7 +81,7 @@ describe("config defaults and loading", () => {
 
   test("updateConfig saves atomically and survives a cache reset", () => {
     updateConfig({ limits: { unlimited: false, perDownloadMBps: 2 } });
-    updateConfig({ maxParallel: 5 });
+    updateConfig({ maxParallel: 5, resumeOnLaunch: false });
 
     resetConfigCache();
     const reloaded = getConfig();
@@ -88,6 +89,7 @@ describe("config defaults and loading", () => {
     expect(reloaded.limits.perDownloadMBps).toBe(2);
     expect(reloaded.limits.priorityMBps).toBe(4);
     expect(reloaded.maxParallel).toBe(5);
+    expect(reloaded.resumeOnLaunch).toBe(false);
 
     const stored = JSON.parse(readFileSync(getConfigPath(), "utf8")) as AppConfig;
     expect(stored.maxParallel).toBe(5);
@@ -133,6 +135,8 @@ describe("config defaults and loading", () => {
     expect(config.limits.perDownloadMBps).toBe(7);
     expect(config.limits.priorityMBps).toBe(DEFAULT_LIMITS.priorityMBps);
     expect(config.maxParallel).toBe(3);
+    // A missing or bad resumeOnLaunch value falls back to the default (true).
+    expect(config.resumeOnLaunch).toBe(true);
     expect(config.systemOverrides.enabled).toBe(true);
     expect(config.systemOverrides.gpuName).toBe("RTX 4070");
     expect(config.systemOverrides.vramGB).toBe(12);
@@ -144,6 +148,9 @@ describe("config defaults and loading", () => {
     const config = sanitizeStoredConfig("oops", "/data");
     expect(config.folders.huggingface).toBe("/data/huggingface");
     expect(config.maxParallel).toBe(3);
+    expect(config.resumeOnLaunch).toBe(true);
+    expect(sanitizeStoredConfig({ resumeOnLaunch: false }, "/data").resumeOnLaunch).toBe(false);
+    expect(sanitizeStoredConfig({ resumeOnLaunch: "yes" }, "/data").resumeOnLaunch).toBe(true);
   });
 });
 
@@ -230,6 +237,7 @@ describe("config patches", () => {
     const next = applyConfigPatch(current, {
       limits: { unlimited: false, perDownloadMBps: 1 },
       maxParallel: 4,
+      resumeOnLaunch: false,
       systemOverrides: { enabled: true, hostRamGB: 16 },
     });
 
@@ -238,6 +246,7 @@ describe("config patches", () => {
     expect(next.limits.perDownloadMBps).toBe(1);
     expect(next.limits.priorityMBps).toBe(2);
     expect(next.maxParallel).toBe(4);
+    expect(next.resumeOnLaunch).toBe(false);
     expect(next.systemOverrides.hostRamGB).toBe(16);
     expect(next.systemOverrides.enabled).toBe(true);
   });
@@ -252,6 +261,7 @@ describe("config patches", () => {
     expect(() => applyConfigPatch(current, { maxParallel: 2.5 })).toThrow(ConfigError);
     expect(() => applyConfigPatch(current, { maxParallel: "3" })).toThrow(ConfigError);
     expect(() => applyConfigPatch(current, { limits: "fast" })).toThrow(ConfigError);
+    expect(() => applyConfigPatch(current, { resumeOnLaunch: "true" })).toThrow(ConfigError);
   });
 });
 

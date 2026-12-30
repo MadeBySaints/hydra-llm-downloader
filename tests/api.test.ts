@@ -127,6 +127,7 @@ describe("M0 API", () => {
     });
     expect(initial.body.limits).toEqual({ unlimited: true, totalMBps: 10, perDownloadMBps: 5, priorityMBps: 10 });
     expect(initial.body.maxParallel).toBe(3);
+    expect(initial.body.resumeOnLaunch).toBe(true);
     expect(initial.body.systemOverrides.enabled).toBe(false);
 
     // Priority follows 2x perDownload.
@@ -138,6 +139,12 @@ describe("M0 API", () => {
 
     patched = await sendJson("PATCH", "/api/config", { limits: { perDownloadMBps: 3 } });
     expect(patched.body.limits.priorityMBps).toBe(6);
+
+    patched = await sendJson("PATCH", "/api/config", { resumeOnLaunch: false });
+    expect(patched.status).toBe(200);
+    expect(patched.body.resumeOnLaunch).toBe(false);
+    patched = await sendJson("PATCH", "/api/config", { resumeOnLaunch: true });
+    expect(patched.body.resumeOnLaunch).toBe(true);
 
     // Explicit priority stays when perDownload changes later.
     await sendJson("PATCH", "/api/config", { limits: { priorityMBps: 9 } });
@@ -185,6 +192,10 @@ describe("M0 API", () => {
 
     const unknownKey = await sendJson("PATCH", "/api/config", { folders: { ollama: "/x" } });
     expect(unknownKey.status).toBe(400);
+
+    const badResume = await sendJson("PATCH", "/api/config", { resumeOnLaunch: "yes" });
+    expect(badResume.status).toBe(400);
+    expect(badResume.body.error).toContain("resumeOnLaunch");
 
     const badJson = await sendJson("PATCH", "/api/config", "{ not json");
     expect(badJson.status).toBe(400);

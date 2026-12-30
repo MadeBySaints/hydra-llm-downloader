@@ -110,6 +110,18 @@ export async function mount(root, hydra) {
             <span class="form-error dl-form-error" id="dl-limits-error" role="alert"></span>
           </div>
         </form>
+        <div class="dl-switch-row">
+          <label class="dl-switch" for="dl-resume-on-launch">
+            <span class="dl-switch-copy">
+              <strong>Resume interrupted downloads on launch</strong>
+              <span class="muted small" id="dl-resume-hint">Downloads that were running when Hydra closed resume by themselves next time it starts. Downloads you paused by hand stay paused.</span>
+            </span>
+            <span class="dl-switch-ctl">
+              <input type="checkbox" id="dl-resume-on-launch" role="switch" aria-describedby="dl-resume-hint">
+              <span class="dl-switch-track" aria-hidden="true"></span>
+            </span>
+          </label>
+        </div>
       </section>
 
       <aside class="dl-settings-side" aria-label="Download help">
@@ -151,6 +163,7 @@ export async function mount(root, hydra) {
   const els = {
     form: root.querySelector("#dl-limits-form"),
     unlimited: root.querySelector("#dl-unlimited"),
+    resume: root.querySelector("#dl-resume-on-launch"),
     total: root.querySelector("#dl-total"),
     per: root.querySelector("#dl-per"),
     priority: root.querySelector("#dl-priority"),
@@ -918,6 +931,7 @@ export async function mount(root, hydra) {
 
   function syncLimits(config, { force = false } = {}) {
     if (!config) return;
+    if (els.resume) els.resume.checked = config.resumeOnLaunch !== false;
     if (!force && dirty.size > 0) return;
     if (!force && els.form.contains(document.activeElement)) return;
     const limits = config.limits || {};
@@ -950,6 +964,26 @@ export async function mount(root, hydra) {
     updateRateDisabled();
     updateSaveState();
   });
+
+  if (els.resume) {
+    els.resume.addEventListener("change", async () => {
+      const wanted = els.resume.checked;
+      els.resume.disabled = true;
+      try {
+        const updated = await hydra.updateConfig({ resumeOnLaunch: wanted });
+        els.resume.checked = updated.resumeOnLaunch !== false;
+        toast(
+          wanted ? "Interrupted downloads will resume on launch." : "Interrupted downloads will stay paused on launch.",
+          "success",
+        );
+      } catch (error) {
+        els.resume.checked = !wanted;
+        toast(error && error.message ? error.message : "Could not save the resume setting.", "error");
+      } finally {
+        els.resume.disabled = false;
+      }
+    });
+  }
 
   els.form.addEventListener("submit", async (event) => {
     event.preventDefault();
