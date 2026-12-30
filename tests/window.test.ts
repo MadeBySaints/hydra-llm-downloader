@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   DEFAULT_WINDOW_MIN_LIFETIME_MS,
+  defaultBrowserLaunch,
   isHydraHealthResponse,
   probeExistingInstance,
   shouldNotifyWindowClosed,
@@ -90,6 +91,25 @@ describe("Hydra LLM Studio instance probe", () => {
     }) as typeof fetch;
     expect(await probeExistingInstance("http://127.0.0.1:9999/", { fetchImpl: fakeFetch })).toBe(true);
     expect(seen).toEqual(["http://127.0.0.1:9999/api/health"]);
+  });
+});
+
+describe("default browser fallback launch", () => {
+  test("hides the command prompt window on Windows", () => {
+    const win = defaultBrowserLaunch("http://127.0.0.1:18765/", "win32");
+    expect(win.command).toEqual(["cmd", "/c", "start", "", "http://127.0.0.1:18765/"]);
+    expect(win.windowsHide).toBe(true);
+  });
+
+  test("keeps open and xdg-open on other systems", () => {
+    expect(defaultBrowserLaunch("http://127.0.0.1:18765/", "darwin")).toEqual({
+      command: ["open", "http://127.0.0.1:18765/"],
+      windowsHide: false,
+    });
+    expect(defaultBrowserLaunch("http://127.0.0.1:18765/", "linux")).toEqual({
+      command: ["xdg-open", "http://127.0.0.1:18765/"],
+      windowsHide: false,
+    });
   });
 });
 
