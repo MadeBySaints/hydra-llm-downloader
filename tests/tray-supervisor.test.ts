@@ -6,8 +6,10 @@ import {
   TRAY_LOG_MAX_BYTES,
   appendTrayLogLine,
   buildTrayScript,
+  classifyTrayExit,
   createTraySupervisor,
   formatTrayExitReason,
+  parseTrayStopMessage,
   type TrayProcess,
   type TraySupervisorDeps,
 } from "../src/tray.ts";
@@ -147,6 +149,63 @@ describe("tray exit reasons", () => {
     ).toBe("exit code 1: <tag> & things\tok");
   });
 
+  test("ignores bare numeric stderr noise such as -1 and keeps real reasons", () => {
+    expect(formatTrayExitReason({ code: 0, stderr: "-1\r\n", uptimeMs: 1500 })).toBe(
+      "exit code 0 after 1.5 s, no error output (helper stopped)",
+    );
+    expect(formatTrayExitReason({ code: 1, stderr: "-1\nHydra tray helper error: boom\n" })).toBe(
+      "exit code 1: Hydra tray helper error: boom",
+    );
+    expect(formatTrayExitReason({ code: 255, stderr: "#< CLIXML\r\n-1\r\n" })).toBe(
+      "exit code 255, no error output (likely terminated)",
+    );
+  });
+
+  test("parses clean stop messages and classifies expected stops", () => {
+    const quit = "Hydra tray helper stopped: quit requested from the tray menu\n";
+    expect(parseTrayStopMessage(quit)).toBe("quit requested from the tray menu");
+    expect(classifyTrayExit({ code: 0, stderr: quit })).toEqual({
+      kind: "quit",
+      unexpected: false,
+      restart: false,
+      detail: "quit requested from the tray menu",
+    });
+
+    const health = "Hydra tray helper stopped: server health check failed after retries\n";
+    expect(classifyTrayExit({ code: 0, stderr: health })).toEqual({
+      kind: "health-check",
+      unexpected: false,
+      restart: true,
+      detail: "server health check failed after retries",
+    });
+
+    const stopped = "Hydra tray helper stopped: server shut down\n";
+    expect(classifyTrayExit({ code: 0, stderr: stopped })).toEqual({
+      kind: "stopped",
+      unexpected: false,
+      restart: false,
+      detail: "server shut down",
+    });
+
+    // Old helpers could leave only "-1" on stderr with exit code 0. Treat it as a
+    // clean stop (not a crash) and start a fresh helper.
+    expect(parseTrayStopMessage("-1\r\n")).toBeNull();
+    expect(classifyTrayExit({ code: 0, stderr: "-1\r\n", uptimeMs: 6000 })).toEqual({
+      kind: "stopped",
+      unexpected: false,
+      restart: true,
+      detail: "helper exited cleanly without a stop message",
+    });
+
+    expect(classifyTrayExit({ code: 1, stderr: "Hydra tray helper error: boom\n", uptimeMs: 500 })).toEqual({
+      kind: "error",
+      unexpected: true,
+      restart: true,
+      detail: "exit code 1 after 500 ms: Hydra tray helper error: boom",
+    });
+    expect(classifyTrayExit({ code: 255, stderr: "#< CLIXML\r\n", uptimeMs: 2000 }).unexpected).toBe(true);
+  });
+
   test("keeps only the last non-empty stderr line and caps oversized text", () => {
     expect(formatTrayExitReason({ code: 1, stderr: "first line\r\n  second line  \n\nthird line\n" })).toBe(
       "exit code 1: third line",
@@ -167,8 +226,13 @@ describe("tray helper script exit reporting", () => {
     expect(script).toContain("[Console]::Error.WriteLine('Hydra tray helper error: ' + $_.Exception.Message)");
     expect(script).toContain("exit 1");
     expect(script).toContain("[Console]::Error.WriteLine('Hydra tray helper stopped: ' + $script:hydraTrayStopReason)");
-    expect(script).toContain("$script:hydraTrayStopReason = 'server health check failed'");
+    expect(script).toContain("$script:hydraTrayStopReason = 'server health check failed after retries'");
     expect(script).toContain("$script:hydraTrayStopReason = 'quit requested from the tray menu'");
+    expect(script).toContain("$script:hydraTrayFailures -ge 3");
+    expect(script).toContain("$script:hydraTrayFailures = 0");
+    expect(script).toContain('"TaskbarCreated"');
+    expect(script).toContain("HydraTaskbarWatcher");
+    expect(script).toContain("$watcher.Dispose()");
     expect(script).toContain("exit 0");
     // Braces are balanced in the generated script.
     const opens = (script.match(/\{/g) ?? []).length;
@@ -258,6 +322,109 @@ describe("tray supervisor", () => {
 
     handle!.close();
     expect(processes[1].killed).toBe(true);
+  });
+
+  test("a tray-menu Quit is logged as a clean stop and never restarts", async () => {
+    const clock = makeClock();
+    const processes: FakeProcess[] = [];
+    const logs: string[] = [];
+    const handle = createTraySupervisor({
+      spawnHelper: () => {
+        const proc = new FakeProcess(700 + processes.length);
+        if (processes.length === 0) {
+          proc.stderr = stderrStream("Hydra tray helper stopped: quit requested from the tray menu\n");
+        }
+        processes.push(proc);
+        return proc;
+      },
+      log: (line) => logs.push(line),
+      now: clock.now,
+      setTimer: clock.setTimer,
+      clearTimer: clock.clearTimer,
+    });
+    expect(handle).not.toBeNull();
+
+    await clock.advance(4000);
+    processes[0].exit(0);
+    await flush();
+
+    expect(logs.some((line) => line.includes("Tray helper stopped (pid 700): quit requested from the tray menu"))).toBe(true);
+    expect(logs.some((line) => line.includes("exited unexpectedly"))).toBe(false);
+    expect(logs.some((line) => line.includes("Restarting"))).toBe(false);
+    expect(clock.pendingDelays()).toEqual([]);
+    await clock.advance(60_000);
+    expect(processes).toHaveLength(1);
+    handle!.close();
+  });
+
+  test("a clean health-check stop is not a crash and starts one fresh helper", async () => {
+    const clock = makeClock();
+    const processes: FakeProcess[] = [];
+    const logs: string[] = [];
+    const handle = createTraySupervisor({
+      spawnHelper: () => {
+        const proc = new FakeProcess(800 + processes.length);
+        if (processes.length === 0) {
+          proc.stderr = stderrStream("Hydra tray helper stopped: server health check failed after retries\n");
+        }
+        processes.push(proc);
+        return proc;
+      },
+      log: (line) => logs.push(line),
+      now: clock.now,
+      setTimer: clock.setTimer,
+      clearTimer: clock.clearTimer,
+    });
+    expect(handle).not.toBeNull();
+
+    await clock.advance(20_000);
+    processes[0].exit(0);
+    await flush();
+
+    expect(
+      logs.some(
+        (line) =>
+          line.includes("Tray helper stopped (pid 800): server health check failed after retries") &&
+          line.includes("after 20 s"),
+      ),
+    ).toBe(true);
+    expect(logs.some((line) => line.includes("exited unexpectedly"))).toBe(false);
+    expect(clock.pendingDelays()).toEqual([1000]);
+    await clock.advance(1000);
+    expect(processes).toHaveLength(2);
+    expect(processes[1].pid).toBe(801);
+    handle!.close();
+  });
+
+  test("exit code 0 with only -1 on stderr is not reported as an unexpected crash", async () => {
+    const clock = makeClock();
+    const processes: FakeProcess[] = [];
+    const logs: string[] = [];
+    const handle = createTraySupervisor({
+      spawnHelper: () => {
+        const proc = new FakeProcess(900 + processes.length);
+        if (processes.length === 0) proc.stderr = stderrStream("-1\r\n");
+        processes.push(proc);
+        return proc;
+      },
+      log: (line) => logs.push(line),
+      now: clock.now,
+      setTimer: clock.setTimer,
+      clearTimer: clock.clearTimer,
+    });
+    expect(handle).not.toBeNull();
+
+    await clock.advance(6000);
+    processes[0].exit(0);
+    await flush();
+
+    expect(logs.some((line) => line.includes("Tray helper stopped (pid 900)"))).toBe(true);
+    expect(logs.some((line) => line.includes("exited unexpectedly"))).toBe(false);
+    expect(logs.some((line) => line.includes(": -1"))).toBe(false);
+    expect(clock.pendingDelays()).toEqual([1000]);
+    await clock.advance(1000);
+    expect(processes).toHaveLength(2);
+    handle!.close();
   });
 
   test("close() kills a live helper, cancels a pending restart and never restarts", async () => {
