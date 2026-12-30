@@ -2,9 +2,10 @@
 // a notification-area icon with a menu: "Open Hydra LLM Studio" (asks the
 // server to show the app window again) and "Quit Hydra LLM Studio" (asks the
 // server to stop fully). No npm packages: Windows PowerShell is part of
-// Windows. The helper exits on its own when the server stops answering; the
-// supervisor below restarts it if it exits while the server is still running
-// and logs why it exited (console and tray.log).
+// Windows. The helper retries health checks before it stops and puts its icon
+// back after an Explorer restart; the supervisor below restarts it after a
+// crash (or a clean health-check stop while the server still runs) and logs
+// why it exited (console and tray.log).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -130,6 +131,35 @@ function Send-HydraRequest([string]$method, [string]$path, [int]$timeoutMs) {
     return $false
   }
 }
+$watcher = $null
+$watcherSource = @'
+using System;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+public class HydraTaskbarWatcher : NativeWindow, IDisposable {
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+  private static extern uint RegisterWindowMessage(string lpString);
+  private readonly uint taskbarCreated;
+  public event EventHandler TaskbarRestarted;
+  public HydraTaskbarWatcher() {
+    taskbarCreated = RegisterWindowMessage("TaskbarCreated");
+    CreateHandle(new CreateParams());
+  }
+  protected override void WndProc(ref Message m) {
+    if (taskbarCreated != 0 && m.Msg == (int)taskbarCreated) {
+      EventHandler handler = TaskbarRestarted;
+      if (handler != null) { handler(this, EventArgs.Empty); }
+    }
+    base.WndProc(ref m);
+  }
+  public void Dispose() {
+    DestroyHandle();
+  }
+}
+'@
+try {
+  Add-Type -TypeDefinition $watcherSource -ReferencedAssemblies System.Windows.Forms, System.Drawing
+} catch { }
 [System.Windows.Forms.Application]::EnableVisualStyles()
 $notify = New-Object System.Windows.Forms.NotifyIcon
 $notify.Icon = New-HydraIcon
@@ -151,25 +181,46 @@ $quitItem.Add_Click({
 $notify.ContextMenuStrip = $menu
 $notify.Add_DoubleClick({ [void](Send-HydraRequest 'POST' '/api/desktop/open-window' 4000) })
 $notify.Visible = $true
+try {
+  $watcher = New-Object HydraTaskbarWatcher
+  $watcher.add_TaskbarRestarted({
+    try {
+      if ($notify) {
+        $notify.Visible = $false
+        $notify.Visible = $true
+      }
+    } catch { }
+  })
+} catch {
+  $watcher = $null
+}
 $script:hydraTrayRunning = $true
 $script:hydraTrayTicks = 0
-$script:hydraTrayStopReason = 'server health check failed'
+$script:hydraTrayFailures = 0
+$script:hydraTrayStopReason = 'server health check failed after retries'
 while ($script:hydraTrayRunning) {
   [System.Windows.Forms.Application]::DoEvents()
   Start-Sleep -Milliseconds 150
   $script:hydraTrayTicks++
   if ($script:hydraTrayTicks -ge 40) {
     $script:hydraTrayTicks = 0
-    if (-not (Send-HydraRequest 'GET' '/api/health' 2000)) {
-      $script:hydraTrayStopReason = 'server health check failed'
-      $script:hydraTrayRunning = $false
+    if (Send-HydraRequest 'GET' '/api/health' 2000) {
+      $script:hydraTrayFailures = 0
+    } else {
+      $script:hydraTrayFailures++
+      if ($script:hydraTrayFailures -ge 3) {
+        $script:hydraTrayStopReason = 'server health check failed after retries'
+        $script:hydraTrayRunning = $false
+      }
     }
   }
 }
+try { if ($watcher) { $watcher.Dispose() } } catch { }
 try { if ($notify) { $notify.Visible = $false; $notify.Dispose() } } catch { }
 [Console]::Error.WriteLine('Hydra tray helper stopped: ' + $script:hydraTrayStopReason)
 exit 0
 } catch {
+  try { if ($watcher) { $watcher.Dispose() } } catch { }
   try { if ($notify) { $notify.Visible = $false; $notify.Dispose() } } catch { }
   [Console]::Error.WriteLine('Hydra tray helper error: ' + $_.Exception.Message)
   exit 1
@@ -355,6 +406,12 @@ function decodeClixmlText(text: string): string {
  * decoded; a force-killed helper sends only the CLIXML header, which yields
  * no lines at all.
  */
+function isNoiseStderrLine(line: string): boolean {
+  // Windows PowerShell sometimes leaves a bare number (for example "-1") on a
+  // redirected stderr pipe when it exits. It says nothing about the exit.
+  return line.length === 0 || /^[+-]?\d+$/.test(line);
+}
+
 function trayStderrLines(stderr: string): string[] {
   const text = stderr.replace(/\r\n?/g, "\n");
   const isClixml = text.includes("#< CLIXML") || /<Objs\b/.test(text) || text.includes('<S S="Error">');
@@ -362,7 +419,7 @@ function trayStderrLines(stderr: string): string[] {
     return text
       .split("\n")
       .map((line) => line.trim())
-      .filter((line) => line.length > 0);
+      .filter((line) => !isNoiseStderrLine(line));
   }
   const decoded: string[] = [];
   const payload = /<S S="Error">([\s\S]*?)<\/S>/g;
@@ -378,7 +435,7 @@ function trayStderrLines(stderr: string): string[] {
     .join("\n")
     .split("\n")
     .map((line) => line.trim())
-    .filter((line) => line.length > 0);
+    .filter((line) => !isNoiseStderrLine(line));
 }
 
 /**
@@ -396,6 +453,55 @@ export function formatTrayExitReason(info: TrayExitInfo): string {
   if (detail) return `${base}: ${detail}`;
   if (info.code === 0) return `${base}, no error output (helper stopped)`;
   return `${base}, no error output (likely terminated)`;
+}
+
+/** Extract the clean stop reason written by the helper (for example a tray Quit). */
+export function parseTrayStopMessage(stderr: string): string | null {
+  const lines = trayStderrLines(stderr);
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const match = /^Hydra tray helper stopped:\s*(.*)$/i.exec(lines[i]!);
+    if (match) return match[1].trim() || "stopped";
+  }
+  return null;
+}
+
+export interface TrayExitClassification {
+  /** "quit" and clean "stopped" exits are expected; "health-check" needs a fresh helper while the server runs; "error" is a crash. */
+  kind: "quit" | "health-check" | "stopped" | "error";
+  /** True when the helper ended without reporting a clean stop. */
+  unexpected: boolean;
+  /** True when the supervisor should start a new helper. */
+  restart: boolean;
+  /** Short text for the [tray] log line. */
+  detail: string;
+}
+
+/**
+ * Decide what a tray helper exit means: a tray-menu Quit or another clean stop
+ * is expected and stays quiet; a clean health-check stop is expected but the
+ * server still runs, so a fresh helper is started; anything else is a crash.
+ */
+export function classifyTrayExit(info: TrayExitInfo): TrayExitClassification {
+  const stderr = info.stderr ?? "";
+  const stopMessage = info.code === 0 ? parseTrayStopMessage(stderr) : null;
+  if (stopMessage !== null) {
+    if (/quit requested/i.test(stopMessage)) {
+      return { kind: "quit", unexpected: false, restart: false, detail: stopMessage };
+    }
+    if (/health check/i.test(stopMessage)) {
+      return { kind: "health-check", unexpected: false, restart: true, detail: stopMessage };
+    }
+    return { kind: "stopped", unexpected: false, restart: false, detail: stopMessage };
+  }
+  if (info.code === 0 && trayStderrLines(stderr).length === 0) {
+    return {
+      kind: "stopped",
+      unexpected: false,
+      restart: true,
+      detail: "helper exited cleanly without a stop message",
+    };
+  }
+  return { kind: "error", unexpected: true, restart: true, detail: formatTrayExitReason(info) };
 }
 
 /** Append one line to the tray log, keeping the file under maxBytes. Never throws. */
@@ -547,8 +653,14 @@ export function createTraySupervisor(deps: TraySupervisorDeps): TrayHandle | nul
         if (closed || myGeneration !== generation) return;
         current = null;
         const uptimeMs = Math.max(0, now() - startedAt);
-        const reason = formatTrayExitReason({ code, stderr: stderrText, uptimeMs });
-        emit(`[tray] Tray helper exited unexpectedly (pid ${pid}): ${reason}`);
+        const exitInfo: TrayExitInfo = { code, stderr: stderrText, uptimeMs };
+        const exit = classifyTrayExit(exitInfo);
+        if (exit.unexpected) {
+          emit(`[tray] Tray helper exited unexpectedly (pid ${pid}): ${exit.detail}`);
+        } else {
+          emit(`[tray] Tray helper stopped (pid ${pid}): ${exit.detail} (exit code ${code} after ${formatDuration(uptimeMs)}).`);
+        }
+        if (!exit.restart) return;
         if (uptimeMs >= stableUptimeMs) {
           attempt = 0;
           lastDelayMs = firstDelayMs;
