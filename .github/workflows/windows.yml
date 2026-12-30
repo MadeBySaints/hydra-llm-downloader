@@ -1,0 +1,52 @@
+name: Windows build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Typecheck, tests and installer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Typecheck
+        run: bun run typecheck
+      - name: Test
+        run: bun test
+      - name: Build exe
+        run: bun run build:exe
+      - name: Install Inno Setup 6
+        run: choco install innosetup --no-progress -y
+      - name: Build installer
+        run: bun run build:installer
+      - name: Check build outputs
+        shell: pwsh
+        run: |
+          $pkg = Get-Content -Raw package.json | ConvertFrom-Json
+          $version = [string]$pkg.version
+          $exe = "dist/HydraLLMStudio.exe"
+          $setup = "dist/installer/HydraLLMStudio-Setup-$version.exe"
+          foreach ($path in @($exe, $setup)) {
+            if (-not (Test-Path -LiteralPath $path)) { throw "Missing build output: $path" }
+            Write-Host ("{0} ({1:N0} bytes)" -f $path, (Get-Item -LiteralPath $path).Length)
+          }
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: hydra-windows
+          if-no-files-found: error
+          path: |
+            dist/HydraLLMStudio.exe
+            dist/installer/HydraLLMStudio-Setup-*.exe
